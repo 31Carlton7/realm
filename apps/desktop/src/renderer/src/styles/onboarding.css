@@ -63,18 +63,8 @@
 .ob-step { --ob-step-travel: 16px; }
 .ob-step[data-back] { --ob-step-travel: -16px; }
 .ob-step[data-animate] { animation: ob-step-in var(--dur-enter) var(--spring-smooth) backwards; }
-/* The mark settles in plane by plane, then the welcome rises under it. */
-@keyframes ob-plane-in { from { opacity: 0; scale: calc(1 - 0.35 * var(--travel)); } }
-.ob-mark { display: block; margin: 0 0 var(--sp-4); overflow: visible; }
-.ob-mark .ob-plane {
-  transform-box: view-box;
-  transform-origin: 20px 24px;
-  animation: ob-plane-in var(--dur-move) var(--spring-smooth) backwards;
-  animation-delay: calc(var(--i) * 2 * var(--stagger));
-}
 .ob-step:not([data-animate]) :is(.onboarding-hero h1, .onboarding-hero p, .step-body) {
   animation: onboarding-rise var(--dur-enter) var(--spring-smooth) backwards;
-  animation-delay: calc(6 * var(--stagger));
 }
 @media (prefers-reduced-motion: reduce) {
   .ob-step :is(.onboarding-hero h1, .onboarding-hero p, .step-body) { --ob-travel: 0px; }
@@ -199,9 +189,6 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-controls .ghost:first-child { margin-left: calc(-1 * var(--sp-3)); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .control-gap { flex: 1; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-hint { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .space-anatomy { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-5); color: var(--ink-2); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .space-anatomy span { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .space-anatomy .hi { color: var(--accent-ink); }
 
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) fieldset { border: 0; min-width: 0; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .onboarding-step { display: grid; gap: var(--sp-2); }
@@ -669,6 +656,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .ob-dots i[data-done] { background: var(--line-strong); }
 .ob-dots i[data-at] { width: 18px; background: var(--ink-2); }
 .onboarding-shell .ob-controls .ob-link { color: var(--ink-2); font-weight: var(--t-weight-regular); }
+.onboarding-shell .ob-controls .ob-link[aria-pressed="true"] { background: var(--fill-2); }
 
 /* An agent card's end: its one action, the spinner of a check, Ready's tick, or the mark of a setup that failed. */
 .agent-card-end { flex: none; display: inline-flex; align-items: center; padding-inline-end: var(--sp-1); color: var(--ink-2); }

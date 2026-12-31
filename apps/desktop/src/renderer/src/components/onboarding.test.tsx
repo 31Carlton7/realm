@@ -13,8 +13,7 @@ const claudeReady = { kind: "claude" as const, available: true, version: "2.0.1"
 const codexMissing = { kind: "codex" as const, available: false, version: null, loggedIn: null, reason: "spawn codex ENOENT" };
 const cursorSignedOut = { kind: "acp:cursor" as const, available: true, version: "1.0", loggedIn: false, reason: "not logged in" };
 
-/** Lets the look for past sessions, which setup starts on Welcome, answer: until it does, Bring your
- *  work with you is on the path. */
+/** Lets the scan for past sessions answer. */
 const scanned = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
 /** A store on an empty home: no spaces, no items — exactly what a first launch looks like. */
@@ -89,18 +88,14 @@ vi.mock("../rpc/client", async (original) => ({
   rpc: () => rpc,
 }));
 
-/* Choose each step walks every step, the path most of these tests take; Continue on Welcome is the
-   shorter one. With nothing found, Bring your work with you says so and Continue passes it. */
 const chooseEachStep = () => fireEvent.click(screen.getByRole("button", { name: "Choose each step" }));
 const next = () => fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-const getStarted = next;
 const setUpMyself = () => { chooseEachStep(); next(); };
 const toSpace = () => { setUpMyself(); next(); };
 const finishFromSpace = () => { next(); next(); };
 const spaceName = () => screen.getByRole("textbox", { name: "Name" });
 const listed = () => within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem").map((row) => row.textContent);
-/* The steps the sidebar draws a tick for: any row whose glyph is the tick Welcome shows once passed.
-   Call it from Agent on, when Welcome has been passed. */
+/* Once on Agent, the first row provides the tick to match. */
 const tickedSteps = () => {
   const rows = within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem");
   const glyph = (row: HTMLElement) => row.querySelector("svg")?.innerHTML;
@@ -117,8 +112,8 @@ const cards = () => within(found()).getAllByRole("checkbox").map((input) => {
   const label = input.closest("label")!;
   return [label.querySelector("strong")!.textContent, label.querySelector("small")!.textContent, (input as HTMLInputElement).checked];
 });
-/* The sidebar's row for Bring your work with you: the second step on every path that has it. */
-const importRow = () => within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem")[1]!;
+/* The sidebar row for Bring your work with you. */
+const importRow = () => within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem")[0]!;
 
 describe("first-run onboarding", () => {
   const radio = (label: string) => screen.getByRole("radio", { name: new RegExp(label) });
@@ -159,7 +154,7 @@ describe("first-run onboarding", () => {
        login command back on the card, or any of them left in a tooltip. */
     const codexFound = { ...codexInstall, installed: true, version: "codex-cli 0.154.0", binPath: "/opt/homebrew/bin/codex", action: "none" as const, command: null };
     await mountFresh({ agentProbe: [claudeReady, codexSignedOut], cliStatus: [codexFound] });
-    getStarted();
+    next();
     const codex = await waitFor(() => { const c = card("Codex"); within(c).getByText("On this Mac, sign in to use it"); return c; });
     expect(within(codex).queryByRole("button", { name: "Codex details" })).toBeNull();
     expect(codex.querySelector("dl, pre")).toBeNull();
@@ -171,7 +166,7 @@ describe("first-run onboarding", () => {
        THE mutant: the words back in a pill on the head row, beside the button. */
     const codexFound = { ...codexInstall, installed: true, version: "codex-cli 0.154.0", binPath: "/opt/homebrew/bin/codex", action: "none" as const, command: null };
     await mountFresh({ agentProbe: [claudeReady, codexSignedOut], cliStatus: [codexFound] });
-    getStarted();
+    next();
     const codex = await waitFor(() => { const c = card("Codex"); within(c).getByText("On this Mac, sign in to use it"); return c; });
     expect(within(codex).getByText("On this Mac, sign in to use it").closest(".row-copy")).not.toBeNull();
     expect(codex.querySelector(".ob-status")).toBeNull();
@@ -181,19 +176,16 @@ describe("first-run onboarding", () => {
 
   it("offers a missing agent's install without saying the command it runs", async () => {
     await mountFresh({ cliStatus: [codexInstall] });
-    getStarted();
+    next();
     expect(await within(card("Codex")).findByText("Realm will add it for you")).toBeInTheDocument();
     expect(within(card("Codex")).queryByRole("button")).toBeNull();
     expect(card("Codex").outerHTML).not.toContain("npm install");
   });
 
-  it("opens on Realm's three-plane mark, drawn plane by plane and decorative beside the welcome", async () => {
-    const { container } = await mountFresh();
-    const mark = container.querySelector(".onboarding-hero svg.ob-mark")!;
-    expect(mark).toHaveAttribute("aria-hidden", "true");
-    expect([...mark.querySelectorAll(".ob-plane")].map((p) => p.getAttribute("fill"))).toEqual(["#9cc1ff", "#4f8cf5", "#2457c4"]);
-    // Each plane its own delay: THE mutant is the three drawn as one.
-    expect([...mark.querySelectorAll<SVGElement>(".ob-plane")].map((p) => p.style.getPropertyValue("--i"))).toEqual(["0", "1", "2"]);
+  it("opens setup on the import decision", async () => {
+    await mountFresh();
+    expect(screen.getByRole("heading", { name: "Bring your work with you" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Welcome to Realm" })).toBeNull();
   });
 
   it("keeps chapter art in the stage that blurs it", async () => {
@@ -459,7 +451,7 @@ describe("first-run onboarding", () => {
     const store = createAppStore(api); await store.getState().boot();
     const { container } = render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
     expect(container.querySelector(".app")).toHaveAttribute("data-first-run");
-    expect(screen.getByText("Welcome to Realm")).toBeInTheDocument();
+    expect(screen.getByText("Bring your work with you")).toBeInTheDocument();
   });
 
   it("fills in the setup sidebar and keeps First session until the first prompt reaches the transcript", async () => {
@@ -467,7 +459,7 @@ describe("first-run onboarding", () => {
     const store = createAppStore(api); await store.getState().boot();
     const { container } = render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
     await scanned();
-    expect(container.querySelector(".onboarding-art img")).toHaveAttribute("src", expect.stringContaining("welcome"));
+    expect(container.querySelector(".onboarding-art img")).toHaveAttribute("src", expect.stringContaining("extras"));
     const setup = within(screen.getByRole("complementary", { name: "Setup" }));
     expect(setup.queryByText("No sessions yet")).not.toBeInTheDocument();
     toSpace();
@@ -480,7 +472,7 @@ describe("first-run onboarding", () => {
     next();
     await waitFor(() => expect(setupStep()).toHaveTextContent("First session"));
     // Choose each step keeps every step it walked; Continue's path lists only its own (below).
-    expect(listed()).toEqual(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]);
+    expect(listed()).toEqual(["Your work", "Agent", "Space", "Make it yours", "First session"]);
     // The ready card and its picture are gone: the first session opens on the look just chosen.
     expect(screen.queryByRole("heading", { name: "Your space is ready" })).toBeNull();
     expect(container.querySelector('img[src*="ready"]')).toBeNull();
@@ -495,19 +487,19 @@ describe("first-run onboarding", () => {
     expect(screen.queryByRole("list", { name: "Setup progress" })).not.toBeInTheDocument();
   });
 
-  it("Continue ends on First session with three first asks that fill the prompter, and lists only the steps it walked", async () => {
+  it("Continue ends on First session with three first asks that fill the prompter", async () => {
     /* THE mutants: an ask that sends on the click (a first message the person never read), or the
-       sidebar ticking Your work and iPhone that Continue's path never showed. */
+       sidebar including iPhone pairing. */
     const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
     const store = createAppStore(api); await store.getState().boot();
     render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
     await scanned();
-    getStarted();
+    next();
     next();
     next();
     next();
     const asks = await screen.findByRole("group", { name: "First asks" }, { timeout: 4000 });
-    expect(listed()).toEqual(["Welcome", "Agent", "Space", "Make it yours", "First session"]);
+    expect(listed()).toEqual(["Your work", "Agent", "Space", "Make it yours", "First session"]);
     expect(setupStep()).toHaveTextContent("First session");
     const buttons = within(asks).getAllByRole("button");
     expect(buttons).toHaveLength(3);
@@ -523,22 +515,22 @@ describe("first-run onboarding", () => {
   it("ticks only the setup steps already passed, and never First session before it is reached", async () => {
     /* THE mutant: First session drawn with a tick of its own, so it reads as done from the first step. */
     await mountFresh({ agentProbe: [claudeReady] });
-    getStarted();
+    next();
     expect(setupStep()).toHaveTextContent("Agent");
-    expect(tickedSteps()).toEqual(["Welcome"]);
+    expect(tickedSteps()).toEqual(["Your work"]);
     next();
     expect(setupStep()).toHaveTextContent("Space");
-    expect(tickedSteps()).toEqual(["Welcome", "Agent"]);
+    expect(tickedSteps()).toEqual(["Your work", "Agent"]);
   });
 
   it("Choose each step ticks only the steps already passed", async () => {
     await mountFresh({ agentProbe: [claudeReady] });
     setUpMyself();
     next();
-    expect(tickedSteps()).toEqual(["Welcome", "Your work", "Agent"]);
+    expect(tickedSteps()).toEqual(["Your work", "Agent"]);
     next();
     expect(setupStep()).toHaveTextContent("Make it yours");
-    expect(tickedSteps()).toEqual(["Welcome", "Your work", "Agent", "Space"]);
+    expect(tickedSteps()).toEqual(["Your work", "Agent", "Space"]);
   });
 
   it("folds the setup sidebar into the space's own for good once Settings opens from First session, keeping the draft", async () => {
@@ -650,7 +642,7 @@ describe("first-run onboarding", () => {
     /* THE mutants: Enter heard only in the name field, or Enter on a button pressing it AND continuing. */
     it("continues from the heading, from a radio and from the page itself", async () => {
       await mountFresh();
-      fireEvent.keyDown(screen.getByRole("heading", { name: "Welcome to Realm" }), { key: "Enter" });
+      fireEvent.keyDown(screen.getByRole("heading", { name: "Bring your work with you" }), { key: "Enter" });
       expect(setupStep()).toHaveTextContent("Agent");
       fireEvent.keyDown(await screen.findByRole("radio", { name: /Claude/ }), { key: "Enter" });
       expect(setupStep()).toHaveTextContent("Space");
@@ -681,17 +673,17 @@ describe("first-run onboarding", () => {
     });
   });
 
-  it("Back walks the path the way it came, and Welcome has none", async () => {
+  it("Back walks the path the way it came, and Your work has none", async () => {
     await mountFresh();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-    getStarted();
+    next();
     next();
     expect(setupStep()).toHaveTextContent("Space");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(setupStep()).toHaveTextContent("Agent");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(setupStep()).toHaveTextContent("Welcome");
-    expect(screen.getByRole("form", { name: "Welcome to Realm" })).toHaveAttribute("data-step", "welcome");
+    expect(setupStep()).toHaveTextContent("Your work");
+    expect(screen.getByRole("form", { name: "Bring your work with you" })).toHaveAttribute("data-step", "import");
   });
 
   it("draws a dot for each step it will show, quiet to a screen reader", async () => {
@@ -700,7 +692,7 @@ describe("first-run onboarding", () => {
     expect(dots).toHaveAttribute("aria-hidden", "true");
     expect(dots.querySelectorAll("i")).toHaveLength(4);
     expect(dots.querySelectorAll("i[data-at]")).toHaveLength(1);
-    getStarted();
+    next();
     expect([...container.querySelectorAll(".ob-dots i")].map((d) => d.hasAttribute("data-done"))).toEqual([true, false, false, false]);
   });
 
@@ -724,11 +716,10 @@ describe("first-run onboarding", () => {
     expect(store.getState().spaces[0]!.profileId).toBe(store.getState().profiles[0]!.id);
   });
 
-  it("Continue walks Welcome, Agent, Space and Make it yours, and lands in the space", async () => {
-    /* THE mutants: the short path still stopping on Your work with nothing found, or on iPhone. */
+  it("Continue walks Your work, Agent, Space and Make it yours, and lands in the space", async () => {
     const { store } = await mountFresh();
-    expect(listed()).toEqual(["Welcome", "Agent", "Space", "Make it yours", "First session"]);
-    getStarted();
+    expect(listed()).toEqual(["Your work", "Agent", "Space", "Make it yours", "First session"]);
+    next();
     expect(setupStep()).toHaveTextContent("Agent");
     next();
     expect(setupStep()).toHaveTextContent("Space");
@@ -740,9 +731,10 @@ describe("first-run onboarding", () => {
 
   it("Choose each step walks every step, Your work included, and leaves the iPhone to Home's card", async () => {
     const { store } = await mountFresh();
-    expect(setupStep()).toHaveTextContent("Welcome");
+    expect(setupStep()).toHaveTextContent("Your work");
     chooseEachStep();
-    expect(listed()).toEqual(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]);
+    expect(screen.getByRole("button", { name: "Choose each step" })).toHaveAttribute("aria-pressed", "true");
+    expect(listed()).toEqual(["Your work", "Agent", "Space", "Make it yours", "First session"]);
     for (const step of ["Your work", "Agent", "Space", "Make it yours"]) {
       expect(setupStep()).toHaveTextContent(step);
       next();
@@ -756,8 +748,7 @@ describe("first-run onboarding", () => {
     it("is on the way when past sessions are found, and Continue brings them over in the background", async () => {
       const d = daemon();
       const { store } = await mountFresh({ importScan: claudeHistory });
-      expect(listed()).toEqual(["Welcome", "Your work", "Agent", "Space", "Make it yours", "First session"]);
-      getStarted();
+      expect(listed()).toEqual(["Your work", "Agent", "Space", "Make it yours", "First session"]);
       expect(setupStep()).toHaveTextContent("Your work");
       expect(screen.getByText("Realm found past sessions on this Mac. Bring them over, or start fresh.")).toBeInTheDocument();
       // Only a source with sessions in it is listed: Codex is not on this Mac.
@@ -773,7 +764,6 @@ describe("first-run onboarding", () => {
     it("Start fresh passes it and brings nothing", async () => {
       daemon();
       await mountFresh({ importScan: claudeHistory });
-      getStarted();
       fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
       expect(setupStep()).toHaveTextContent("Agent");
       // An import would start a few turns after the press, once the setting it writes first is saved.
@@ -786,7 +776,6 @@ describe("first-run onboarding", () => {
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
       try {
         await mountFresh({ importScan: claudeHistory });
-        getStarted();
         next();
         await scanned();
         expect(setupStep()).toHaveTextContent("Agent");
@@ -795,20 +784,18 @@ describe("first-run onboarding", () => {
       } finally { error.mockRestore(); daemon(); }
     });
 
-    it("is skipped on Continue's path when nothing is found, and says so plainly on Choose each step's", async () => {
+    it("says plainly when there is nothing to import", async () => {
       await mountFresh();
-      chooseEachStep();
       expect(setupStep()).toHaveTextContent("Your work");
       expect(screen.getByText("Realm found no past sessions from Claude Code, Codex or Cursor on this Mac.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
     });
 
-    it("says it is still looking when Continue beats the look", async () => {
+    it("shows the scanning state as setup opens", async () => {
       const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady], importScan: claudeHistory });
       api.delays["importScan"] = 60;
       const store = createAppStore(api); await store.getState().boot();
       render(<StoreContext.Provider value={store}><Onboarding /></StoreContext.Provider>);
-      getStarted();
       expect(setupStep()).toHaveTextContent("Your work");
       expect(screen.getByText("Looking for past sessions")).toBeInTheDocument();
       expect(await screen.findByRole("group", { name: "Past sessions to bring" })).toBeInTheDocument();
@@ -817,7 +804,6 @@ describe("first-run onboarding", () => {
     it("says what each source holds in plain words, every one ticked", async () => {
       daemon();
       await mountFresh({ importScan: threeSources });
-      getStarted();
       expect(cards()).toEqual([
         ["Claude Code", "2,140 past sessions", true], ["Codex", "1 past session", true], ["Cursor", "12 past sessions", true],
       ]);
@@ -829,7 +815,6 @@ describe("first-run onboarding", () => {
       /* THE mutants: the ticks ignored (every source sent), or the list left out (all of them). */
       const d = daemon();
       await mountFresh({ importScan: threeSources });
-      getStarted();
       fireEvent.click(screen.getByText("Codex").closest("label")!);
       expect(box("Codex")).not.toBeChecked();
       next();
@@ -839,7 +824,6 @@ describe("first-run onboarding", () => {
     it("with none ticked, Continue is Start fresh", async () => {
       const d = daemon();
       await mountFresh({ importScan: claudeHistory });
-      getStarted();
       fireEvent.click(box("Claude Code"));
       next();
       expect(setupStep()).toHaveTextContent("Agent");
@@ -851,18 +835,16 @@ describe("first-run onboarding", () => {
     it("keeps the ticks going back and forth", async () => {
       daemon();
       await mountFresh({ importScan: threeSources });
-      getStarted();
       fireEvent.click(box("Cursor"));
+      fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
       fireEvent.click(screen.getByRole("button", { name: "Back" }));
-      expect(setupStep()).toHaveTextContent("Welcome");
-      next();
+      expect(setupStep()).toHaveTextContent("Your work");
       expect(cards().map(([name, , ticked]) => [name, ticked])).toEqual([["Claude Code", true], ["Codex", true], ["Cursor", false]]);
     });
 
     it("the sidebar row counts what comes over, ticks when it is done, and the cards hold still", async () => {
       const d = daemon();
       await mountFresh({ importScan: threeSources });
-      getStarted();
       fireEvent.click(box("Codex"));
       next();
       expect(setupStep()).toHaveTextContent("Agent");
@@ -886,7 +868,6 @@ describe("first-run onboarding", () => {
     it("says one session as one", async () => {
       const d = daemon();
       await mountFresh({ importScan: claudeHistory });
-      getStarted();
       next();
       await d.emit(importJob("importing", { claude: { total: 1 } }));
       expect(importRow()).toHaveTextContent("Bringing over 1 session");
@@ -897,7 +878,6 @@ describe("first-run onboarding", () => {
     it("says plainly when some sessions did not come over, whether the job failed or finished with failures", async () => {
       const d = daemon();
       await mountFresh({ importScan: threeSources });
-      getStarted();
       next();
       await d.emit(importJob("completed", { claude: { total: 214, failed: 3 } }));
       expect(importRow()).toHaveTextContent(IMPORT_FAILED);
@@ -910,7 +890,6 @@ describe("first-run onboarding", () => {
       const d = daemon({ ...importJob("failed", { claude: { total: 214, done: 9 } }), error: null });
       await mountFresh({ importScan: threeSources });
       await waitFor(() => expect(importRow()).toHaveTextContent(IMPORT_FAILED));
-      getStarted();
       next();
       await waitFor(() => expect(d.started).toHaveLength(1));
       await d.emit(importJob("importing", { claude: { total: 214, done: 20 } }));
@@ -920,7 +899,6 @@ describe("first-run onboarding", () => {
     it("keeps the row of a failed import when the look after it finds nothing left", async () => {
       const d = daemon();
       const { api } = await mountFresh({ importScan: claudeHistory });
-      getStarted();
       next();
       await waitFor(() => expect(d.started).toHaveLength(1));
       vi.spyOn(api, "importScan").mockResolvedValue({ sessions: [], memories: [], skills: [], sources: [] });
@@ -933,7 +911,6 @@ describe("first-run onboarding", () => {
       daemon(importJob("importing", { claude: { total: 214, done: 100 } }));
       await mountFresh({ importScan: threeSources });
       await waitFor(() => expect(importRow()).toHaveTextContent("Bringing over 214 sessions"));
-      getStarted();
       expect(found()).toBeDisabled();
     });
 
@@ -945,7 +922,6 @@ describe("first-run onboarding", () => {
       act(() => store.getState().applyConnectionState("reconnecting"));
       act(() => store.getState().applyConnectionState("connected"));
       await waitFor(() => expect(importRow()).toHaveTextContent(IMPORT_FAILED));
-      getStarted();
       expect(found()).not.toBeDisabled();
       next();
       await waitFor(() => expect(d.started).toHaveLength(1));
@@ -964,7 +940,6 @@ describe("first-run onboarding", () => {
       api.delays["importScan"] = 60;
       const store = createAppStore(api); await store.getState().boot();
       render(<StoreContext.Provider value={store}><Onboarding /></StoreContext.Provider>);
-      getStarted();
       expect(await screen.findByText("Realm found no past sessions from Claude Code, Codex or Cursor on this Mac.")).toBeInTheDocument();
       expect(setupStep()).toHaveTextContent("Your work");
       next();
@@ -975,7 +950,7 @@ describe("first-run onboarding", () => {
   describe("Make it yours", () => {
     const toLooks = async (data: FakeData = {}) => {
       const r = await mountFresh(data);
-      getStarted(); next(); next();
+      next(); next(); next();
       expect(setupStep()).toHaveTextContent("Make it yours");
       return r;
     };
@@ -1023,7 +998,7 @@ describe("first-run onboarding", () => {
   describe("where a first run left off", () => {
     it("is saved as it goes and cleared when setup finishes", async () => {
       const { api, store } = await mountFresh();
-      getStarted();
+      next();
       expect(api.calls).toContain(`setSetting:ui.onboardingStep=${String({ step: "agent", every: false })}`);
       expect(store.getState().onboardingStep).toEqual({ step: "agent", every: false });
       next(); next(); next();
@@ -1039,16 +1014,22 @@ describe("first-run onboarding", () => {
       expect(listed()).not.toContain("iPhone");
     });
 
-    it("never opens on a step that is not there", async () => {
-      await mountFresh({ settings: { "ui.onboardingStep": { step: "permissions", every: false }, "ui.onboardingPending": true } });
-      expect(setupStep()).toHaveTextContent("Welcome");
+    it("resumes the pairing step saved by older builds", async () => {
+      await mountFresh({ settings: { "ui.onboardingStep": { step: "extras", every: true }, "ui.onboardingPending": true } });
+      expect(setupStep()).toHaveTextContent("iPhone");
+      expect(screen.getByRole("heading", { name: "Take it with you" })).toBeInTheDocument();
+    });
+
+    it.each(["welcome", "permissions", "ready"])("opens on import when the saved step is %s", async (step) => {
+      await mountFresh({ settings: { "ui.onboardingStep": { step, every: false }, "ui.onboardingPending": true } });
+      expect(setupStep()).toHaveTextContent("Your work");
     });
   });
 
   it("says where each agent stands in plain words, never the error, path or command behind it", async () => {
     /* THE mutant: a probe's reason ("spawn codex ENOENT", "not logged in") printed on a card. */
     await mountFresh();
-    getStarted();
+    next();
     const fieldset = await screen.findByRole("group", { name: "Default agent" });
     await waitFor(() => expect(within(card("Claude")).getByText("Ready")).toBeInTheDocument());
     expect(within(card("Codex")).getByText(/^(Realm will add it for you|Realm can’t add Codex on this \w+ yet\.)$/)).toBeInTheDocument();
@@ -1080,7 +1061,7 @@ describe("first-run onboarding", () => {
   it("Continue's path asks for the name first, then the folder, with the icon and colour one fold down", async () => {
     /* THE mutants: the pickers up front again on the short path, or a fold whose choice is lost. */
     const { store, container } = await mountFresh();
-    getStarted();
+    next();
     next();
     expect(setupStep()).toHaveTextContent("Space");
     const labels = [...container.querySelectorAll(".space-fields .field-label")].map((l) => l.textContent);
@@ -1233,13 +1214,13 @@ describe("when Main shows onboarding", () => {
 
   it("replaces the bare 'Create a space' placeholder on an empty home", async () => {
     await mountMain({ spaces: [], items: {} });
-    expect(screen.getByText("Welcome to Realm")).toBeInTheDocument();
+    expect(screen.getByText("Bring your work with you")).toBeInTheDocument();
     expect(screen.queryByText(/Create a space with the \+/)).toBeNull();
   });
 
   it("never appears once a space exists", async () => {
     await mountMain({ items: { s1: [item("i1", "s1", { title: "Terminal" })] } });
-    expect(screen.queryByText("Welcome to Realm")).toBeNull();
+    expect(screen.queryByText("Bring your work with you")).toBeNull();
   });
 
   it("does not come back after the first space is created", async () => {
@@ -1257,7 +1238,7 @@ describe("when Main shows onboarding", () => {
       spaces: [space("s1", "p1", "Imported project")],
       settings: { "ui.onboardingPending": true },
     });
-    expect(screen.getByRole("heading", { name: "Welcome to Realm" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bring your work with you" })).toBeInTheDocument();
     expect(store.getState().spaces).toHaveLength(1);
   });
 
@@ -1268,8 +1249,8 @@ describe("when Main shows onboarding", () => {
     const booting = store.getState().boot();
     render(<StoreContext.Provider value={store}><Main /></StoreContext.Provider>);
     // Mid-boot the store legitimately has zero spaces; `booted` is what keeps the sheet away.
-    expect(screen.queryByText("Welcome to Realm")).toBeNull();
+    expect(screen.queryByText("Bring your work with you")).toBeNull();
     await booting;
-    await waitFor(() => expect(screen.queryByText("Welcome to Realm")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Bring your work with you")).toBeNull());
   });
 });

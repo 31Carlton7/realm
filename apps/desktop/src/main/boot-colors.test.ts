@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_BOOT_COLORS, bootColorsArgument, bootColorsFor, bootColorsCss, parseBootColors, registerBootColors, savedBootColors, type BootColors } from "./boot-colors";
+import { DEFAULT_BOOT_COLORS, bootColorsArgument, bootColorsCss, parseBootColors, type BootColors } from "./boot-colors";
+import { bootColorsFor, registerBootColors, savedBootColors } from "./boot-color-store";
 
 const WINDOW = { id: "window" }, PANEL = { id: "panel" };
 const ATOMIZE: BootColors = { ground: "#14161a", mark: "#2f3135", shine: "#686b71" };
