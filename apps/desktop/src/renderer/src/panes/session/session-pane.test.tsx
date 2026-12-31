@@ -390,7 +390,9 @@ describe("SessionPane", () => {
     ]));
     const [spoken, typed] = [...document.querySelectorAll(".msg-user-row")];
     expect(spoken!.querySelector(".msg-user-from")).toHaveTextContent("Spoken");
-    expect(spoken!.querySelector(".msg-user")!.textContent).toBe("What changed today?");
+    const bubble = spoken!.querySelector(".msg-user")!;
+    expect(bubble.querySelector("p")!.textContent).toBe("What changed today?");
+    expect(bubble.textContent!.trim()).toBe("What changed today?");
     expect(spoken!.hasAttribute("data-from")).toBe(false);
     expect(typed!.querySelector(".msg-user-from")).toBeNull();
   });
