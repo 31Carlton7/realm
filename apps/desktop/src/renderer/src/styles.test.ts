@@ -1423,9 +1423,11 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)").join(" "))
       .toContain("text-indent: var(--command-indent)");
     for (const { selectors, body } of RULES) {
-      if (/text-indent/.test(body)) expect(selectors, body).toEqual([selectors[0]!.includes(".composer-rich")
-        // The rich box's lines are blocks: its first line takes the same indent.
-        ? ".composer-editor[data-opens-command] .composer-rich > .cr-line:first-child"
+      // A chip's name is a box of its own, and takes no indent from the line it is in.
+      if (/text-indent/.test(body) && !/text-indent: 0(;|$)/.test(body)) expect(selectors, body).toEqual([selectors[0]!.includes(".composer-rich")
+        // The rich box's lines are blocks: its first line takes the same indent, unless a chip opens
+        // it, whose mark is its own.
+        ? ".composer-editor[data-opens-command] .composer-rich > .cr-line:first-child:not(.cr-lead-chip)"
         : ".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)"]);
       if (selectors.some((sel) => /chip-mark|\.ch-/.test(sel))) {
         expect(body, selectors.join(", ")).not.toMatch(/(^|;)\s*(right|margin(-left)?|translate|transform):\s*-/);

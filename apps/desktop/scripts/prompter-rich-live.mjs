@@ -17,6 +17,12 @@
  *   8. A plain one-line draft is the textarea's, pixel for pixel, at three widths in each layout.
  *   9. The same draft in the old box, the new box and as the sent message, in One (light) and
  *      Atomize (dark): prompter-rich-<theme>-{old,new,sent}.png.
+ *  10. Chips: a teammate picked from @ and ⌘Z after it, a command from /, a typed and a pasted URL and
+ *      ⌘Z after each, ← over a chip in one press, ⇧← taking it whole, ⌘C giving its markdown, ⌫
+ *      taking it whole and ⌘Z bringing it back, the hovered chip's ×, and the agent sent the markdown.
+ *      A draft with a teammate, the Lead, a skill, a file, an element, a GitHub link and a plain link
+ *      in both boxes and sent (a command is pictured on its own: sending one runs it), in both themes (prompter-chips-<theme>-{old,new,sent}.png),
+ *      and one selected mention at 3x (prompter-chips-<theme>-selected.png).
  *
  * What the agent was sent is the session's user_message, printed whole. Ports: LIVE_SERVER_PORT
  * (8931), LIVE_CDP_PORT (9371). Pictures go to LIVE_OUT_DIR. Kills only what it started.
@@ -141,6 +147,8 @@ async function main() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   fs.mkdirSync(path.join(home, "themes"), { recursive: true });
   fs.writeFileSync(path.join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+  fs.mkdirSync(path.join(home, "skills", "release-check"), { recursive: true });
+  fs.writeFileSync(path.join(home, "skills", "release-check", "SKILL.md"), "---\nname: release-check\ndescription: A made-up skill for the live check.\n---\n\n# release-check\n");
 
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, ['import { app } from "electron";', 'app.setPath("userData", process.env.LIVE_USER_DATA);', "await import(process.env.LIVE_MAIN);"].join("\n"));
@@ -149,6 +157,8 @@ async function main() {
       ...process.env,
       REALM_HOME: home, REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"), REALM_ENABLE_FAKE_AGENT: "1",
+      // The chips part shows its session as Claude's, and a signed-out Claude's card would take the prompter's place.
+      REALM_FAKE_STANDS_IN: "claude,codex",
       LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js"),
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -178,6 +188,13 @@ async function main() {
   const session = (await api.call("sessions.listAllFull", {}))[0];
   const sid = JSON.stringify(session.id);
   await api.call("teammates.create", { spaceId: session.spaceId, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
+  const lead = await api.call("teammates.create", { spaceId: session.spaceId, agentKind: "fake", name: "Harbor", handle: "harbor", brief: "" });
+  await api.call("teammates.setLead", { spaceId: session.spaceId, id: lead.id });
+  fs.writeFileSync(path.join(session.cwd, "release-notes.md"), "# Release notes\n");
+  const skillList = (await api.call("skills.list", { spaceId: session.spaceId })).skills;
+  console.log(`SKILLS ${JSON.stringify(skillList.map((x) => [x.id, x.enabled]))}`);
+  const madeSkill = skillList.find((x) => x.id.endsWith("release-check"));
+  if (madeSkill) await api.call("skills.setEnabled", { spaceId: session.spaceId, id: madeSkill.id, enabled: true });
   for (const [key, value] of Object.entries({ "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.theme": "light" })) {
     await api.call("settings.set", { key, value });
   }
@@ -194,9 +211,11 @@ async function main() {
     await c.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, ...(text ? { text, unmodifiedText: text } : {}) });
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
   };
-  const CODES = { " ": "Space", "`": "Backquote", "*": "Digit8", ">": "Period", "@": "Digit2", "/": "Slash", ".": "Period" };
+  const CODES = { " ": "Space", "`": "Backquote", "*": "Digit8", ">": "Period", "@": "Digit2", "/": "Slash", ".": "Period", "-": "Minus" };
+  /* A character's own code is a different key's virtual key code for these (46 is Delete, 45 Insert). */
+  const VKS = { ".": 190, "-": 189, "/": 191 };
   const type = async (s) => {
-    for (const ch of s) await key(ch, { code: CODES[ch] ?? (/[a-z]/i.test(ch) ? `Key${ch.toUpperCase()}` : /\d/.test(ch) ? `Digit${ch}` : ch), text: ch });
+    for (const ch of s) await key(ch, { code: CODES[ch] ?? (/[a-z]/i.test(ch) ? `Key${ch.toUpperCase()}` : /\d/.test(ch) ? `Digit${ch}` : ch), text: ch, vk: VKS[ch] });
     await sleep(60);
   };
   const enter = (modifiers = 0) => key("Enter", { code: "Enter", modifiers, vk: 13, text: modifiers ? undefined : "\r" });
@@ -383,7 +402,7 @@ async function main() {
     await sleep(300);
     const clip = await ev(clipExpr);
     const shot = await c.send("Page.captureScreenshot", { format: "png", clip });
-    const file = path.join(OUT_DIR, `prompter-rich-${name}.png`);
+    const file = path.join(OUT_DIR, name.startsWith("chips-") ? `prompter-${name}.png` : `prompter-rich-${name}.png`);
     fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
     console.log(`SCREENSHOT ${file}`);
   };
@@ -424,6 +443,179 @@ async function main() {
     await shoot(`${theme}-sent`, bubbleClip);
   }
   fs.writeFileSync(path.join(OUT_DIR, "prompter-rich-sent.txt"), expected ?? "");
+
+  /* ── 10. Chips ───────────────────────────────────────────────────────────────────────────── */
+  await api.call("settings.set", { key: "ui.theme", value: "light" });
+  await setRich(true);
+  const chipsShown = () => ev(`[...__rich.box().querySelectorAll('.cr-chip')].map((c) => c.className.split(' ')[0])`);
+  /** Types `query`, then clicks the first row `sel` finds in the list it opened. */
+  const pick = async (query, sel, tag) => {
+    await type(query);
+    return until(() => ev(`(() => { const row = document.querySelector(${JSON.stringify(sel)}); if (!row) return false;
+      (row.closest('[role=option]') ?? row).click(); return true; })()`), 10000, tag).then(() => sleep(150)).then(() => true, () => false);
+  };
+  const atEnd = () => ev(`(() => { const s = getSelection(); s.selectAllChildren(__rich.box()); s.collapseToEnd(); return true; })()`);
+  const left = (modifiers = 0) => key("ArrowLeft", { code: "ArrowLeft", modifiers, vk: 37 });
+  const putDraft = async (text) => { await ev(`(__rich.store().getState().setDraft(${sid}, ${JSON.stringify(text)}), true)`); await focus(); await atEnd(); await sleep(150); };
+  const pasteText = (text) => ev(`(() => { const dt = new DataTransfer(); dt.setData('text/plain', ${JSON.stringify(text)});
+    __rich.box().dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
+
+  await clear();
+  const pickedMate = await pick("ask @gro", "#mention-list [data-kind=role]", "a teammate in the @ list");
+  const mate = { md: await md(), chips: await chipsShown() };
+  await undo();
+  await sleep(120);
+  check("a teammate picked from @ is one chip carrying its token, and ⌘Z gives back what was typed before the pick",
+    pickedMate && /^ask @\[ground\]\s?$/.test(mate.md) && mate.chips.join() === "ch-element" && (await md()) === "ask @gro" && (await chipsShown()).length === 0,
+    { mate, after: await md() });
+
+  /* A command picked from / runs (or arms its argument), so a command chip is one typed at the start. */
+  await clear();
+  await type("/plan ");
+  await key("Escape", { code: "Escape", vk: 27 });
+  await type("look at it");
+  const command = { md: await md(), chips: await chipsShown() };
+  check("a command typed at the draft's start is one chip once a space follows it", command.md === "/plan look at it" && command.chips.join() === "ch-slash", command);
+  await still();
+  await shoot("chips-command", cardClip);
+
+  await clear();
+  await type("see https://example.com/a ");
+  const typedUrl = { md: await md(), chips: await chipsShown() };
+  await undo();
+  await sleep(120);
+  check("a typed URL becomes a chip once a space follows it, and ⌘Z keeps its characters as characters",
+    typedUrl.md === "see https://example.com/a " && typedUrl.chips.join() === "ch-link" && (await md()) === typedUrl.md && (await chipsShown()).length === 0,
+    { typedUrl, after: await md(), chips: await chipsShown() });
+
+  await clear();
+  await pasteText("https://github.com/acme/realm/pull/42");
+  await sleep(200);
+  const pastedUrl = { md: await md(), chips: await chipsShown() };
+  await undo();
+  await sleep(120);
+  check("a pasted URL is a chip at once, and ⌘Z takes the paste back whole",
+    pastedUrl.chips.length === 1 && /github\.com\/acme\/realm\/pull\/42|@\[/.test(pastedUrl.md) && (await md()) === "", { pastedUrl, after: await md() });
+
+  await clear();
+  await putDraft("a @[ground] b");
+  await left(); await left(); await left();
+  await type("X");
+  check("← steps over a chip in one press", (await md()) === "a X@[ground] b", await md());
+
+  await clear();
+  await putDraft("a @[ground] b");
+  await left(); await left();
+  await left(SHIFT);
+  await sleep(120);
+  const selected = await ev(`!!__rich.box().querySelector('.cr-chip[data-selected]')`);
+  await ev(`(document.addEventListener('copy', (e) => { window.__copiedText = e.clipboardData.getData('text/plain'); }, { once: true }), true)`);
+  await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "c", code: "KeyC", modifiers: MOD, windowsVirtualKeyCode: 67, commands: ["copy"] });
+  await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "c", code: "KeyC", modifiers: MOD, windowsVirtualKeyCode: 67 });
+  await sleep(150);
+  const copied = await ev(`window.__copiedText ?? null`);
+  check("⇧← takes the chip whole, drawn selected, and ⌘C gives its markdown", selected && copied === "@[ground]", { selected, copied });
+  await key("ArrowRight", { code: "ArrowRight", vk: 39 });
+  await key("Backspace", { code: "Backspace", vk: 8 });
+  await sleep(120);
+  const backspacedAfterCopy = await md();
+  await undo();
+  await sleep(120);
+  console.log(`AFTER-COPY ${JSON.stringify({ backspaced: backspacedAfterCopy, undone: await md() })}`);
+
+  await clear();
+  await putDraft("a @[ground] b");
+  await sleep(600);
+  await left(); await left();
+  await key("Backspace", { code: "Backspace", vk: 8 });
+  await sleep(120);
+  const backspaced = await md();
+  await undo();
+  await sleep(120);
+  check("⌫ after a chip takes it whole, and ⌘Z brings it back as a chip",
+    backspaced === "a  b" && (await md()) === "a @[ground] b" && (await chipsShown()).join() === "ch-element", { backspaced, after: await md() });
+
+  await clear();
+  await putDraft("a @[ground] b");
+  const mark = await ev(`(() => { const m = __rich.box().querySelector('.cr-chip .chip-mark'); if (!m) return null; const r = m.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  let removed = false;
+  if (mark) {
+    await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: mark.x, y: mark.y });
+    const x = await until(() => ev(`(() => { const b = document.querySelector('.session-pane .chip-remove'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`), 3000, "the ×").catch(() => null);
+    if (x) {
+      await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x.x, y: x.y });
+      await c.send("Input.dispatchMouseEvent", { type: "mousePressed", x: x.x, y: x.y, button: "left", clickCount: 1 });
+      await c.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x.x, y: x.y, button: "left", clickCount: 1 });
+      await sleep(150);
+      removed = !(await md()).includes("@[ground]");
+    }
+  }
+  check("the hovered chip's × takes it out of the draft", removed, { mark, md: await md() });
+  await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 });
+
+  /** The fake agent takes no skills, so the @ list offers none: the window alone is told it is another. */
+  const agentShownAs = (kind) => ev(`(__rich.store().setState((s) => ({ sessions: { ...s.sessions, [${sid}]: { ...s.sessions[${sid}], agentKind: ${JSON.stringify(kind)} } } })), true)`);
+
+  /** Every kind of chip, each formed the way a person forms it. */
+  const composeChips = async () => {
+    await clear();
+    const got = {};
+    await type("ask ");
+    got.teammate = await pick("@gro", "#mention-list [data-kind=role]", "a teammate");
+    await type("and ");
+    got.lead = await pick("@harb", "#mention-list [data-kind=role]", "the Lead");
+    await type("with ");
+    got.skill = await pick("@release-ch", "#mention-list [data-kind=skill]", "a skill");
+    await type("on ");
+    got.file = await pick("@release-no", "#mention-list [data-kind=file]", "a file");
+    await type("and @[Design review] about ");
+    await pasteText("https://github.com/acme/realm/pull/42");
+    await sleep(150);
+    await type("and https://example.com/notes please.");
+    return got;
+  };
+  for (const [theme, mode] of [["one", "light"], ["atomize", "dark"]]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await sleep(500);
+    await setRich(true);
+    await agentShownAs("claude");
+    const got = await composeChips();
+    const typed = await md();
+    const kinds = await chipsShown();
+    check(`${theme}: every kind of chip formed in the rich box`, Object.values(got).every(Boolean) && kinds.length >= 7 && kinds.includes("ch-mention"), { got, kinds, typed });
+    await still();
+    await shoot(`chips-${theme}-new`, cardClip);
+    await focus();
+    await ev(`(() => { const c = __rich.box().querySelectorAll('.cr-chip')[1]; if (!c) return false; const s = getSelection(); s.removeAllRanges();
+      const r = document.createRange(); r.setStartAfter(c); r.collapse(true); s.addRange(r); return true; })()`);
+    await left(SHIFT);
+    await sleep(250);
+    const sel = await ev(`(() => { const c = __rich.box().querySelector('.cr-chip[data-selected]'); if (!c) return null; const r = c.getBoundingClientRect();
+      return { x: Math.floor(r.x) - 12, y: Math.floor(r.y) - 8, width: Math.ceil(r.width) + 24, height: Math.ceil(r.height) + 16, scale: 1.5 }; })()`);
+    check(`${theme}: ⇧← over a mention draws it selected`, !!sel, sel);
+    if (sel) {
+      const file = path.join(OUT_DIR, `prompter-chips-${theme}-selected.png`);
+      fs.writeFileSync(file, Buffer.from((await c.send("Page.captureScreenshot", { format: "png", clip: sel })).data, "base64"));
+      console.log(`SCREENSHOT ${file}`);
+    }
+    await uncap(true);
+    await setRich(false);
+    await still();
+    await shoot(`chips-${theme}-old`, cardClip);
+    await uncap(false);
+    await setRich(true);
+    await focus();
+    await atEnd();
+    const before = (await userMessages()).length;
+    await enter();
+    const sent = await until(async () => (await userMessages()).slice(before)[0] ?? null, 15000, "the chips sent").catch(() => null);
+    console.log(`TYPED ${JSON.stringify(typed)}`);
+    console.log(`SENT ${JSON.stringify(sent)}`);
+    check(`${theme}: the agent is sent the chips' markdown, byte for byte`, sent !== null && [typed, typed.replace("@[acme/realm#42]", "[acme/realm#42](https://github.com/acme/realm/pull/42)")].some((t) => sent === t || sent === t.trim()), { typed, sent });
+    await ev(`(document.activeElement?.blur?.(), true)`);
+    await shoot(`chips-${theme}-sent`, bubbleClip);
+    await agentShownAs("fake");
+  }
 
   const errs = c.events.filter((e) => !/Autofill/.test(e));
   check("no renderer console errors", errs.length === 0, errs.slice(0, 5));

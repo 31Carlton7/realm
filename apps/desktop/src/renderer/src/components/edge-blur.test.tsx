@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useRef } from "react";
 import { act, fireEvent, render } from "@testing-library/react";
-import { PageScroll } from "./ScrollFades";
+import { PageScroll, useEdgeBlur } from "./ScrollFades";
 import { attachEdgeBlur, buildEdgeBlur, radiiFor, radiusAt, weightAt } from "./edge-blur";
 
 const NEAR = 2, FAR = 6;
@@ -366,5 +367,26 @@ describe("where it is worn", () => {
     expect(rule, "--edge-blur needs an @property").toBeDefined();
     expect(rule).toMatch(/inherits:\s*false/);
     expect(rule).not.toMatch(/initial-value/);
+  });
+});
+
+describe("useEdgeBlur", () => {
+  /** A scroller wearing the blur, as the prompter's rich box does: `which` picks the element. */
+  function Box({ which, end }: { which: string; end: boolean }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEdgeBlur(ref, { start: false, end });
+    return <div key={which} ref={ref} data-which={which} />;
+  }
+  const filters = () => document.querySelectorAll(".edge-blur-defs filter").length;
+
+  it("gives its element one filter, moves it to a new element, and takes it away when it goes", () => {
+    const view = render(<Box which="a" end={false} />);
+    expect(filters()).toBe(1);
+    view.rerender(<Box which="a" end />);
+    expect(filters()).toBe(1);
+    view.rerender(<Box which="b" end />);
+    expect(filters()).toBe(1);
+    view.unmount();
+    expect(filters()).toBe(0);
   });
 });

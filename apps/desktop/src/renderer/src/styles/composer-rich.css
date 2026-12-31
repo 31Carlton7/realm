@@ -42,6 +42,12 @@
   white-space: pre-wrap; overflow-wrap: break-word;
 }
 .composer-rich .cr-inline-code, .composer-rich .cr-code-body { letter-spacing: normal; }
+/* The line after a code card stands as far below it as in the sent message (`.transcript-col .md-code`). */
+.composer-rich .cr-code:not(:last-child) { margin-bottom: 16px; }
+/* A list line keeps its dash in the draft, and shows the sent message's bullet in its place (`.md
+   li::marker`). Paint only: the caret and Backspace at the line's start find the dash as before. */
+.composer-rich .cr-bullet { position: relative; color: transparent; }
+.composer-rich .cr-bullet::before { content: "•"; position: absolute; left: 50%; translate: -50% 0; color: var(--ink-3); }
 
 /* What the textarea's mirror paints, painted over the rich box (`draft-paint.ts`): a token's ink and
    tone come from the same `.ch-*` rules. The token keeps its characters, so its sigils go clear and
@@ -53,4 +59,28 @@
 .composer-rich .chip-anchor > .chip-mark.chip-app { width: 14px; height: 14px; }
 /* A command opening the draft wears its mark in the first line's indent, as the textarea does. The
    box's lines are blocks, so the indent goes on the first alone. */
-.composer-editor[data-opens-command] .composer-rich > .cr-line:first-child { text-indent: var(--command-indent); }
+.composer-editor[data-opens-command] .composer-rich > .cr-line:first-child:not(.cr-lead-chip) { text-indent: var(--command-indent); }
+
+/* A chip (`draft-chips.ts`): one box holding the sent message's token for the same characters
+   (`.msg-token`, session.css), so its mark, name, weight and gap are the message's. The box takes its
+   kind's tone from the `.ch-*` rules the mirror's runs wear, and their pill when it is selected. Its
+   weight is the token's own face rather than a stroke, since nothing under it has to keep a caret. */
+.composer-rich .cr-chip { --chip-dx: 0px; -webkit-text-stroke: 0; }
+.composer-rich .cr-chip > .msg-token { color: inherit; }
+.composer-rich .ch-link {
+  --chip-ink: var(--accent); --chip-tone: var(--accent); --chip-tint: var(--accent-tint); --chip-fill: transparent;
+  color: var(--chip-ink); background: var(--chip-fill); box-shadow: var(--shadow-inline-chip);
+  border-radius: calc(var(--chip-r) - var(--chip-spread)); }
+.composer-rich .ch-link > .msg-token[data-service] { color: var(--accent-ink); }
+.composer-rich .ch-link[data-hot] .chip-mark { opacity: 0; transition-duration: 0s; }
+.composer-editor:focus-within .composer-rich .ch-link[data-selected] { --chip-fill: color-mix(in oklab, var(--chip-tint), var(--chip-tone) 30%); --chip-ink: var(--ink); }
+.composer-editor:focus-within .composer-rich .cr-chip[data-selected] > .msg-token { color: var(--ink); }
+/* A long name or URL ends in an ellipsis inside the box at every width, the mark and its gap kept. */
+.composer-rich .cr-chip .msg-token-name {
+  display: inline-block; max-width: calc(100% - var(--sp-6)); vertical-align: top; text-indent: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A selection running across a chip lights it whole, in the selection's own colour and the line's
+   height, so the highlight has no seam where the chip is; one that is exactly the chip draws its pill. */
+.composer-rich .cr-chip ::selection { background: transparent; }
+.composer-rich[data-chip-selected] ::selection { background: transparent; }
+.composer-rich .cr-chip[data-in-selection] { --chip-fill: var(--accent-tint); --chip-spread: 0px; padding-block: calc((1lh - 1em) / 2); }

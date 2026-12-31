@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react";
-import { TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { EditorView } from "@tiptap/pm/view";
 import { beforeEach, vi } from "vitest";
 import { DraftMap, parseDraft } from "./draft-doc";
@@ -90,10 +90,26 @@ export function selection(): [number, number] {
   return [map.offsetAt(view.state.selection.from), map.offsetAt(view.state.selection.to)];
 }
 
-/** A click landing at the offset the browser would have resolved the point to. */
+/** A click landing at the offset the browser would have resolved the point to. In the rich box a click
+ *  on a chip selects the chip, as the editor's own mouse handling does where there is layout. */
 export function clickAt(at: number): void {
+  const el = box();
+  if (!isTextarea(el)) {
+    const view = viewOf(el);
+    const map = new DraftMap(view.state.doc);
+    let chip = -1;
+    view.state.doc.descendants((node, pos) => {
+      if (node.type.name === "chip" && map.offsetAt(pos) < at && at < map.offsetAt(pos + 1)) chip = pos;
+      return chip < 0;
+    });
+    if (chip >= 0) {
+      act(() => { view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, chip))); });
+      fireEvent.click(el);
+      return;
+    }
+  }
   selectIn(at);
-  fireEvent.click(box());
+  fireEvent.click(el);
 }
 
 /** A painted chip's mark: inside its run under the textarea, hung beside it in the rich box. */
