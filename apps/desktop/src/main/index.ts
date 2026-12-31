@@ -110,7 +110,7 @@ import { registerPdfExport } from "./print-pdf";
 import { registerSharePdf } from "./share-pdf";
 import { AppIconStore, registerAppIcon } from "./app-icon";
 import { registerAppearance, savedAppearance } from "./appearance";
-import { bootColorsFor, registerBootColors } from "./boot-colors";
+import { bootColorsFor, registerBootColors } from "./boot-color-store";
 import { registerPageAccent } from "./page-accent";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
