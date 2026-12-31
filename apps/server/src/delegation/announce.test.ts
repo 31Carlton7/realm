@@ -106,3 +106,45 @@ describe("delegation.changed — the parent's live runs, straight off the regist
     expect(engine.liveRuns(PARENT)).toMatchObject([{ sessionId: PEER, owned: false }]);
   });
 });
+
+describe("delegation.changed — a tree of sub-agents", () => {
+  const ROOT = id("R00T"), MID = id("M1D"), LEAF = id("LEAF");
+  const parents = new Map([[MID, ROOT], [LEAF, MID]]);
+  const strainOf = (s: string) => ({ treeRunning: 2, depth: s === MID ? 2 : 1, memory: "warn" as const, plan: null, words: `strained ${s}` });
+  const tree = { parentOf: (s: string) => parents.get(s) ?? null, strain: strainOf };
+
+  it("carries the strain of one more sub-agent of the session it is about", () => {
+    const { sent, rpc } = recorder();
+    const engine = new DelegationEngine({ sessions: { events: () => [], interrupt: async () => {} } });
+    announceDelegation(rpc, engine, ROOT, MID, undefined, tree);
+    expect(sent[0]).toMatchObject({ event: "delegation.changed", payload: { sessionId: ROOT, childId: MID, strain: { words: `strained ${ROOT}` } } });
+  });
+
+  it("tells every session above a grandchild's lead which of its own rows to read again", () => {
+    const { sent, rpc } = recorder();
+    const engine = new DelegationEngine({ sessions: { events: () => [], interrupt: async () => {} } });
+    engine.begin(MID, LEAF);
+    sent.length = 0;
+    announceDelegation(rpc, engine, MID, LEAF, undefined, tree);
+    // The root's tab lists the grandchild under MID, so the root hears that MID's row changed.
+    expect(sent.map((m) => m.payload)).toEqual([
+      expect.objectContaining({ sessionId: MID, childId: LEAF, strain: expect.objectContaining({ words: `strained ${MID}` }) }),
+      expect.objectContaining({ sessionId: ROOT, childId: MID, running: [], strain: expect.objectContaining({ words: `strained ${ROOT}` }) }),
+    ]);
+  });
+
+  it("says only the lead's own when only places in line moved", () => {
+    const { sent, rpc } = recorder();
+    const engine = new DelegationEngine({ sessions: { events: () => [], interrupt: async () => {} } });
+    announceDelegation(rpc, engine, MID, undefined, true, tree);
+    expect(sent.map((m) => (m.payload as { sessionId: string }).sessionId)).toEqual([MID]);
+  });
+
+  it("stops at a cycle in bad data", () => {
+    const { sent, rpc } = recorder();
+    const engine = new DelegationEngine({ sessions: { events: () => [], interrupt: async () => {} } });
+    const looped = { parentOf: (s: string) => (s === MID ? ROOT : MID), strain: () => null };
+    announceDelegation(rpc, engine, MID, LEAF, undefined, looped);
+    expect(sent.map((m) => (m.payload as { sessionId: string }).sessionId)).toEqual([MID, ROOT]);
+  });
+});

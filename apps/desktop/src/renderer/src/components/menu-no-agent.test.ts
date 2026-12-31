@@ -18,6 +18,7 @@ const ROWS: { file: string; row: string; mark: string }[] = [
   { file: "components/file-menu.ts", row: `label: "Remove from Library"`, mark: "danger: true" },
   { file: "components/viewer/MediaViewer.tsx", row: `label: "Share…"`, mark: `noAgent: "share"` },
   { file: "components/settings/SkillsPanel.tsx", row: `inherited ? "Move to this space…" : "Move to profile…"`, mark: `noAgent: "skill reach"` },
+  { file: "components/settings/bundled-update.tsx", row: `label: "Update to Realm’s version…"`, mark: `noAgent: "replaces an edited skill"` },
   { file: "components/settings/ScriptsPanel.tsx", row: `label: "Remove…"`, mark: "danger: true" },
   { file: "panes/library/SkillViewer.tsx", row: `inherited ? "Move to this space…" : "Move to profile…"`, mark: `noAgent: "skill reach"` },
   { file: "panes/space/SpaceSkills.tsx", row: `inherited ? "Move to this space…" : "Move to profile…"`, mark: `noAgent: "skill reach"` },

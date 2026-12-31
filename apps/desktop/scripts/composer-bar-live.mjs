@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
 import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9345), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8912);
@@ -160,11 +161,13 @@ window.__live = window.__live ?? {
       send: !!document.querySelector(".composer-send") && __live.box(document.querySelector(".composer-send")).r <= __live.box(bar).r + 1,
       model: document.querySelector(".model-chip") ? __live.box(document.querySelector(".model-chip")) : null,
       // The permission mode is the one chip that says how much the session may do unasked, so it is
-      // on the row at every width, inside the bar, its word shown whole (long or short) — never folded.
-      perm: (() => { const p = document.querySelector('.composer-opts [aria-label="Permission mode"]'); if (!p) return null;
+      // shown at every width, inside the pane, its word whole (long or short) — never folded. It sits
+      // on the settings row under the card, or on the card's own row in the classic layout.
+      perm: (() => { const p = document.querySelector('.composer-settings [aria-label="Permission mode"], .composer-opts [aria-label="Permission mode"]'); if (!p) return null;
+        const pane = document.querySelector(".session-pane").getBoundingClientRect();
         const words = [...p.querySelectorAll(".perm-long, .perm-short, .chip-label")].filter((n) => n.getClientRects().length > 0 && !n.querySelector(".perm-long"));
-        return { ...__live.box(p), inBar: __live.box(p).r <= __live.box(bar).r, shown: words.map((n) => n.textContent).join(""), whole: words.every((n) => n.scrollWidth <= n.clientWidth + 1 || n.clientWidth === 0) }; })(),
-      pill: pill ? { ...__live.box(pill), text: pill.textContent.trim(), first: over?.firstElementChild === pill } : null,
+        return { ...__live.box(p), inPane: __live.box(p).l >= Math.round(pane.left) && __live.box(p).r <= Math.round(pane.right), shown: words.map((n) => n.textContent).join(""), whole: words.every((n) => n.scrollWidth <= n.clientWidth + 1 || n.clientWidth === 0) }; })(),
+      pill: pill ? { ...__live.box(pill), text: pill.textContent.trim(), label: pill.querySelector(".composer-status-label")?.textContent.trim() ?? null, first: over?.firstElementChild === pill } : null,
       pillTitle: pill?.title ?? null,
       overText: over ? over.textContent.trim() : null,
       // The context meter pins to the strip's far end; measured so anything growing into it is a
@@ -270,8 +273,8 @@ async function main() {
     return r?.pill ? r : null;
   }, 25000, "the what-changed pill");
   // a.txt edited and c.txt new: two documents, one of them not new, so "Changed".
-  check("the pill says what the checkout changed, in plain words", pillReady.pill.text === "Changed 2 documents",
-    { text: pillReady.pill.text, title: pillReady.pillTitle });
+  check("the pill says what the checkout changed, in plain words", pillReady.pill.label === "Changed 2 documents",
+    { label: pillReady.pill.label, text: pillReady.pill.text, title: pillReady.pillTitle });
 
   const sweep = [];
   for (const width of WIDTHS) {
@@ -295,8 +298,8 @@ async function main() {
   check("no control is ever sliced by the group's overflow — a chip either fits or is not on the row",
     amputated.length === 0, amputated.map((s) => ({ width: s.width, cut: s.items.filter((i) => i.cut).map((i) => i.cls) })));
 
-  const modeless = room.filter((s) => !s.perm || !s.perm.inBar || !s.perm.shown);
-  check("the permission chip is on the row, inside the bar, with its word at every width", modeless.length === 0,
+  const modeless = room.filter((s) => !s.perm || !s.perm.inPane || !s.perm.shown);
+  check("the permission chip is shown, inside the pane, with its word at every width", modeless.length === 0,
     modeless.map((s) => ({ width: s.width, perm: s.perm })));
 
   const pillless = room.filter((s) => !s.pill);
@@ -351,7 +354,7 @@ async function main() {
   // the session is printed whole, so a run of this branch and one of main can be compared byte for
   // byte: the prompter may be rebuilt under the words, never change them.
   await api.call("teammates.create", { spaceId: session.spaceId, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
-  await evalIn(c, `document.querySelector(".session-pane .composer-input").focus()`);
+  await evalIn(c, prompter(".session-pane").focus());
   await c.send("Input.insertText", { text: "@gro" });
   const picked = await until(() => evalIn(c, `(() => {
     const row = [...document.querySelectorAll("#mention-list [role=option]")].find((r) => r.textContent.includes("ground"));
@@ -360,7 +363,7 @@ async function main() {
     return true; })()`), 15000, "the teammate in the @ list");
   check("the teammate is in the @ list", picked);
   await c.send("Input.insertText", { text: "ship `x` now" });
-  const before = await evalIn(c, `document.querySelector(".session-pane .composer-input").value`);
+  const before = await evalIn(c, prompter(".session-pane").draft());
   await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   const userMessages = async () => (await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 }))
@@ -371,7 +374,7 @@ async function main() {
   console.log(`SENT ${JSON.stringify(sent)}`);
   check("the typed message is sent with the teammate named and the inline code as typed",
     /^@\S*ground\S* ship `x` now$/.test(sent.trim()), sent);
-  check("the box is empty once it has sent", await evalIn(c, `document.querySelector(".session-pane .composer-input").value === ""`));
+  check("the box is empty once it has sent", (await evalIn(c, prompter(".session-pane").draft())) === "");
 
   const errs = c.events.filter((e) => !e.includes("Autofill"));
   check("no renderer console errors", errs.length === 0, errs.slice(0, 5));

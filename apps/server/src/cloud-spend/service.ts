@@ -75,6 +75,11 @@ const SETUP: Record<CloudSpendProviderId, { setup: string; command: (service: st
     setup: "Add a Blaxel API key from a viewer account to your Keychain",
     command: (service) => `security add-generic-password -s ${service} -a WORKSPACE -j ACCOUNT_ID -w`,
   },
+  // Not read yet: Usage has no Azure figure until Realm reads Cost Management.
+  azure: {
+    setup: "Realm does not read Azure spend yet",
+    command: () => "",
+  },
 };
 
 const blank = (provider: CloudSpendProviderId): CloudProviderReading => ({
@@ -142,15 +147,17 @@ export class CloudSpendService {
     return {
       ...snapshot,
       providers: snapshot.providers.map((p) => {
-        const realmKey = p.realmKey && (p.provider !== "aws" || this.awsHostsOn());
+        const realmKey = p.realmKey && this.gateOn(p.provider);
         return { ...p, realmKey, keyName: realmKey ? this.service(p.provider) : null };
       }),
     };
   }
 
-  /** AWS stays behind the same flag as its cloud machines, Disconnect included. */
-  private awsHostsOn(): boolean {
-    return this.env.REALM_AWS_HOSTS === "1";
+  /** AWS and Azure stay behind the same flags as their cloud machines, Disconnect included. */
+  private gateOn(provider: CloudSpendProviderId): boolean {
+    if (provider === "aws") return this.env.REALM_AWS_HOSTS === "1";
+    if (provider === "azure") return this.env.REALM_AZURE_HOSTS === "1";
+    return true;
   }
 
   private isDisconnected(provider: CloudSpendProviderId, account: string | null): boolean {
@@ -173,7 +180,7 @@ export class CloudSpendService {
    * Settings ▸ Devices picks the project for cloud machines too.
    */
   async disconnect(provider: CloudSpendProviderId): Promise<void> {
-    if (provider === "aws" && !this.awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot disconnect aws yet");
+    if (!this.gateOn(provider)) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot disconnect ${provider} yet`);
     await deleteKeychainItem(this.service(provider), this.run);
     this.machines.delete(provider);
     this.freeSpend.delete(provider);

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { dismissBootSplash } from "./boot-splash";
+import { armBootSplashLimit, bootColors, dismissBootSplash, dismissBootSplashOncePainted } from "./boot-splash";
 import { isEditableTarget } from "./keys/commands";
 import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
 import { Sidebar } from "./components/sidebar/Sidebar";
@@ -61,6 +61,7 @@ import { installCaret } from "./caret";
 import { dropScrollForReload, keepScrollForReload } from "./panes/scroll-memory";
 import { unloadRefusal } from "./unload-guard";
 import "./panes";
+import { applyPdfShow, clearPdfMarksBy } from "./panes/documents/pdf-agent";
 
 /**
  * The rail, the sidebar column and the content beside it (Plan 27).
@@ -426,6 +427,10 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
     if (!booted) return;
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     if (accent) window.realm?.browser?.setAccent?.(accent);
+    // The same read for the next window's boot mark, which stands on this theme before it has any.
+    const setBootColors = window.realm?.setBootColors;
+    const boot = setBootColors && bootColors(getComputedStyle(document.documentElement));
+    if (boot) setBootColors(boot);
   }, [booted, color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
   return null;
 }
@@ -552,11 +557,12 @@ export function Main() {
   const run = useApp((s) => s.run);
   const applyAgentPaneOpened = useApp((s) => s.applyAgentPaneOpened);
   // The boot mark in index.html comes down when there is something to show — which is `booted`, not
-  // mount: this component renders an empty shell for as long as `boot()` is in flight. Declared
-  // above the early returns below, because a hook after a `return` is a hook that stops running.
+  // mount: this component renders an empty shell for as long as `boot()` is in flight — and once that
+  // has been drawn (boot-splash.ts). Declared above the early returns below, because a hook after a
+  // `return` is a hook that stops running.
   useEffect(() => {
     if (!booted) return;
-    dismissBootSplash();
+    dismissBootSplashOncePainted();
     requestAnimationFrame(() => window.realm?.windows?.drawn?.());
     // Opened for an agent's pane (main's `openForPane`): the pane events sent before this page heard.
     void window.realm?.windows?.unheardPanes?.().then((told) => { for (const p of told) run(() => applyAgentPaneOpened(p)); });
@@ -719,7 +725,9 @@ export function App() {
   }, [store]);
   useEffect(() => {
     const s = store.getState();
-    s.run(() => s.boot());
+    // A boot that fails or hangs still takes the boot mark down, onto what Realm can say about it.
+    const unlimit = armBootSplashLimit();
+    s.run(() => s.boot().catch((e: unknown) => { dismissBootSplash(); throw e; }));
     const offS = rpc().on("spaces.changed", () => store.getState().run(() => store.getState().refreshSpaces()));
     const offI = subscribeSpaceLists(store, (event, fn) => rpc().on(event, fn));
     // Realm's own write to a working tree. Every held diff is refreshed, not just the one named:
@@ -823,7 +831,11 @@ export function App() {
     // Same idiom as the browser and session openings: into the layout for any space of the window's
     // profile, and quietly, so a guide an agent just wrote appears beside the session without
     // stealing focus.
-    const offDO = rpc().on("documents.openRequested", (p) => { const st = store.getState(); st.run(() => st.applyDocumentOpenRequested(p)); });
+    const offDO = rpc().on("documents.openRequested", (p) => {
+      if (p.pdf) applyPdfShow(p.documentsId, p.path, p.pdf);
+      const st = store.getState(); st.run(() => st.applyDocumentOpenRequested(p));
+    });
+    const offPC = rpc().on("documents.pdfMarksCleared", (p) => clearPdfMarksBy(p.documentsId, p.path, p.by));
     const offSA = rpc().on("session.agentOpened", (p) => { const st = store.getState(); st.run(() => st.applyAgentOpened(p)); });
     // An agent's approved `space_switch`. Never under someone typing: a keystroke into a field in the
     // last few seconds keeps the window where it is, and the agent is told it did not move.
@@ -971,13 +983,14 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offPC(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);
       offEggs();
       window.removeEventListener("drop", swallowDrop);
       offOS?.(); offOD?.(); offLink?.(); offTab?.(); offCloseTab?.();
+      unlimit();
     };
   }, [store]);
   return (

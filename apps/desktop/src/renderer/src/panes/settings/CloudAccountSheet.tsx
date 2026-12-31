@@ -4,10 +4,10 @@ import { Radio } from "../../components/Radio";
 import { Sheet } from "../../components/Sheet";
 import type { CloudAddProvider } from "./cloud-add";
 
-const CLI: Record<CloudAddProvider, string> = { gcp: "gcloud", aws: "aws", blaxel: "bl" };
+const CLI: Record<CloudAddProvider, string> = { gcp: "gcloud", aws: "aws", blaxel: "bl", azure: "az" };
 
 /** AWS has no browser sign-in Realm can keep apart from ~/.aws, so it takes a key only. */
-const BROWSER: Record<CloudAddProvider, boolean> = { gcp: true, aws: false, blaxel: true };
+const BROWSER: Record<CloudAddProvider, boolean> = { gcp: true, aws: false, blaxel: true, azure: false };
 
 /**
  * Adds a cloud account Realm stores itself: a browser sign-in through the provider's CLI, kept in a

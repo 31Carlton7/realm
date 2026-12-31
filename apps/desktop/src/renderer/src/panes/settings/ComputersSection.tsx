@@ -17,6 +17,7 @@ export function ComputersSection() {
   const hosts = useApp((s) => s.hosts);
   const cloud = useApp((s) => s.cloud);
   const setups = useApp((s) => s.computerSetups);
+  const restarts = useApp((s) => s.cloudRestarts);
   const loadHosts = useApp((s) => s.loadHosts);
   const loadComputerSetup = useApp((s) => s.loadComputerSetup);
   const retryComputerSetup = useApp((s) => s.retryComputerSetup);
@@ -59,21 +60,24 @@ export function ComputersSection() {
           const notSetUp = setup === "failed" && !neverMade && !keyChanged;
           // It bills while it runs and nothing uses it, so Stop comes first.
           const billing = notSetUp && h.state === "running" && h.pauseKind === "stop";
+          const restart = restarts[h.id];
           const state = busy === h.id ? "Removing…" : busy === `stop-${h.id}` ? "Stopping…"
             : unfinished ? "Removing may not have finished"
+            : restart === "restarting" ? "Restarting"
+            : restart === "unreachable" ? "Didn't answer after restarting"
             : neverMade ? (made.neverMade ? "Never made" : "May have been made")
             : keyChanged ? "Its host key changed"
             : notSetUp ? "Not set up"
             : setup === "setting-up" ? "Setting up"
             : null;
-          const warn = unfinished !== null || neverMade || notSetUp || keyChanged;
+          const warn = unfinished !== null || neverMade || notSetUp || keyChanged || restart === "unreachable";
           return (
             <li key={h.id} className="settings-row cloud-row" aria-label={h.name}>
               <span className="sp-tile32" aria-hidden="true"><Icon name={h.driver?.logo ?? "machine"} size={16} colored /></span>
               <div className="settings-row-main">
                 <span className="settings-row-name" title={h.name}>{h.name}</span>
                 <AccountCap detail={hostLine(h)} state={state} warn={warn}
-                  busy={busy === h.id || busy === `stop-${h.id}` || busy === `retry-${h.id}` || (setup === "setting-up" && !warn)} />
+                  busy={busy === h.id || busy === `stop-${h.id}` || busy === `retry-${h.id}` || restart === "restarting" || (setup === "setting-up" && !warn)} />
                 {neverMade && !made.neverMade && busy !== h.id && (
                   <span className="settings-row-desc">
                     Creating {h.name} failed, and Realm couldn't check whether {h.driver?.name ?? "its provider"} made it anyway. Check there before you remove it, because it may be billing.

@@ -90,7 +90,7 @@ async function shoot(tag, sel = null) {
   }
 }
 
-const TRAY = `[...document.querySelectorAll('.prompter-stack')].find((e) => e.checkVisibility())`;
+const TRAY = `[...document.querySelectorAll('.prompter-stack')].find((e) => e.closest('.session-pane')?.checkVisibility())`;
 const trayRows = () => ev(`[...${TRAY}.querySelectorAll('.stack-agent')].map((r) => ({ name: r.querySelector('.stack-agent-who').textContent, state: r.dataset.state,
   step: r.querySelector('.stack-agent-step').textContent, time: r.querySelector('.stack-agent-time').textContent.trim(), spinner: !!r.querySelector('.spinner') }))`);
 
@@ -116,7 +116,7 @@ try {
   await api.call("sessions.send", { id: session.id, text: "Get the release ready", attachments: [], mentions: [] });
   await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 40_000, "the lead settles");
   await until(() => ev(`(() => { const b = [...document.querySelectorAll('.item-list .item-row')].find((x) => x.textContent.includes('Release prep')); b?.click(); return !!b; })()`), 20_000, "the lead's row");
-  await until(() => ev(`(() => { const t = ${TRAY}; if (!t) return false; if (!t.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return t.querySelectorAll('.stack-agent[data-state="held"]').length === 3; })()`), 30_000, "three waiting in the tray");
+  await until(() => ev(`(() => { const t = ${TRAY}; if (!t) return false; if (!t.hasAttribute('data-open')) t.parentElement.querySelector('.prompter-stack-pill')?.click(); return t.querySelectorAll('.stack-agent[data-state="held"]').length === 3; })()`), 30_000, "three waiting in the tray");
 
   const { running } = await api.call("delegation.running", { sessionId: session.id });
   check("five accepted, two running", running.length === 5 && running.filter((r) => r.place === undefined).length === 2, running.map((r) => r.place ?? "running"));

@@ -27,11 +27,11 @@ import {
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, CHAT_PICTURES_DEFAULT, CHAT_PICTURES_KEY, chatPictures, type ChatPictures, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_DEFAULT, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, CHAT_PICTURES_DEFAULT, CHAT_PICTURES_KEY, chatPictures, type ChatPictures, TOOL_THUMBNAILS_DEFAULT, TOOL_THUMBNAILS_KEY, toolThumbnails, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_DEFAULT, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type MadeByRealm, type CloneSource, type ComputerAgent, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerSignIn, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type MadeByRealm, type CloneSource, type ComputerAgent, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerSignIn, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type DelegationStrain, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -483,6 +483,10 @@ export type Api = TeammatesApi & {
   promoteSkill(spaceId: string, id: string): Promise<void>;
   /** `skills.demote` — pin a profile-scoped skill to `spaceId` alone. */
   demoteSkill(spaceId: string, id: string): Promise<void>;
+  /** `skills.updateBundled` — take Realm's newer version of an edited bundled skill. */
+  updateBundledSkill(id: string): Promise<void>;
+  /** `skills.keepEdited` — keep the edited copy and stop offering this version. */
+  keepEditedSkill(id: string): Promise<void>;
   /** `mcp.test` — a live connection attempt from realm-server; resolves reached/failed with a sentence.
    *  The rest of the MCP surface is declared with the gateway methods further down. */
   testMcpServer(id: string): Promise<McpTestResult>;
@@ -508,6 +512,8 @@ export type Api = TeammatesApi & {
   /** `mentions.files` — the session's checkout ranked for the `@` list, secrets left out server-side. */
   mentionFiles(sessionId: string, query: string, limit?: number): Promise<ProjectFilesResult>;
   interruptSession(id: string): Promise<void>;
+  /** `sessions.interrupt` with `subAgents: "only"`: every sub-agent under the session, at any depth. */
+  stopSubagents(id: string): Promise<void>;
   /** `sessions.dequeue` — drop a queued message before its turn comes. */
   dequeuePrompt(id: string, queuedId: string): Promise<void>;
   /** `sessions.releaseQueued` — send one queued message now. Server-side by id, so the mentions and
@@ -1937,6 +1943,9 @@ export type AppState = TeammatesSlice & {
    *  array, so the map stays the size of the delegation actually happening. */
   delegatedRuns: Record<string, DelegatedRun[]>;
   delegationGroups: Record<string, DelegationGroup[]>;
+  /** What one more sub-agent of each session would be warned of, by DELEGATING session id, as
+   *  `delegation.changed` last said it. A session the server says nothing of holds no entry. */
+  delegationStrain: Record<string, DelegationStrain>;
   /** The sub-agents a lead session started (`delegation.children`), by LEAD session id, oldest first:
    *  what its Agents tab lists and its transcript's delegation lines read. The newest page, and each
    *  older page Show older asked for; besides those, any older one still running or that something
@@ -2728,6 +2737,8 @@ export type AppState = TeammatesSlice & {
    *  A no-op while a turn is live, and a no-op when the user has not sent anything yet. */
   retryLastTurn(id: string): Promise<void>;
   interruptSession(id: string): Promise<void>;
+  /** Stop every sub-agent under a session, at any depth, and leave the session itself alone. */
+  stopSubagents(id: string): Promise<void>;
   /** Write this session's transcript out as Markdown, to a file the USER names in a native dialog.
    *  Resolves the saved path, or null when they cancelled — and null too where there is no bridge to
    *  ask with (jsdom, and a renderer that loaded before the preload). */
@@ -3047,6 +3058,9 @@ export type AppState = TeammatesSlice & {
   promoteSkill(spaceId: string, id: string): Promise<void>;
   /** Pin a profile-scoped skill to `spaceId` alone (W4's "Move to this space"), then re-read. */
   demoteSkill(spaceId: string, id: string): Promise<void>;
+  /** Take or decline Realm's newer version of an edited bundled skill, then re-read `spaceId`. */
+  updateBundledSkill(spaceId: string, id: string): Promise<void>;
+  keepEditedSkill(spaceId: string, id: string): Promise<void>;
   /** `mcp.test`, resolved to the caller: the result is per-click UI state, not store state. The rest of
    *  the MCP actions live with the gateway slice below (`refreshMcpServers` and friends). */
   testMcpServer(id: string): Promise<McpTestResult>;
@@ -3267,7 +3281,7 @@ export type AppState = TeammatesSlice & {
   refreshDelegatedRuns(sessionId: string): Promise<void>;
   /** The `delegation.changed` handler. The payload is the WHOLE set, so it replaces rather than
    *  merges; an empty one drops the key instead of parking an empty array nobody will clear. */
-  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true; group?: DelegationGroup }): void;
+  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true; group?: DelegationGroup; strain?: DelegationStrain | null }): void;
   retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** Re-read a lead's newest page of sub-agents into `subagents`, keeping the older pages held. */
   refreshSubagents(sessionId: string): Promise<void>;
@@ -3560,6 +3574,9 @@ export type AppState = TeammatesSlice & {
   /** The pictures a reply names (Settings ▸ Appearance): one row of thumbnails, or a card each. */
   chatPictures: ChatPictures;
   setChatPictures(style: ChatPictures): Promise<void>;
+  /** A tool call that reads a picture, a video or a PDF shows it small under its line (Settings ▸ Appearance). */
+  toolThumbnails: boolean;
+  setToolThumbnails(on: boolean): Promise<void>;
   /** Each session's own choice from its ••• menu, which beats the default. */
   sessionViewOverrides: Record<string, SessionView>;
   setSessionView(sessionId: string, view: SessionView): Promise<void>;
@@ -4570,6 +4587,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       for (const r of get().delegatedRuns[leadId] ?? []) {
         if (!held.some((c) => c.session.id === r.sessionId)) void get().run(() => get().loadSubagent(leadId, r.sessionId));
       }
+    };
+    const setStrain = (sessionId: string, strain: DelegationStrain | null) => {
+      const { [sessionId]: _was, ...rest } = get().delegationStrain;
+      set({ delegationStrain: strain ? { ...rest, [sessionId]: strain } : rest });
     };
     const setDelegation = (sessionId: string, running: DelegatedRun[], groups?: DelegationGroup[]) => {
       const { [sessionId]: _idle, ...rest } = get().delegatedRuns;
@@ -5716,13 +5737,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionTurnSince: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, sessionWindows: [], windowSession: api.boundSessionWindow?.()?.sessionId ?? null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
-      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
+      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, delegationStrain: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
       hosts: [], computerDrivers: null, computerSetups: {}, sessionHeld: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
-      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, chatPictures: CHAT_PICTURES_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, autoInstallUpdates: UPDATES_AUTO_INSTALL_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
+      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, chatPictures: CHAT_PICTURES_DEFAULT, toolThumbnails: TOOL_THUMBNAILS_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, autoInstallUpdates: UPDATES_AUTO_INSTALL_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
 
       activeSpace() { const id = get().activeSpaceId; return id ? get().spaces.find((s) => s.id === id) : undefined; },
       profileSpaces() { const pid = get().activeProfileId; return pid === null ? [] : get().spaces.filter((s) => s.profileId === pid); },
@@ -5861,14 +5882,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, pictures, autoInstall] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, pictures, thumbnails, autoInstall] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
           read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
           read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
-          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY), read(CHAT_PICTURES_KEY),
+          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY), read(CHAT_PICTURES_KEY), read(TOOL_THUMBNAILS_KEY),
           // Told apart from an unset key: a stored "off" nobody could read must not reach main as on.
           api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null),
         ]);
@@ -5888,7 +5909,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ caret: parseCaretPrefs(caret, { editorBlink }) });
         set({ terminalColors: isTerminalColorScheme(colorScheme) ? colorScheme : TERMINALS_COLORS_DEFAULT });
         set({ terminalDock: isTerminalDockEdge(dockEdge) ? dockEdge : TERMINALS_DOCK_DEFAULT });
-        set({ sessionViewDefault: isSessionView(view) ? view : SESSION_VIEW_DEFAULT, sessionViewOverrides: sessionViewOverrides(viewOverrides), terminalPrompter: terminalPrompterStyle(prompterStyle), chatPictures: chatPictures(pictures) });
+        set({ sessionViewDefault: isSessionView(view) ? view : SESSION_VIEW_DEFAULT, sessionViewOverrides: sessionViewOverrides(viewOverrides), terminalPrompter: terminalPrompterStyle(prompterStyle), chatPictures: chatPictures(pictures), toolThumbnails: toolThumbnails(thumbnails) });
         // Only an explicit `true` keeps a Mac awake: an unset key and a failed read both mean nobody
         // asked, and the battery is not ours to spend on a guess.
         set({ preventSleep: awake === true });
@@ -8066,6 +8087,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await api.sendMessage(id, msg.text, msg.attachments ?? [], mentions);
       },
       async interruptSession(id) { await api.interruptSession(id); },
+      async stopSubagents(id) { await api.stopSubagents(id); },
       /**
        * Export the transcript the pane is showing.
        *
@@ -8855,6 +8877,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await api.demoteSkill(spaceId, id);
         await get().refreshSkills(spaceId);
       },
+      async updateBundledSkill(spaceId, id) {
+        await api.updateBundledSkill(id);
+        await get().refreshSkills(spaceId);
+      },
+      async keepEditedSkill(spaceId, id) {
+        await api.keepEditedSkill(id);
+        await get().refreshSkills(spaceId);
+      },
       testMcpServer: (id) => api.testMcpServer(id),
       cancelMcpTest: (id) => api.cancelMcpTest(id),
       async refreshMemory(spaceId) {
@@ -9455,12 +9485,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       applyBrowserClosed(browserId) { api.destroyBrowserView(browserId); },
       async refreshDelegatedRuns(sessionId) {
-        const { running, groups } = await api.listDelegatedRuns(sessionId);
+        const { running, groups, strain } = await api.listDelegatedRuns(sessionId);
         setDelegation(sessionId, running, groups ?? []);
+        if (strain !== undefined) setStrain(sessionId, strain);
         readRunningSubagents(sessionId);
       },
       retryDelegationReports(sessionId, groupId) { return api.retryDelegationReports(sessionId, groupId); },
-      applyDelegationChanged({ sessionId, running, childId, placesOnly, group }) {
+      applyDelegationChanged({ sessionId, running, childId, placesOnly, group, strain }) {
+        if (strain !== undefined) setStrain(sessionId, strain);
         const groups = group ? [...(get().delegationGroups[sessionId] ?? [])] : undefined;
         if (group && groups) {
           const index = groups.findIndex((entry) => entry.id === group.id);
@@ -10264,6 +10296,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setChatPictures(style) {
         set({ chatPictures: style });
         await api.setSetting(CHAT_PICTURES_KEY, style);
+      },
+      async setToolThumbnails(on) {
+        set({ toolThumbnails: on });
+        await api.setSetting(TOOL_THUMBNAILS_KEY, on);
       },
       async setSessionView(sessionId, view) {
         const was = get().sessionViewOverrides[sessionId] ?? get().sessionViewDefault;

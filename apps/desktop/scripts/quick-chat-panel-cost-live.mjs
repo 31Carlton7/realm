@@ -36,6 +36,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, freePort, mainEntry, reap, serverEntry, sleep, spawnLiveElectron, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 import { noCalendar } from "./quick-chat-panel/no-calendar.mjs";
 
 const OUT_DIR = path.resolve(process.argv[2] ?? process.env.LIVE_OUT_DIR ?? ".verify/quick-chat-panel-cost");
@@ -172,7 +173,7 @@ async function seed(h) {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Cost");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.closest("form").requestSubmit(); return true; })()`);
-    await until(() => app.page.eval(`!!document.querySelector('.composer-input')`), 30_000, "the composer after onboarding");
+    await until(() => app.page.eval(`${prompter().present()}`), 30_000, "the composer after onboarding");
     for (const [key, value] of Object.entries(h.settings)) await app.api.call("settings.set", { key, value });
     await sleep(2000);
   } finally {

@@ -50,25 +50,27 @@ afterEach(cleanup);
 it("loads the live group into the stack over the prompter, updates member state, and keeps ordinary send available", async () => {
   const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
   const stack = await screen.findByRole("region", { name: "Sub-agents" });
-  // Folded to its one line by default, the sheet out of reach.
+  // Folded to a compact pill in the over-strip by default, the sheet out of reach.
   expect(stack).not.toHaveAttribute("data-open");
-  expect(stack.querySelector(".prompter-stack-line")).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 done, 1m \d+s$/);
+  expect(document.querySelector(".composer-overstrip .prompter-stack-pill")).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 done, 1m \d+s$/);
   const transcript = screen.getByRole("log", { name: "Transcript" });
   expect(transcript).not.toContainElement(stack);
   expect(stack.parentElement).toHaveAttribute("data-layout", "lifted");
   expect(stack.nextElementSibling).toHaveClass("composer");
 
-  // Classic's Working pill stands over the stack; One row, under, the default, draws none.
+  // Classic's Working pill stands beside the tray pill in the over-strip; One row, under, draws none.
   act(() => store.setState({ prompterLayout: "classic", sessionStatus: { [lead.id]: "running", [child.id]: "running" } }));
   expect(stack.previousElementSibling).toHaveClass("composer-overstrip");
   expect(stack.previousElementSibling).toHaveTextContent("Working");
 
-  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  fireEvent.click(screen.getByRole("button", { name: /2 sub-agents/ }));
   expect(stack).toHaveAttribute("data-open");
+  expect(document.querySelector(".prompter-stack-pill")).toBeNull();
   expect(within(stack).getAllByRole("listitem")).toHaveLength(2);
   expect(within(stack).getByText("Examples are up to date.")).toBeVisible();
   fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
   expect(stack).not.toHaveAttribute("data-open");
+  expect(document.querySelector(".composer-overstrip .prompter-stack-pill")).not.toBeNull();
 
   // A sub-agent asking for him opens the stack on its own, its row on top.
   act(() => store.setState({ sessionStatus: { [lead.id]: "idle", [child.id]: "waiting_permission" } }));
@@ -92,7 +94,7 @@ it("shows a finished row's takeaway in the tray, without a Done. the label alrea
     summary: "Done. The guard passes, and here is a long preamble.", takeaway: "Done. The guard passes." }] };
   await mount({ groups: [done], events: [prompt("Review the change")] });
   const stack = await screen.findByRole("region", { name: "Sub-agents" });
-  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  fireEvent.click(screen.getByRole("button", { name: /2 sub-agents/ }));
   const row = stack.querySelector('[data-agent-id="docs"] .stack-agent-step')!;
   expect(row.textContent).toBe("Done · The guard passes.");
 });
@@ -137,7 +139,7 @@ it("queues a composer draft against its group and gives it a Queued row with the
   });
   act(() => store.getState().applySessionQueue(lead.id, [...api.queuedPrompts]));
   const stack = screen.getByRole("region", { name: "Sub-agents and queued messages" });
-  fireEvent.click(stack.querySelector(".prompter-stack-line")!);
+  fireEvent.click(document.querySelector(".prompter-stack-pill")!);
   fireEvent.click(within(stack).getByRole("tab", { name: /Queued/ }));
   const queue = within(stack).getByRole("region", { name: "Queued messages" });
   expect(within(queue).getByText("Runs when results land")).toBeVisible();
@@ -200,7 +202,7 @@ it("shows a server takeaway's markup as plain text on the card and in the tray, 
   const card = screen.getByRole("region", { name: "Sub-agent reports" });
   expect(card.querySelector('[data-state="done"] .delegation-group-takeaway')?.textContent).toBe("Renamed the flag in config.ts, all tests pass.");
   const stack = await screen.findByRole("region", { name: "Sub-agents" });
-  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  fireEvent.click(screen.getByRole("button", { name: /2 sub-agents/ }));
   expect(stack.querySelector('[data-agent-id="docs"] .stack-agent-step')?.textContent).toBe("Done · Renamed the flag in config.ts, all tests pass.");
 });
 

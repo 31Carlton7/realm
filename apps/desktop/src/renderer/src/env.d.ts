@@ -205,6 +205,8 @@ interface Window {
     /** Realm's theme preference, so the window's native material, menus and panels match it
      *  (main/appearance.ts). Optional: a renderer with no bridge has no native appearance to set. */
     setAppearance?(pref: "system" | "light" | "dark"): void;
+    /** The colours the theme resolved to, kept for the next window's boot mark (main/boot-colors.ts). */
+    setBootColors?(colors: { ground: string; mark: string; shine: string }): void;
     /** What's new (main/whats-new.ts). Optional like every late bridge: jsdom has none. */
     whatsNew?: {
       notes(): Promise<WhatsNew>;

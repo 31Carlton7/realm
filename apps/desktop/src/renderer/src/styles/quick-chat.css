@@ -119,6 +119,11 @@
 :root[data-surface="quick-chat"] .quick-chat .composer-opts { grid-column: 1; grid-row: 9; margin-bottom: 6px; -webkit-app-region: no-drag; }
 :root[data-surface="quick-chat"] .quick-chat .composer-editor { grid-column: 2; grid-row: 9; -webkit-app-region: no-drag; }
 :root[data-surface="quick-chat"] .quick-chat .composer-actions { grid-column: 3; grid-row: 9; margin-bottom: 6px; gap: 2px; -webkit-app-region: no-drag; }
+:root[data-surface="quick-chat"] .quick-chat .composer > :is(.composer-attachments, .composer-refs, .composer-attach-note) {
+  grid-column: 2 / -1;
+  padding-inline-start: var(--sp-2);
+  -webkit-app-region: no-drag;
+}
 :root[data-surface="quick-chat"] .quick-chat .composer-dictation-fetching { grid-row: 10; }
 /* ChatGPT's bar sets its words at 13 (measured on its capture: "What is 2+2?" 80pt wide, Realm's 15px
    91pt), a rung under the pane's prompter: a bar this short reads as a field, not a page to write in.
@@ -242,6 +247,9 @@
    the window. The bottom margin goes with it for the same reason. */
 .quick-chat .composer-dock { width: 100%; margin: 0; padding: 0; }
 .quick-chat .composer { margin: 0; border-radius: 0; }
+/* And its fill is the window's: a prompter is a step off a pane's canvas, and with no edge and no
+   corners of its own that step read as a band across the foot of the window. */
+:root:not([data-surface="quick-chat"]) .quick-chat { --prompter-ground: var(--canvas); }
 :root[data-squircle] .quick-chat .composer { --sq-radius-top: 0px; --sq-radius-bottom: 0px; }
 /* The prompter draws NO edge of its own here — no ring, no seam, focused or not.
  *
@@ -304,7 +312,7 @@
  * ring reads as a rounded rectangle resting above the prompter rather than a box cut off by it. */
 .quick-chat .session-drop {
   inset: 6px; z-index: var(--z-local-floating);
-  border-radius: var(--r-md); corner-shape: var(--corner-md);
+  border-radius: var(--r-lg); corner-shape: var(--corner-lg);
   display: grid; place-items: center;
 }
 /* Names the gesture in the middle of it. At 380px the glow on its own is a lit rectangle, and a

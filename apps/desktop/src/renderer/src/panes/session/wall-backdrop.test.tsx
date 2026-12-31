@@ -29,6 +29,20 @@ describe("the wallpaper behind a session that has begun", () => {
     expect(c.querySelectorAll("canvas")).toHaveLength(1);
   });
 
+  // jsdom has no WebGL, as a computer with no GPU has none.
+  it("is the plain canvas colour, still shown, when it cannot be drawn", async () => {
+    const wall = (await open("snow-cabin", false)).querySelector<HTMLCanvasElement>("canvas[data-wall]")!;
+    expect(wall.hidden).toBe(false);
+    expect(wall.dataset).toMatchObject({ plain: "", drawn: "" });
+    expect([wall.width, wall.height, wall.getAttribute("style")]).toEqual([0, 0, null]);
+  });
+
+  it("leaves a two-tone empty session on the canvas colour the same way", async () => {
+    const hero = (await open("haze", true)).querySelector<HTMLCanvasElement>("canvas.hero-backdrop")!;
+    expect(hero.hidden).toBe(false);
+    expect(hero.dataset.plain).toBe("");
+  });
+
   it("is not there in the empty session, which keeps its colour", async () => {
     const c = await open("snow-cabin", true);
     expect(c.querySelector("canvas[data-wall]")).toBeNull();

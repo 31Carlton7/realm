@@ -106,6 +106,7 @@ import { registerPdfExport } from "./print-pdf";
 import { registerSharePdf } from "./share-pdf";
 import { AppIconStore, registerAppIcon } from "./app-icon";
 import { registerAppearance, savedAppearance } from "./appearance";
+import { bootColorsFor, registerBootColors } from "./boot-colors";
 import { registerPageAccent } from "./page-accent";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
@@ -789,6 +790,9 @@ async function createWindow(info: { port: number; home: string; token: string },
   const place = restoredBounds(savedWindow,
     [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)], size);
   const scratch = liveScratch({ packaged: app.isPackaged, env: process.env });
+  // The theme's colours as the last window painted them, or Realm's own, for this one's boot mark
+  // (boot-colors.ts).
+  const boot = bootColorsFor(app.getPath("userData"), nativeTheme.shouldUseDarkColors);
   const win = new BrowserWindow({
     ...scratch?.windowOptions,
     ...(place.center ? { width: place.width, height: place.height, center: true }
@@ -796,7 +800,7 @@ async function createWindow(info: { port: number; home: string; token: string },
     minWidth: size.minWidth, minHeight: size.minHeight,
     // Inset traffic lights over the sidebar's material on a Mac; the system's own controls over the
     // head row's right end on Linux and Windows (window-chrome.ts).
-    ...windowChrome(platform, nativeTheme.shouldUseDarkColors),
+    ...windowChrome(platform, nativeTheme.shouldUseDarkColors, boot.ground),
     ...(quiet ? QUIET_WINDOW_OPTIONS : {}),
     // Opened for an agent's pane (`paneSpace`): never over what the person is doing. It renders
     // unshown (`paintWhenInitiallyHidden`), and shows the first time its space is asked for.
@@ -804,7 +808,7 @@ async function createWindow(info: { port: number; home: string; token: string },
     // sandbox: false because electron-vite emits an ESM preload (.mjs), which Electron only loads unsandboxed.
     webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
       ...(quiet ? { backgroundThrottling: false } : {}),
-      additionalArguments: windowArguments({ ...info, profileId, spaceId, land, session }) },
+      additionalArguments: windowArguments({ ...info, profileId, spaceId, land, session, boot }) },
   });
   windows.add(win, profileId, spaceId, { ...o, land: land ?? spaceId, session });
   // Known by its space from the start, not once its page says so: an ask for that space meanwhile
@@ -2810,6 +2814,7 @@ registerAppIcon({ handle: (channel, fn) => ipcMain.handle(channel, fn), store: a
  *  last run before any window exists, then kept current by the renderer. */
 nativeTheme.themeSource = savedAppearance(app.getPath("userData"));
 registerAppearance({ on: (channel, fn) => ipcMain.on(channel, fn), fromWindow, theme: nativeTheme, dir: app.getPath("userData") });
+registerBootColors({ on: (channel, fn) => ipcMain.on(channel, fn), fromWindow, dir: app.getPath("userData") });
 // Off a Mac the system's window controls are drawn over the head row, in the appearance's ink.
 if (!platform.insetTrafficLights) nativeTheme.on("updated", () => {
   for (const w of BrowserWindow.getAllWindows()) w.setTitleBarOverlay(titleBarOverlay(nativeTheme.shouldUseDarkColors));

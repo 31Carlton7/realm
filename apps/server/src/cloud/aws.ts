@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, SshTarget } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
+import { consoleHostKeys } from "./console-host-keys";
 import type { CloudProvider, CreateAccess, CreatedHost, FoundHost, MadeThing } from "./provider";
 
 /** Runs `aws <args>` as the user's own sign-in and hands back its JSON output. Realm never reads or
@@ -152,23 +153,6 @@ function userData(access: CreateAccess | undefined): string {
     `runcmd: ${JSON.stringify([["loginctl", "enable-linger", AWS_LOGIN_USER]])}`,
     "",
   ].join("\n");
-}
-
-const HOST_KEYS_BEGIN = "-----BEGIN SSH HOST KEY KEYS-----";
-const HOST_KEYS_END = "-----END SSH HOST KEY KEYS-----";
-
-/** The host keys cloud-init's keys_to_console writes between its markers on first boot, each
- *  `type key`. Only the first block counts: cloud-init writes it once per instance, before anyone can
- *  log in. Lines in it that are not a key, such as kernel messages printed over it, are skipped. */
-function consoleHostKeys(output: string): string[] {
-  const lines = output.split(/\r?\n/).map((l) => l.replace(/\r/g, "").trim());
-  const begin = lines.indexOf(HOST_KEYS_BEGIN);
-  const end = lines.indexOf(HOST_KEYS_END, begin + 1);
-  if (begin === -1 || end === -1) return [];
-  return lines.slice(begin + 1, end).flatMap((l) => {
-    const m = /^((?:ssh|ecdsa|sk)-[a-z0-9@.-]+) ([A-Za-z0-9+/]+={0,3})(?: |$)/.exec(l);
-    return m ? [`${m[1]} ${m[2]}`] : [];
-  });
 }
 
 const STATES: Record<string, CloudHostState> = {
