@@ -160,6 +160,7 @@ on:
           - subagent-tables-live.mjs
           - subagents-nest-live.mjs
           - team-board-columns-live.mjs
+          - team-board-glide-live.mjs
           - team-board-live.mjs
           - team-dividers-live.mjs
           - team-fyi-live.mjs
