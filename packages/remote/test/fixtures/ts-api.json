@@ -6166,6 +6166,28 @@
         "pinned": false
       }
     },
+    "session.sideChat": {
+      "session": {
+        "id": "01JSIDECHAT000000000000000",
+        "title": "Side chat: Theme column",
+        "spaceId": "sp1",
+        "spaceName": "Realm",
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "status": "idle",
+        "needsYou": false,
+        "unread": false,
+        "updatedAt": 1790000000000,
+        "agentName": "Claude",
+        "agentMark": "claude",
+        "modelLabel": "Opus 5.5",
+        "createdAt": 1790000700000,
+        "effort": null,
+        "permissionMode": "plan",
+        "activityAt": 1790000700000,
+        "pinned": false
+      }
+    },
     "session.uploadBegin": {
       "uploadId": "6b1f0c9e2d4a4f8e9a3c5d7e1f2a4b6c",
       "size": 20,

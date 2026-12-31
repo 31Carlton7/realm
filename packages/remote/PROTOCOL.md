@@ -611,6 +611,7 @@ else keeps its own name, whatever it looks like.
 | `session.cancelMove` | `{id}` | `{cancelled: bool}`: false when there was nothing left to stop |
 | `session.delete` | `{id}` | `{ok: true}` |
 | `session.fork` | `{id, agent?}` | `{session: SessionRow}`: the fork |
+| `session.sideChat` | `{id}` | `{session: SessionRow}`: the side chat, in the same checkout, in Plan |
 | `session.moveToSpace` | `{id, spaceId}` | `{session: SessionRow}`, in the space it is in now |
 | `session.switchAgent` | `{id, agent, model?: string\|null}` | `{session: SessionRow}` |
 | `session.accounts` | `{id}` | `{accounts: [{id, label, email: string\|null, cliDefault: bool, signedIn: bool\|null}], current: string\|null}` |
@@ -1255,7 +1256,9 @@ list. The Mac holds them to the request's card, as it holds the desktop's. A Pha
 does: the agent is stopped and the transcript and row go; nothing is archived. `session.fork` takes a
 checkpoint of the session as it is now and forks from it, as Checkpoints ▸ Fork… does from the one
 picked: a new worktree restored to it, and a new session in it named `Fork: <title>`, with the
-conversation carried in as text; `agent` forks onto another agent. `session.moveToSpace` is the
+conversation carried in as text; `agent` forks onto another agent. `session.sideChat` is the session
+menu's Side chat: a session in the same checkout, in Plan, carrying the conversation so far, with no
+worktree. `session.moveToSpace` is the
 sidebar's Move to space…: a session that has run takes its checkout along. `session.switchAgent` is the
 model picker's switch: the new agent starts fresh with a summary of the conversation. `session.setAccount`
 runs the session on another of its agent's logins, where the conversation picks up where it left off,

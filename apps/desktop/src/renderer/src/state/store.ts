@@ -401,6 +401,8 @@ export type Api = TeammatesApi & {
   forkSession(checkpointId: string, agentKind?: AgentKind): Promise<{ session: Session; itemId: string; environment: Environment }>;
   /** `sessions.forkNow`: a fork of the session as its files stand now. */
   forkSessionNow(id: string): Promise<{ session: Session; itemId: string; environment: Environment }>;
+  /** `sessions.sideChat`: a session in the same checkout, in Plan, carrying the conversation so far. */
+  sideChat(id: string): Promise<{ session: Session; itemId: string }>;
   /** `skills.list` for a space: the library folder and every skill in it, valid or not — the mention
    *  picker (W4) reads the skills, the settings panel (W5) also shows the root and the invalid rows. */
   listSkills(spaceId: string): Promise<{ root: string; skills: Skill[] }>;
@@ -3754,6 +3756,8 @@ export type AppState = TeammatesSlice & {
   forkFromCheckpoint(checkpointId: string, agentKind?: AgentKind): Promise<void>;
   /** The session's ⋯ Fork: a fork of it as it stands, opened like any new session. */
   forkSessionNow(sessionId: string): Promise<void>;
+  /** The session's ⋯ Side chat: a side chat of it, opened as a tab of its side panel. */
+  openSideChat(sessionId: string): Promise<void>;
   /** Re-fetch this space's MCP servers. Called on `McpSection` mount (sheet open) and on `mcp.changed`
    *  while that space's settings sheet is the one showing. Applies the result only if the sheet is
    *  still open for this exact space — a slow response after the user closed or switched must not
@@ -10642,6 +10646,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         }
         await adoptItem(session.spaceId, itemId, null);
         await get().openSession(session.id);
+      },
+      async openSideChat(sessionId) {
+        const { session, itemId } = await api.sideChat(sessionId);
+        if (inProfile(session.spaceId)) mergeSession(session);
+        await adoptItem(session.spaceId, itemId, null, { sessionId });
       },
       async askRestoreCheckpoint(id) {
         const preview = await api.previewCheckpoint(id);
