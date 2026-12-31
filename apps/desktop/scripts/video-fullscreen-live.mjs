@@ -101,7 +101,7 @@ try {
       assert.equal((await readButton(enter)).tooltip, "Full screen (f)");
       await press(enter);
       await until(() => page.eval(`document.fullscreenElement?.matches(${quoted(player)})`), 8_000, "real DOM full screen");
-      const control = await readButton(exit);
+      const control = await until(() => readButton(exit), 5_000, "the exit control after fullscreenchange");
       assert.equal(control.tooltip, "Exit full screen (f)");
       assert(control.paths.length > 0);
       await sleep(550);
@@ -113,7 +113,7 @@ try {
       await app.screenshot(path.join(out, `${name}-${theme}.png`), strip);
       await press(exit);
       await until(() => page.eval("document.fullscreenElement === null"), 8_000, "exit via the button");
-      assert.equal((await readButton(enter)).label, "Full screen");
+      assert.equal((await until(() => readButton(enter), 5_000, "the enter control after fullscreenchange")).label, "Full screen");
       facts.checks.push({ name, theme, ...control, entered: true, exited: true });
       console.log(`${name} ${theme}: entered and exited full screen`);
     }
