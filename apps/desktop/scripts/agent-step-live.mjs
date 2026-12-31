@@ -142,7 +142,7 @@ try {
   await api.call("settings.set", { key: "ui.themeName.light", value: "one" });
   await api.call("settings.set", { key: "ui.themeName.dark", value: "atomize-color-theme" });
 
-  await advanceSetup(page, "welcome");
+  await advanceSetup(page, "import");
   await waitForSetup(page, "agent");
   const claude0 = await statusIs("Claude Code", /sign in/), codex0 = await statusIs("Codex", /add it/);
   row("Claude reads On this Mac, sign in to use it, and Codex Realm will add it for you", claude0 === "On this Mac, sign in to use it" && codex0 === "Realm will add it for you", { claude0, codex0 });

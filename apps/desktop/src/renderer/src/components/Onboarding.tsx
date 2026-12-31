@@ -1,6 +1,6 @@
 import { SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState, type ImportSource } from "@realm/contracts";
 import { Icon, tileGlyph } from "@realm/ui";
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FALLBACK_AGENT, folderName, useApp, useAppStore, type AppState } from "../state/store";
 import { LEAD_AGENTS, LEAD_COPY, agentAvailability, isLead, type AgentAvailability, type LeadAgent } from "../state/agent-availability";
 import { capabilities } from "../platform";
@@ -19,7 +19,6 @@ import { OnboardingPhone } from "./OnboardingExtras";
 import { ImportProgressRow, ImportStep, usePastWork, useSessionImport, type ImportRun, type PastWork } from "./OnboardingImport";
 import { MakeItYours, SetupBackdrop } from "./OnboardingLook";
 import { RadioMark } from "./Radio";
-import welcomeArt from "../assets/onboarding/welcome.jpg";
 import agentArt from "../assets/onboarding/agent.jpg";
 import spaceArt from "../assets/onboarding/space.jpg";
 import extrasArt from "../assets/onboarding/extras.jpg";
@@ -66,13 +65,12 @@ function needsSetUp(kind: AgentKind, s: Pick<AppState, "agentProbe" | "agentsPro
   return job === "running" || job === "ok" || (row?.action === "install" && !!row.command);
 }
 
-export type StepId = "welcome" | "import" | "agent" | "space" | "appearance" | "extras" | "ready";
+export type StepId = "import" | "agent" | "space" | "appearance" | "extras" | "ready";
 type GlyphName = Parameters<typeof Glyph>[0]["name"];
 
 /** Every step setup has, in order. `art` is the chapter picture behind the panel; Make it yours and
  *  the steps after it show the background it picked instead. */
 const STEPS: Record<StepId, { label: string; icon: GlyphName; title: string; detail: string; art: string | null }> = {
-  welcome: { label: "Welcome", icon: "Home09", title: "Welcome to Realm", detail: "Work with AI agents like Claude and Codex, one space for each project.", art: welcomeArt },
   import: { label: "Your work", icon: "Download01", title: "Bring your work with you", detail: "", art: extrasArt },
   agent: { label: "Agent", icon: "Cpu", title: "Pick your agent", detail: "Realm sets it up and signs you in. No terminal needed.", art: agentArt },
   space: { label: "Space", icon: "Cube", title: "Name your space", detail: "A space keeps a project’s sessions, files and memory together.", art: spaceArt },
@@ -90,15 +88,9 @@ const IMPORT_DETAIL: Record<PastWork["state"], string> = {
 };
 const IMPORT_UNDERWAY = "They come over in the background while you finish setting up.";
 
-/**
- * The steps a run walks. Get started leaves out Bring your work with you once nothing is found. The
- * iPhone is in no path: pairing is a card on Home after the first answer. A step on screen stays in
- * the path, so a scan that answers while it is read never moves the person off it, and a setup left on
- * the iPhone step by an older build still opens there.
- */
-export function setupPath(every: boolean, work: PastWork["state"], at?: StepId): StepId[] {
-  return ORDER.filter((id) => id === at
-    || (id !== "extras" && (id !== "import" || every || work !== "none")));
+// Pairing lives on Home, but a setup saved on the old pairing step can still resume there.
+function setupPath(at?: StepId): StepId[] {
+  return ORDER.filter((id) => id !== "extras" || id === at);
 }
 
 type SpaceIdentity = { name: string; icon: string; color: string };
@@ -132,19 +124,6 @@ function StepDots({ step, path }: { step: StepId; path: readonly StepId[] }) {
   return <span className="ob-dots" aria-hidden="true">
     {path.filter((id) => id !== "ready").map((id, i) => <i key={id} data-at={i === at || undefined} data-done={i < at || undefined} />)}
   </span>;
-}
-
-/** Realm's mark, three planes that settle into place one after another as setup opens. */
-function DrawnMark() {
-  const clip = `ob-mark-${useId().replace(/:/g, "")}`;
-  return <svg className="ob-mark" width={40} height={48} viewBox="0 0 40 48" aria-hidden="true">
-    <defs><clipPath id={clip}><path clipRule="evenodd" d="M0.5196 24.9A1.8 1.8 0 0 1 0.5196 23.1L9.4804 7.5795A1.8 1.8 0 0 1 11.0392 6.6795L28.9608 6.6795A1.8 1.8 0 0 1 30.5196 7.5795L39.4804 23.1A1.8 1.8 0 0 1 39.4804 24.9L30.5196 40.4205A1.8 1.8 0 0 1 28.9608 41.3205L11.0392 41.3205A1.8 1.8 0 0 1 9.4804 40.4205ZM24.4 20.8823L28.2 14.3005L35.9 27.6373L32.1 34.2191Z" /></clipPath></defs>
-    <g clipPath={`url(#${clip})`}>
-      <path className="ob-plane" style={{ "--i": 0 } as CSSProperties} fill="#9cc1ff" d="M20 24L0 24L10 6.6795L30 6.6795Z" />
-      <path className="ob-plane" style={{ "--i": 1 } as CSSProperties} fill="#4f8cf5" d="M20 24L30 41.3205L10 41.3205L0 24Z" />
-      <path className="ob-plane" style={{ "--i": 2 } as CSSProperties} fill="#2457c4" d="M20 24L30 6.6795L40 24L30 41.3205Z" />
-    </g>
-  </svg>;
 }
 
 export function OnboardingChrome({ space, ready, back, animate }: {
@@ -182,7 +161,7 @@ export function OnboardingSidebar({ step = "ready", path, guided = false, space,
 }) {
   const walked = useApp((s) => s.onboardingSteps);
   const followed = useSessionImport("", importing === undefined).run;
-  const steps = path ?? walked?.filter(isStep) ?? setupPath(!guided, "none");
+  const steps = path ?? walked?.filter(isStep) ?? setupPath().filter((id) => !guided || id !== "import");
   const ready = step === "ready";
   const sidebar = useRef<HTMLElement>(null);
   useDissolve(sidebar);
@@ -243,10 +222,9 @@ export function Onboarding() {
   /* The sources unticked, kept while the person goes back and forth. */
   const [leftOut, setLeftOut] = useState<ImportSource[]>([]);
   const [every, setEvery] = useState(left?.every ?? false);
-  const [step, setStep] = useState<StepId>(left && isStep(left.step) && left.step !== "ready" ? left.step : "welcome");
-  /* Once an import has run, its step and its row stay, though a second look finds nothing left to bring. */
-  const past = work.state === "none" && importer.run.phase !== "idle" ? "found" : work.state;
-  const path = setupPath(every, past, step);
+  const [step, setStep] = useState<StepId>(left && isStep(left.step) && left.step !== "ready" ? left.step : "import");
+  const path = setupPath(step);
+  const previous = path[path.indexOf(step) - 1];
   const [backwards, setBackwards] = useState(false);
   const [moved, setMoved] = useState(false);
   /* The agent Continue is setting up, and the step of it that failed last. */
@@ -263,9 +241,10 @@ export function Onboarding() {
   const stopSetUp = () => { setup.current?.abort(); setup.current = null; setSettingUp(null); };
   useEffect(() => () => setup.current?.abort(), []);
   const back = () => {
+    if (!previous) return;
     stopSetUp();
     if (signingIn) run(() => cancelAgentSignIn(agent));
-    go(path[path.indexOf(step) - 1] ?? "welcome", true);
+    go(previous, true);
   };
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<AgentKind | null>(null);
@@ -295,10 +274,10 @@ export function Onboarding() {
     run(() => refreshAccounts(true));
   }, [probeAgents, probeAgent, refreshCliStatus, refreshAccounts, run]);
 
-  /* A run quit halfway opens on its step again; Welcome is where a fresh one starts anyway. */
+  /* A run quit halfway opens on its step again. */
   useEffect(() => {
-    if (step !== "welcome" || left) run(() => saveOnboardingStep({ step, every }));
-  }, [step, every, left, run, saveOnboardingStep]);
+    run(() => saveOnboardingStep({ step, every }));
+  }, [step, every, run, saveOnboardingStep]);
 
   const availability = (k: AgentKind) => standing(k, agentProbe, agentsProbed);
   const needs = (k: AgentKind): k is LeadAgent => needsSetUp(k, { agentProbe, agentsProbed, cliStatus, cliJobs, agentSignIns });
@@ -338,9 +317,8 @@ export function Onboarding() {
   const space = { name: spaceName, icon, color };
   const named = path.indexOf(step) > path.indexOf("space");
   const pastAgent = path.indexOf(step) > path.indexOf("agent");
-  /* `all` is Choose each step, which sets the longer path in the same press that leaves Welcome. */
   /* `set` is the agent's setup finishing, which goes on even before this render has seen the sign-in end. */
-  const advance = ({ bring = true, all = every, set = false } = {}) => {
+  const advance = ({ bring = true, set = false } = {}) => {
     if (busy || (signingIn && !set)) return;
     if (step === "agent") {
       setPicked(agent);
@@ -352,12 +330,11 @@ export function Onboarding() {
       // None ticked is Start fresh.
       if (sources.length) importer.start(sources);
     }
-    const route = setupPath(all, past, step);
-    const following = route[route.indexOf(step) + 1] ?? "ready";
+    const following = path[path.indexOf(step) + 1] ?? "ready";
     if (following !== "ready") { go(following); return; }
     setBusy(true);
     run(async () => {
-      try { await completeOnboarding({ name: spaceName, agentKind: agent, folder, icon, color, guided: !all, steps: route }); }
+      try { await completeOnboarding({ name: spaceName, agentKind: agent, folder, icon, color, guided: !every, steps: path }); }
       finally { setBusy(false); }
     });
   };
@@ -384,8 +361,8 @@ export function Onboarding() {
 
   return (
     <div className="onboarding-shell">
-      <OnboardingChrome space={named ? space : null} back={step !== "welcome" && !busy ? back : undefined}
-        animate={named && path[path.indexOf(step) - 1] === "space" && !backwards} />
+      <OnboardingChrome space={named ? space : null} back={previous && !busy ? back : undefined}
+        animate={named && previous === "space" && !backwards} />
       <div className="ob-frame">
         <OnboardingSidebar step={step} path={path} space={named ? space : null} agent={pastAgent ? agent : undefined} folder={folder} importing={importer.run} />
         <section className="ob-main" aria-labelledby="onboarding-title">
@@ -402,16 +379,10 @@ export function Onboarding() {
               }}>
               <div key={signingIn ? "sign-in" : step} className="ob-step" data-animate={moved || undefined} data-back={backwards || undefined}>
                 <header className="onboarding-hero">
-                  {step === "welcome" && <DrawnMark />}
                   <h1 id="onboarding-title" tabIndex={-1} ref={heading}>{signingIn ? `Connect ${agentName}` : page.title}</h1>
                   <p>{signingIn ? `Finish signing in with ${agent === "codex" ? "ChatGPT" : agentName} in your browser.` : detail}</p>
                 </header>
                 <div className="step-body">
-                  {step === "welcome" && <div className="space-anatomy">
-                    <span><Glyph name="BubbleChat" />Sessions</span>
-                    <span><Glyph name="Folder01" />Files</span>
-                    <span><Glyph name="Brain02" />Memory</span>
-                  </div>}
                   {step === "import" && <ImportStep work={work} run={importer.run} asked={importer.asked} left={leftOut}
                     onToggle={(source, bring) => setLeftOut((was) => bring ? was.filter((s) => s !== source) : [...was, source])} />}
                   {signingIn && isLead(agent) && <AgentSignIn kind={agent} signIn={signIn} onCancel={stopSetUp} />}
@@ -444,9 +415,8 @@ export function Onboarding() {
                 </div>
               </div>
               {!signingIn && <footer className="ob-controls">
-                {step === "welcome"
-                  ? <button type="button" className="ob-btn lg ghost ob-link" onClick={() => { setEvery(true); advance({ all: true }); }}>Choose each step</button>
-                  : <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={back}><Glyph name="ArrowLeft01" size={15} />Back</button>}
+                {previous && <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={back}><Glyph name="ArrowLeft01" size={15} />Back</button>}
+                {step === "import" && <button type="button" className="ob-btn lg ghost ob-link" aria-pressed={every} onClick={() => setEvery(!every)}>Choose each step</button>}
                 <StepDots step={step} path={path} />
                 {step === "import" && work.state !== "none" && !underway && <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={() => advance({ bring: false })}>Start fresh</button>}
                 <button type="submit" className="ob-btn lg primary" disabled={busy || !!settingUp}>

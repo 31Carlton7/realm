@@ -106,20 +106,19 @@ const cardText = (name) => ev(`(${card(name)})?.textContent ?? null`);
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 2, mobile: false });
-  await waitForSetup(page, "welcome");
-  // Until the look for past sessions answers, Your work is on the path; on this empty home it goes.
-  const steps = await until(async () => { const t = await ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent)`); return t.includes("Your work") ? null : t; }, 15_000, "the look for past sessions").catch(() => []);
-  row("Continue lists only the steps it walks", js(steps) === js(["Welcome", "Agent", "Space", "Make it yours", "First session"]), steps);
+  await waitForSetup(page, "import");
+  const steps = await ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent)`);
+  row("Continue lists only the steps it walks", js(steps) === js(["Your work", "Agent", "Space", "Make it yours", "First session"]), steps);
   const ways = await ev(`[...document.querySelectorAll('.ob-controls button')].map((b) => b.textContent.trim())`);
-  row("Welcome offers Choose each step beside Continue", ways.includes("Choose each step") && ways.some((w) => w.startsWith("Continue")), ways);
+  row("Import offers Choose each step beside Continue", ways.includes("Choose each step") && ways.some((w) => w.startsWith("Continue")), ways);
   for (const look of LOOKS) {
     await setLook(look);
     const page = await ev(`[document.documentElement.style.getPropertyValue("--page"), getComputedStyle(document.querySelector(".onboarding-shell")).getPropertyValue("--page")]`);
     row(`setup draws in the chosen theme (${look.name})`, !!page[0] && page[0].trim() === page[1].trim(), page);
-    await shoot(`welcome-${look.name}`);
+    await shoot(`import-${look.name}`);
   }
 
-  await advanceSetup(page, "welcome");
+  await advanceSetup(page, "import");
   await waitForSetup(page, "agent");
   const missing = await until(async () => {
     const claude = await cardText("Claude Code"), codex = await cardText("Codex");
@@ -160,7 +159,7 @@ try {
   const asks = await ev(`[...document.querySelectorAll('[role=group][aria-label="First asks"] button')].map((b) => b.textContent)`);
   row("First session offers three first asks under the prompter", asks.length === 3, asks);
   const steps2 = await ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent)`);
-  row("First session's sidebar lists only the steps Continue walked", js(steps2) === js(["Welcome", "Agent", "Space", "Make it yours", "First session"]), steps2);
+  row("First session's sidebar lists only the steps Continue walked", js(steps2) === js(["Your work", "Agent", "Space", "Make it yours", "First session"]), steps2);
   await ev(`document.querySelectorAll('[role=group][aria-label="First asks"] button')[2].click()`);
   const draft = await ev(`document.querySelector('[data-onboarding-ready] textarea').value`);
   row("an ask fills the prompter and sends nothing", draft === asks[2] && !(await ev(`!!document.querySelector('.msg-user')`)), draft);

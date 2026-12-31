@@ -225,16 +225,9 @@ const engines = (s) => {
   const disk = onDisk(h);
   const s = await open("setup-import-three", h);
   try {
-    await waitForSetup(s.page, "welcome");
-    const pressed = Date.now();
-    await click(s.page, button("Continue"), "Continue");
-    await reach(s.ev, "import");
-    const waited = Date.now() - pressed;
+    await waitForSetup(s.page, "import");
     const looking = await s.ev(`document.querySelector('.import-found[aria-busy="true"]')?.textContent ?? null`);
-    // Catching the look on screen proves Continue did not wait for it. A machine that finishes the
-    // look before the step opens is judged by the wait alone, loosely, as shared runners are slow.
-    row("Continue is not held up by the look, and until it ends the card says so",
-      looking === "Looking for past sessions" || (looking === null && waited < 6000), { waited, looking });
+    row("Setup opens on Bring your work with you", await s.ev(`document.querySelector('.onboarding-hero h1')?.textContent`) === "Bring your work with you", looking);
     if (looking) await picture(s, "1-looking");
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 120_000, "what was found");
     await provesRoots(s);
@@ -294,10 +287,7 @@ const engines = (s) => {
   for (let i = 0; i < 3; i++) claudeSession(h, `Plan the launch, part ${i}`);
   const s = await open("setup-import-one", h);
   try {
-    await waitForSetup(s.page, "welcome");
-    await until(() => s.ev(`document.querySelectorAll('.onboarding-progress li').length === 6`), 30_000, "the look");
-    await click(s.page, button("Continue"), "Continue");
-    await reach(s.ev, "import");
+    await waitForSetup(s.page, "import");
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 30_000, "what was found");
     await provesRoots(s);
     const found = await cards(s.ev);
@@ -313,16 +303,13 @@ const engines = (s) => {
   claudeSession(h, "Write the summary", "Refused by the live check.");
   const s = await open("setup-import-failed", h);
   try {
-    await waitForSetup(s.page, "welcome");
-    await until(() => s.ev(`document.querySelectorAll('.onboarding-progress li').length === 6`), 30_000, "the look");
+    await waitForSetup(s.page, "import");
     await provesRoots(s);
     // A scratch database, so the trigger is the check's own: one transcript's reply cannot be written.
     const db = new DatabaseSync(path.join(s.app.home, "realm.db"));
     db.exec(`CREATE TRIGGER live_check_refuse BEFORE INSERT ON session_events
       WHEN NEW.payload_json LIKE '%Refused by the live check%' BEGIN SELECT RAISE(ABORT, 'refused'); END`);
     db.close();
-    await click(s.page, button("Continue"), "Continue");
-    await reach(s.ev, "import");
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 30_000, "what was found");
     await click(s.page, button("Continue"), "Continue");
     await reach(s.ev, "agent");
@@ -341,10 +328,7 @@ const engines = (s) => {
   codexSession(h, "Check the logs");
   const s = await open("setup-import-fresh", h);
   try {
-    await waitForSetup(s.page, "welcome");
-    await until(() => s.ev(`document.querySelectorAll('.onboarding-progress li').length === 6`), 30_000, "the look");
-    await click(s.page, button("Continue"), "Continue");
-    await reach(s.ev, "import");
+    await waitForSetup(s.page, "import");
     await until(() => s.ev(`!!document.querySelector('fieldset.import-found')`), 30_000, "what was found");
     await provesRoots(s);
     await click(s.page, button("Start fresh"), "Start fresh");

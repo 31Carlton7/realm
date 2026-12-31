@@ -164,7 +164,7 @@ try {
   await api.ready;
 
   // ── First run: the agent step, with its cards and buttons ──
-  await advanceSetup(page, "welcome");
+  await advanceSetup(page, "import");
   await waitForSetup(page, "agent");
   for (const mode of ["light", "dark"]) {
     await surface(`${mode} onboarding`, async () => {

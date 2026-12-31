@@ -200,7 +200,7 @@ async function playedThrough() {
     row("its focus ring waits for a key", quiet === "none" && await ring() !== "none", { before: quiet, after: await ring() });
     const layerGone = await until(async () => !(await layerTarget(app)), 8000, "the layer to go").then(() => true, () => false);
     row("the layer has gone once the window took over", layerGone);
-    row("Get started opens setup", await getStarted(win) && await win.eval(`!!document.querySelector('.onboarding-shell, .onboarding-sheet, [class*="onboarding"]')`));
+    row("Get started opens Bring your work with you", await getStarted(win) && await win.eval(`document.querySelector('.onboarding[data-step="import"] h1')?.textContent === "Bring your work with you"`));
     row("the whole first launch, from start to setup", true, { seconds: Math.round((Date.now() - started) / 1000) });
     await win.eval(`localStorage.removeItem("realm.openingClock"), true`);
     win.close(); layer.close();

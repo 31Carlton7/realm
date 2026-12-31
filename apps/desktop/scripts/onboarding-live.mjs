@@ -38,7 +38,7 @@ async function checkLayout(size, step) {
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  for (const step of ["welcome", "import", "agent", "space", "appearance"]) {
+  for (const step of ["import", "agent", "space", "appearance"]) {
     await waitForSetup(page, step);
     for (const [size, width, height] of sizes) {
       await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
@@ -64,8 +64,8 @@ try {
     if (step === "space") {
       await page.send("Input.insertText", { text: "W".repeat(52) });
     }
-    if (step === "welcome") await setUpMyself(page);
-    else await advanceSetup(page, step);
+    if (step === "import") await setUpMyself(page);
+    await advanceSetup(page, step);
   }
   await until(() => page.eval(`!!document.querySelector("[data-onboarding-ready] textarea")`), 30_000, "first composer");
   assert.match(await page.eval(`document.querySelector("[data-onboarding-ready] textarea").value`), /first task/);
