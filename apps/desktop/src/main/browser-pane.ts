@@ -128,6 +128,14 @@ export function electronViewFactory(
       // ticks at full rate and still reads as visible to the page. Off only to start: a pane hidden
       // past its grace with nothing holding it awake is throttled (throttling-holds.ts).
       backgroundThrottling: false,
+      /* Never take the keyboard on a page load. Electron focuses a view's page whenever a navigation
+         in it commits (`SetInitialFocus` in `ReadyToCommitNavigation`), and an agent's
+         browser_open, browser_navigate or click on a link is a navigation like any other: each one
+         pulled the keys out of the prompter the person was typing in. The keyboard moves into a page
+         only on the person's own input: their click in it, their Return in the address bar
+         (`focusPage`), a tab or popup they pressed for. Chromium's page for a new tab is made with
+         these preferences too (`hostedTab`). */
+      focusOnNavigation: false,
     };
     // A new tab's page is the one Chromium made for it (`hostedTab`), with these same preferences,
     // already on its way to the page it was opened on.
@@ -146,7 +154,10 @@ export function electronViewFactory(
     // A page gets the menu a browser gives it: the text and link commands, and Back/Forward/Reload
     // on empty page. Electron gives a view none of these on its own.
     attachTextContextMenu(wc, {
-      page: true, openIncognito: (url) => { if (!win.isDestroyed()) win.webContents.send("links:open-in-realm", url, { incognito: true }); },
+      page: true,
+      // A right-click the agent made opens no menu: a native menu takes the keys the person is typing.
+      byPerson: () => activation.personPressed(Date.now()),
+      openIncognito: (url) => { if (!win.isDestroyed()) win.webContents.send("links:open-in-realm", url, { incognito: true }); },
       ...(devtools ? { inspect: (x: number, y: number) => devtools.inspect(id, x, y) } : {}),
     });
     onView?.(id, wc, view);
@@ -258,12 +269,12 @@ export function electronViewFactory(
         },
       };
     };
-    const adoptPopup = (popup: BrowserWindow) => {
+    const adoptPopup = (opener: WebContents) => (popup: BrowserWindow) => {
       popups.add(popup);
       popup.once("closed", () => popups.delete(popup));
       const popupWc = popup.webContents;
       popupWc.setWindowOpenHandler(openWindow(popupWc));
-      popupWc.on("did-create-window", adoptPopup);
+      popupWc.on("did-create-window", adoptPopup(popupWc));
       popupWc.on("will-navigate", guard);
       popupWc.on("will-redirect", guard);
       attachTextContextMenu(popupWc, { page: true });
@@ -271,14 +282,16 @@ export function electronViewFactory(
       popup.on("page-title-updated", (e) => { e.preventDefault(); retitle(); });
       popupWc.on("did-navigate", retitle);
       popupWc.on("did-navigate-in-page", retitle);
-      // Shown here rather than on creation, so one opened while Realm is not the app in front — a
-      // page's timer, an agent working in a pane off screen — does not take the keyboard from whatever
-      // the person is typing into.
-      if (win.isFocused()) popup.show();
+      // Shown here rather than on creation, and key only when the page that opened it had the
+      // person's keyboard, in the window in front, and the last press on it was not the agent's. A
+      // popup an agent's click opened, one from a page the person is not typing in (they are in the
+      // prompter, as often as not) or one opened while Realm is not the app in front comes up behind
+      // the keyboard, which stays where it is.
+      if (win.isFocused() && opener.isFocused() && activation.personPressed(Date.now())) popup.show();
       else popup.showInactive();
     };
     wc.setWindowOpenHandler(openWindow(wc));
-    wc.on("did-create-window", adoptPopup);
+    wc.on("did-create-window", adoptPopup(wc));
     // Guard 2: page-initiated navigations (and per-hop redirects) consult the per-space allowlist.
     const guard = (e: { preventDefault(): void }, url: string) => { if (!hooks.allowNavigate(url)) e.preventDefault(); };
     wc.on("will-navigate", guard);
@@ -347,6 +360,9 @@ export function electronViewFactory(
     // window's, so this is the only place it can be heard; taken from the page so a site's own ⌘F
     // handler (or Chromium's, which there is none of here) does not also run.
     wc.on("before-input-event", (e, input) => {
+      // The agent's keys are the page's: its Meta+f or Meta+w is a key pressed in the site, never
+      // Realm's find (which takes the keyboard) or a closed tab.
+      if (activation.agentActing()) return;
       if (isFindShortcut(input, process.platform)) { e.preventDefault(); hooks.findShortcut(); }
       else if (isCloseShortcut(input, process.platform)) { e.preventDefault(); hooks.closeShortcut(); }
       else if (devtools && isDevToolsShortcut(input, process.platform)) { e.preventDefault(); devtools.toggle(id); }
@@ -501,7 +517,9 @@ function linkBubble(win: BrowserWindow): { status: LinkStatus<WebContents>; setS
   const parked = { x: 0, y: 0, width: 0, height: 0 };
   const run = (code: string) => { if (view && !view.webContents.isDestroyed()) void view.webContents.executeJavaScript(code).catch(() => null); };
   const make = (): WebContentsView => {
-    const v = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    // Its own page load must not take the keyboard either: the "focus" handler below would hand it on
+    // to the page under the pointer, which is the agent's page as often as the person's.
+    const v = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, focusOnNavigation: false } });
     v.setBackgroundColor("#00000000");
     v.setBounds(parked);
     win.contentView.addChildView(v);

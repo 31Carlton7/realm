@@ -101,10 +101,13 @@ export function textMenuTemplate(p: TextMenuParams, act: TextMenuActions): MenuI
 /** Give a webContents the text menu. `page` marks a browser pane, which adds Back/Forward/Reload
  *  for a right-click on nothing in particular, as every browser does. `realmBrowser` is a Realm
  *  window's, read at each right-click so the menu follows the setting as it changes. */
-export function attachTextContextMenu(wc: WebContents, { page = false, realmBrowser, openIncognito, inspect }: {
+export function attachTextContextMenu(wc: WebContents, { page = false, realmBrowser, openIncognito, inspect, byPerson }: {
   page?: boolean; realmBrowser?: () => NonNullable<TextMenuActions["realmBrowser"]>; openIncognito?: (url: string) => void; inspect?: (x: number, y: number) => void;
+  /** Whether the right-click was the person's. One that was not opens no menu. */
+  byPerson?: () => boolean;
 } = {}): void {
   wc.on("context-menu", (_e, params) => {
+    if (byPerson && !byPerson()) return;
     const template = textMenuTemplate(params, {
       replaceMisspelling: (w) => wc.replaceMisspelling(w),
       learnSpelling: (w) => wc.session.addWordToSpellCheckerDictionary(w),
