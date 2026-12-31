@@ -49,10 +49,10 @@ afterEach(cleanup);
 
 it("loads the live group into the stack over the prompter, updates member state, and keeps ordinary send available", async () => {
   const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
-  const stack = await screen.findByRole("region", { name: "Sub-agents" });
+  const stack = await screen.findByRole("region", { name: "Sub-agents", hidden: true });
   // Folded to its one line by default, the sheet out of reach.
   expect(stack).not.toHaveAttribute("data-open");
-  expect(stack.querySelector(".prompter-stack-line")).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 done, 1m \d+s$/);
+  expect(document.querySelector(".prompter-queue-pill")).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 done, 1m \d+s$/);
   const transcript = screen.getByRole("log", { name: "Transcript" });
   expect(transcript).not.toContainElement(stack);
   expect(stack.parentElement).toHaveAttribute("data-layout", "lifted");
@@ -63,11 +63,11 @@ it("loads the live group into the stack over the prompter, updates member state,
   expect(stack.previousElementSibling).toHaveClass("composer-overstrip");
   expect(stack.previousElementSibling).toHaveTextContent("Working");
 
-  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^2 sub-agents ·/ }));
   expect(stack).toHaveAttribute("data-open");
   expect(within(stack).getAllByRole("listitem")).toHaveLength(2);
   expect(within(stack).getByText("Examples are up to date.")).toBeVisible();
-  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  fireEvent.click(within(stack).getByRole("button", { name: "Close waiting tray" }));
   expect(stack).not.toHaveAttribute("data-open");
 
   // A sub-agent asking for him opens the stack on its own, its row on top.
@@ -91,8 +91,8 @@ it("shows a finished row's takeaway in the tray, without a Done. the label alrea
   const done: DelegationGroup = { ...waiting, members: [waiting.members[0]!, { sessionId: "docs", title: "Review the docs", outcome: "done",
     summary: "Done. The guard passes, and here is a long preamble.", takeaway: "Done. The guard passes." }] };
   await mount({ groups: [done], events: [prompt("Review the change")] });
-  const stack = await screen.findByRole("region", { name: "Sub-agents" });
-  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  const stack = await screen.findByRole("region", { name: "Sub-agents", hidden: true });
+  fireEvent.click(screen.getByRole("button", { name: /^2 sub-agents ·/ }));
   const row = stack.querySelector('[data-agent-id="docs"] .stack-agent-step')!;
   expect(row.textContent).toBe("Done · The guard passes.");
 });
@@ -110,7 +110,7 @@ it.each([
 it("says what a running sub-agent is doing from its latest tool call, by the call's own description first", async () => {
   // THE MUTANT: the description ignored, so the row reads the raw command where the agent said why.
   const { store } = await mount({ groups: [waiting] });
-  const row = (await screen.findByRole("region", { name: "Sub-agents" })).querySelector(`[data-agent-id="${child.id}"]`)!;
+  const row = (await screen.findByRole("region", { name: "Sub-agents", hidden: true })).querySelector(`[data-agent-id="${child.id}"]`)!;
   const step = () => row.querySelector(".stack-agent-step")?.textContent ?? "";
   act(() => store.getState().applySessionEvent({ sessionId: child.id, seq: 1, ephemeral: false,
     event: sessionEvent("tool_call", { toolUseId: "read", name: "Read", input: { file_path: "tests.ts" }, parentToolUseId: null }, 1) }));
@@ -122,7 +122,7 @@ it("says what a running sub-agent is doing from its latest tool call, by the cal
 
 it("queues a composer draft against its group and gives it a Queued row with the queue's own actions", async () => {
   const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
-  await screen.findByRole("region", { name: "Sub-agents" });
+  await screen.findByRole("region", { name: "Sub-agents", hidden: true });
   const draft = screen.getByRole("textbox", { name: "Message" });
   act(() => store.setState({ pendingAttachments: { [lead.id]: [{ path: "/report.txt", mime: "text/plain", name: "report.txt", size: 128 }] } }));
   fireEvent.change(draft, { target: { value: "Write the findings down" } });
@@ -136,8 +136,8 @@ it("queues a composer draft against its group and gives it a Queued row with the
     id: "follow-up", text: "Write the findings down", attachments: [], ts: 1, held: false, afterGroupId: waiting.id, deferredStatus: "waiting",
   });
   act(() => store.getState().applySessionQueue(lead.id, [...api.queuedPrompts]));
+  fireEvent.click(document.querySelector(".prompter-queue-pill")!);
   const stack = screen.getByRole("region", { name: "Sub-agents and queued messages" });
-  fireEvent.click(stack.querySelector(".prompter-stack-line")!);
   fireEvent.click(within(stack).getByRole("tab", { name: /Queued/ }));
   const queue = within(stack).getByRole("region", { name: "Queued messages" });
   expect(within(queue).getByText("Runs when results land")).toBeVisible();
@@ -199,8 +199,8 @@ it("shows a server takeaway's markup as plain text on the card and in the tray, 
   await mount({ groups: [marked], events: [prompt("Review the change"), sessionEvent("delegation_completed", { ...marked, status: "ready", completedAt: 1 })] });
   const card = screen.getByRole("region", { name: "Sub-agent reports" });
   expect(card.querySelector('[data-state="done"] .delegation-group-takeaway')?.textContent).toBe("Renamed the flag in config.ts, all tests pass.");
-  const stack = await screen.findByRole("region", { name: "Sub-agents" });
-  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  const stack = await screen.findByRole("region", { name: "Sub-agents", hidden: true });
+  fireEvent.click(screen.getByRole("button", { name: /^2 sub-agents ·/ }));
   expect(stack.querySelector('[data-agent-id="docs"] .stack-agent-step')?.textContent).toBe("Done · Renamed the flag in config.ts, all tests pass.");
 });
 

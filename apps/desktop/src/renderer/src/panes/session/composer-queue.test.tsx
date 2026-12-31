@@ -444,7 +444,7 @@ describe("a queue of three or more", () => {
     // THE MUTANT: the queue's own fold back inside the stack, a second line saying what goes next.
     await mount(three);
     expect(rows().map((r) => r.querySelector(".queue-text")?.textContent)).toEqual(["first", "second", "third"]);
-    expect(document.querySelector(".prompter-stack-line")!.textContent).toContain("3 queued");
+    expect(document.querySelector(".prompter-queue-pill")!.textContent).toContain("3 queued");
     expect(document.body.textContent).not.toContain("Next: first");
     expect(screen.queryByRole("button", { name: /Show (all|less)/ })).toBeNull();
   });

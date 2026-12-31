@@ -127,7 +127,7 @@ try {
   const [waiting] = await queued();
   row("a merge waits in the tray as an FYI", waiting.fyi === true && waiting.text === 'Team board: acme/widgets#7 "Faster search" merged.', waiting);
   await until(() => ev(`!!document.querySelector(".prompter-stack")`), 10_000, "the tray");
-  await ev(`(document.querySelector(".prompter-stack-line")?.click(), true)`);
+  await ev(`(document.querySelector(".prompter-queue-pill")?.click(), true)`);
   await sleep(700);
   const tray = await ev(`document.querySelector(".prompter-stack").innerText`);
   row("the tray says so and gives it no place in the order", /read with the next turn/.test(tray) && /^1 FYI\n/.test(tray) && !/sends when|in order/i.test(tray), tray);

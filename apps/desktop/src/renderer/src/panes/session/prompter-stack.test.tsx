@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { DelegationGroup, QueuedPrompt } from "@realm/contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 import type { SessionActivity } from "../../state/session-activity";
@@ -35,7 +35,7 @@ function mount(props: { queued?: QueuedPrompt[]; groups?: DelegationGroup[]; sub
   return { rerender: (next: typeof props) => view.rerender(tree(next)) };
 }
 const stack = () => document.querySelector<HTMLElement>(".prompter-stack")!;
-const line = () => document.querySelector<HTMLButtonElement>(".prompter-stack-line");
+const line = () => document.querySelector<HTMLButtonElement>(".prompter-queue-pill");
 const isOpen = () => stack().hasAttribute("data-open");
 
 afterEach(cleanup);
@@ -81,7 +81,7 @@ describe("the folded line", () => {
     // Needs you is the yellow part; the rest of the rollup is not.
     expect(line()!.querySelector(".prompter-stack-you")).toHaveTextContent("1 needs you");
     // A space on both sides of every dot between the states, as the words are drawn.
-    expect(line()!.querySelector(".prompter-stack-roll")!.textContent).toBe("· 1 needs you · 1 running · 1 done");
+    expect(line()).not.toHaveTextContent("1 running");
   });
 
   it("says who is waiting for the Mac, and each one's place in the sheet, with no clock on it", () => {
@@ -95,11 +95,11 @@ describe("the folded line", () => {
     expect(row.querySelector(".stack-agent-time")).toBeEmptyDOMElement();
   });
 
-  it("puts both on one line with a rule between them", () => {
+  it("names both in the disclosure", () => {
     // THE MUTANT: the queue dropped from the line once agents are there too.
     mount({ queued: [queuedOne("a"), queuedOne("b")], groups: [group(member("x"))] });
     expect(line()).toHaveAccessibleName(/^2 queued, 1 sub-agent · 1 running, 1m \d+s$/);
-    expect(line()!.querySelector(".prompter-stack-rule")).not.toBeNull();
+    expect(line()).toHaveTextContent("2 queued");
   });
 
   it("previews no message and draws no cluster of icons", () => {
@@ -107,49 +107,6 @@ describe("the folded line", () => {
     mount({ queued: [queuedOne("first message")], groups: [group(member("x"), member("y"))] });
     expect(line()!.textContent).not.toMatch(/Next|first message/);
     expect(line()!.querySelectorAll("svg").length).toBeLessThanOrEqual(3);
-  });
-});
-
-describe("the agent word on a narrow pane", () => {
-  // jsdom lays nothing out, so each test says where the word sits: on the count's row, or wrapped below it.
-  let wordTop = 0;
-  let resize: () => void = () => {};
-  beforeEach(() => {
-    wordTop = 0;
-    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains("prompter-stack-agent-word") ? wordTop : 0;
-    });
-    vi.stubGlobal("ResizeObserver", class {
-      constructor(private callback: () => void) {}
-      observe(target: Element) { if (target.classList.contains("prompter-stack-line")) resize = this.callback; }
-      disconnect() {}
-    });
-  });
-  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-  const agentsPart = () => line()!.querySelector(".prompter-stack-agents")!;
-
-  it("stays while it fits on the count's row", () => {
-    mount({ groups: [group(member("x"), member("y"))] });
-    expect(agentsPart()).not.toHaveAttribute("data-word-hidden");
-  });
-
-  it("is taken out once it wraps, and comes back when the pane widens", () => {
-    // THE MUTANT: `>` turned to `<`, so a wrapped word keeps its empty width between the count and the roll.
-    wordTop = 18;
-    mount({ groups: [group(member("x"), member("y"))] });
-    expect(agentsPart()).toHaveAttribute("data-word-hidden");
-    // THE MUTANT: the attribute never removed, so a widened pane still reads "2 · 1 running".
-    wordTop = 0;
-    act(() => resize());
-    expect(agentsPart()).not.toHaveAttribute("data-word-hidden");
-  });
-
-  it("is measured again when the count changes", () => {
-    const view = mount({ groups: [group(member("x"))] });
-    expect(agentsPart()).not.toHaveAttribute("data-word-hidden");
-    wordTop = 18;
-    view.rerender({ groups: [group(member("x"), member("y"))] });
-    expect(agentsPart()).toHaveAttribute("data-word-hidden");
   });
 });
 
@@ -180,26 +137,20 @@ describe("the sheet", () => {
     expect(isOpen()).toBe(false);
   });
 
-  it("folds from the one button the line was, which keeps focus, says it is open and has no tooltip", () => {
-    // THE MUTANTS: a separate Fold button in the head again (only a small target folds, and focus drops
-    // when the line unmounts), a `title` back on it, or aria-expanded stuck at false.
+  it("returns focus to the disclosure when closing from the tray header", () => {
     mount({ queued: [queuedOne("a"), queuedOne("b")] });
     const toggle = line()!;
     toggle.focus();
     fireEvent.click(toggle);
-    expect(isOpen()).toBe(true);
-    expect(line()).toBe(toggle);
-    expect(document.activeElement).toBe(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(toggle).toHaveAccessibleName("2 queued");
-    expect(toggle).not.toHaveAttribute("title");
-    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toHaveClass("prompter-stack-sheet");
-    expect(within(stack()).getAllByRole("button")[0]).toBe(toggle);
-    expect(stack().querySelector(".prompter-stack-head")).toHaveTextContent("2 queued");
-    fireEvent.click(toggle);
-    expect(isOpen()).toBe(false);
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toBe(stack());
+    const close = within(stack()).getByRole("button", { name: "Close waiting tray" });
+    close.focus();
+    fireEvent.click(close);
     expect(document.activeElement).toBe(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(stack()).toHaveAttribute("inert");
   });
 
   it("keeps the tabs out of the button, so a tab switches and does not fold, and nothing nests", () => {
