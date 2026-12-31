@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { attachEdgeBlur } from "./edge-blur";
+import { afterWindowResize, windowResizing } from "../window-resize";
 
 /**
  * The two ends of a scroller, dissolved when there is something under them.
@@ -60,10 +61,14 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "
     el.addEventListener("scroll", measure, { passive: true });
     // Content arriving (a list loading, a card unfolding) changes whether there is anything below
     // without any scrolling happening.
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    // Reading scrollHeight lays the column out, so while the window is resized the ends wait for it to
+    // settle: every row reports each new width, and the ends do not change with it.
+    let waiting = () => {};
+    const sized = () => { if (windowResizing()) waiting = afterWindowResize(measure); else measure(); };
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sized);
     ro?.observe(el);
     for (const child of Array.from(el.children)) ro?.observe(child);
-    attached.current = { el, axis, measure, off: () => { el.removeEventListener("scroll", measure); ro?.disconnect(); } };
+    attached.current = { el, axis, measure, off: () => { el.removeEventListener("scroll", measure); ro?.disconnect(); waiting(); } };
   });
   useEffect(() => () => { attached.current?.off(); attached.current = null; }, []);
   return edges;

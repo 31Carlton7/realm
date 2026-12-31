@@ -10,6 +10,8 @@
  * out: the thumb is chrome.
  */
 
+import { afterWindowResize, windowResizing } from "../window-resize";
+
 const NS = "http://www.w3.org/2000/svg";
 const SCROLLBAR = 10;
 /** Where the near radius is reached, from the band's inner edge. */
@@ -151,13 +153,17 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
   };
 
   /** What `place` last wrote, so a render that moves neither band writes nothing. */
-  let placed: { images: Images; top: number; bottom: number } | null = null;
+  let placed: { images: Images; top: number; bottom: number; height: number } | null = null;
+  /** The height the bands stand at: the filter's own, or the latest step of a window resize. */
+  let height = 0;
+  /** The scroller's vertical padding, to turn its observed content box into `clientHeight`. */
+  let padding = 0;
   const place = () => {
     if (!images || !shape) return;
-    if (placed?.images === images && placed.top === shown.top && placed.bottom === shown.bottom) return;
-    placed = { images, top: shown.top, bottom: shown.bottom };
+    if (placed?.images === images && placed.top === shown.top && placed.bottom === shown.bottom && placed.height === height) return;
+    placed = { images, top: shown.top, bottom: shown.bottom, height };
     for (const img of images.top) img.setAttribute("y", String(-shape.top * (1 - shown.top)));
-    for (const img of images.bottom) img.setAttribute("y", String(shape.height - shape.bottom * shown.bottom));
+    for (const img of images.bottom) img.setAttribute("y", String(height - shape.bottom * shown.bottom));
     if (shown.top > 0 || shown.bottom > 0) el.style.setProperty("--edge-blur", `url(#${filter.id})`);
     else el.style.removeProperty("--edge-blur");
   };
@@ -166,6 +172,8 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
     const next: EdgeBlurShape = { width: el.clientWidth, height: el.clientHeight, top: px(style, "--fade-top-h", 40), bottom: px(style, "--fade-h", 68), near: px(style, "--fade-blur-near", 2), far: px(style, "--fade-blur-far", 6) };
     if (shape && Object.entries(next).every(([k, v]) => shape![k as keyof EdgeBlurShape] === v)) return;
     shape = next;
+    height = next.height;
+    padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
     images = next.width > 0 && next.height > 0 ? buildEdgeBlur(filter, next) : null;
     place();
   };
@@ -200,8 +208,45 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
   // Drawn the first time an end opens, so a scroller that never moves builds nothing. The content is
   // watched as well: content growing under a scroller held short of its end puts more past the bar
   // with no scroll, and the band stayed where the last scroll left it.
-  const resized = () => { if (shape) fit(); scrolled(); };
-  const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+  // While the window is resized the filter is not built again at each size, only stretched: at the
+  // first step its region and every band are widened to the screen (content outside a filter's region
+  // is not drawn at all, and a ramp is one pixel wide either way), and at each step the bottom band
+  // moves with the scroller's foot. The height is the observer's, so nothing lays the page out. The
+  // filter is built to the new size once it settles.
+  let waiting: (() => void) | null = null;
+  let footBlurs: Element[] = [];
+  let widened: Images | null = null;
+  const widen = () => {
+    widened = images;
+    const width = String(window.screen.width);
+    filter.setAttribute("width", width);
+    filter.setAttribute("height", String(window.screen.height));
+    for (const node of Array.from(filter.querySelectorAll("feGaussianBlur, feImage"))) node.setAttribute("width", width);
+    footBlurs = Array.from(filter.querySelectorAll('feGaussianBlur[result^="bottom-"]'));
+  };
+  const follow = (next: number) => {
+    if (!shape || next === height) return;
+    height = next;
+    for (const blur of footBlurs) blur.setAttribute("y", String(next - shape.bottom - shape.far * 3));
+    place();
+  };
+  const settled = () => {
+    waiting = null;
+    if (shape) shape = { ...shape, width: 0 };
+    resized();
+  };
+  const resized = (entries?: ResizeObserverEntry[]) => {
+    if (windowResizing()) {
+      if (images && widened !== images) widen();
+      waiting ??= afterWindowResize(settled);
+      const own = images && entries?.find((entry) => entry.target === el);
+      if (own) follow(own.contentRect.height + padding);
+      return;
+    }
+    if (shape) fit();
+    scrolled();
+  };
+  const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => resized(entries));
   // By its border box: padding or a border grows a child's share of the column and not its content box.
   const watch = (child: Element) => sized?.observe(child, { box: "border-box" });
   sized?.observe(el);
@@ -231,6 +276,7 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
     },
     stop() {
       if (frame) cancelAnimationFrame(frame);
+      waiting?.();
       sized?.disconnect();
       mounted?.disconnect();
       el.removeEventListener("scroll", scrolled);

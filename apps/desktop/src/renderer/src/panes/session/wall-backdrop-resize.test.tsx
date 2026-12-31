@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { WALL_SETTLE_MS, WallBackdrop } from "./WallBackdrop";
+import { SETTLE_MS } from "../../window-resize";
 import { wallSample } from "./wall-gl";
 import type { Backdrop } from "./backdrop-gallery";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -113,5 +114,35 @@ describe("the wallpaper while its pane changes size", () => {
     const drawn = draws.length;
     observe(1100);
     expect(draws.length).toBe(drawn);
+  });
+});
+
+describe("the wallpaper while the window is resized", () => {
+  it("holds its last frame over the whole pane, and is sized and drawn once when the size settles", async () => {
+    const store = createAppStore(fakeApi({}));
+    const backdrop = { key: "wave", effect: "dither", moves: false, image: { light: "wave.jpg", dark: "wave.jpg" }, loop: null } as Backdrop;
+    const { container } = render(<StoreContext.Provider value={store}><WallBackdrop backdrop={backdrop} /></StoreContext.Provider>);
+    await act(async () => {});
+    flush();
+    const canvas = container.querySelector("canvas[data-wall]") as HTMLCanvasElement;
+    const drawn = draws.length;
+    const sizes: number[] = [];
+    const set = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width")!.set!;
+    vi.spyOn(canvas, "width", "set").mockImplementation(function (this: HTMLCanvasElement, v: number) { sizes.push(v); set.call(this, v); });
+
+    for (const w of [1050, 1100, 1150, 1100, 1200]) {
+      window.dispatchEvent(new Event("resize"));
+      resizeTo(w);
+      vi.advanceTimersByTime(16);
+    }
+    expect(sizes).toEqual([]);
+    expect(draws.length).toBe(drawn);
+    expect([canvas.style.width, canvas.style.height, canvas.style.objectFit]).toEqual(["100%", "100%", "cover"]);
+
+    vi.advanceTimersByTime(SETTLE_MS);
+    flush();
+    expect(sizes).toEqual([1200]);
+    expect(draws.slice(drawn)).toEqual([{ w: 1200, h: 800 }]);
+    expect([canvas.style.width, canvas.style.height, canvas.style.objectFit]).toEqual(["1200px", "800px", ""]);
   });
 });

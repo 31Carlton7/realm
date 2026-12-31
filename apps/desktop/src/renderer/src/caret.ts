@@ -1,4 +1,5 @@
 import type { CaretPrefs } from "@realm/contracts";
+import { afterWindowResize, windowResizing } from "./window-resize";
 import { atSoftWrap, caretBox, contains, drawnCaret, intersect, nativeCaret, spotBetween, type Box, type CaretSpot, type CaretSupport, type CharBox } from "./caret-geometry";
 
 /**
@@ -232,10 +233,19 @@ export function installCaret(doc: Document, initial: CaretPrefs, opts: { support
   };
 
   /** Something is drawn over the field where the caret would stand — a popover, a sheet, a toast. */
+  let wasCovered = false;
+  let waiting = () => {};
+  /* A hit test lays the page out, and while the window is resized nothing new opens over the field:
+     the last answer stands, and the caret is placed again once the size settles. */
   const covered = (el: HTMLElement, x: number, y: number): boolean => {
+    if (windowResizing()) {
+      waiting = afterWindowResize(onPlace);
+      return wasCovered;
+    }
     const hit = doc.elementFromPoint?.(x, y);
     const owner = sources.get(el)?.host ?? el;
-    return !hit || !(owner === hit || owner.contains(hit));
+    wasCovered = !hit || !(owner === hit || owner.contains(hit));
+    return wasCovered;
   };
 
   /** The soft-wrap question, answered from the last gesture: End or ⌘→ meant the end of the line, and a
@@ -478,6 +488,7 @@ export function installCaret(doc: Document, initial: CaretPrefs, opts: { support
       if (raf) win.cancelAnimationFrame(raf);
       raf = 0;
       nudge = null;
+      waiting();
       ro?.disconnect();
       quietWatch.disconnect();
       lockWatch.disconnect();

@@ -197,9 +197,15 @@ export function formatKeyChord(chord: KeyChord): string {
 /** Any accepted spelling → the canonical one, or null when it is not a chord. The one function every
  *  comparison goes through; comparing two `key` strings directly is the rule-1 bug. */
 export function normalizeKeyChord(text: string): string | null {
+  // Every render of a bar that names its shortcuts asks again for the same few strings.
+  if (normalized.has(text)) return normalized.get(text)!;
   const chord = parseKeyChord(text);
-  return chord === null ? null : formatKeyChord(chord);
+  const canonical = chord === null ? null : formatKeyChord(chord);
+  if (normalized.size >= 1024) normalized.clear();
+  normalized.set(text, canonical);
+  return canonical;
 }
+const normalized = new Map<string, string | null>();
 
 /** Glyphs for the keys that have one. Everything else shows its own character, uppercased. */
 const DISPLAY_KEYS: Readonly<Record<string, string>> = {
