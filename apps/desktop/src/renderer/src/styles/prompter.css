@@ -1441,12 +1441,19 @@
    is the under-strip's quiet row wherever it stands: inside the card under the words (`one-row`), with
    no rule between them since the card holds none, or under the card on the pane's ground
    (`one-row-below`), where the strip was. */
+.composer-dock[data-prompter] {
+  --composer-line-pad: var(--sp-2);
+  --composer-line-gap: var(--sp-1);
+  --composer-input-pad: var(--sp-1-5);
+  --composer-plus-size: var(--h-sm);
+  --composer-gutter: calc(var(--composer-line-pad) + var(--composer-plus-size) + var(--composer-line-gap) + var(--composer-input-pad));
+}
 .composer-dock[data-prompter] .composer-line {
   align-items: flex-end;
   justify-content: flex-start;
-  gap: var(--sp-1);
+  gap: var(--composer-line-gap);
   min-height: 0;
-  padding: var(--sp-2);
+  padding: var(--composer-line-pad);
 }
 /* Each end is one control tall and centres its buttons, so the 28px "+" and mic and the 32px send
    share a centre line with the draft's line beside them. */
@@ -1455,7 +1462,15 @@
   height: var(--h-md);
   align-items: center;
 }
-.composer-dock[data-prompter] .composer-line .composer-opts .composer-attach { margin-inline-start: 0; }
+.composer-dock[data-prompter] .composer-line .composer-opts .composer-attach {
+  width: var(--composer-plus-size);
+  height: var(--composer-plus-size);
+  margin-inline-start: 0;
+}
+/* Attached media, tab cards, session refs, and notes share the text column's left edge past the "+" gutter. */
+.composer-dock[data-prompter] .composer > :is(.composer-attachments, .composer-refs, .composer-attach-note) {
+  padding-inline-start: var(--composer-gutter);
+}
 /* The text box is exactly a control tall on one line: its inset is what the line leaves of the send's
    height, so the first line's centre is the buttons' centre. The scroll fade keeps the same depth. */
 .composer-dock[data-prompter] .composer-line > .composer-editor {
@@ -1465,7 +1480,7 @@
   align-self: stretch;
 }
 .composer-dock[data-prompter] .composer-line :is(.composer-highlight, .composer-input, .composer-hint) {
-  padding: var(--composer-text-inset) var(--sp-1-5);
+  padding: var(--composer-text-inset) var(--composer-input-pad);
 }
 
 /* The second row runs the card's full width in both places, so the meter ends on the same line as
