@@ -37,7 +37,7 @@ export function newRequests(seen: ReadonlySet<string>, waiting: readonly string[
 /** The tab each session was last left on, kept while the window is. */
 const lastTab = new Map<string, StackTab>();
 
-/** `--dur-exit`: how long the stack stays to sink behind the card once it has nothing left. */
+/** `--dur-exit`: how long the pill or sheet stays mounted during its exit. */
 const EXIT_MS = 140;
 
 /** How far, in px, the pointer goes from the click that opened the stack before a press on a row counts.
@@ -88,11 +88,13 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
   const agents = members.length > 0;
   const hasQueued = activeQueued.length > 0;
   const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState<"pill" | "sheet" | null>(null);
   const [tab, setTab] = useState<StackTab>("agents");
   const shownTab: StackTab = tab === "agents" && !agents ? "queued" : tab === "queued" && !hasQueued ? "agents" : tab;
   const pick = (next: StackTab) => { lastTab.set(sessionId, next); setTab(next); };
   const unfold = () => {
     setTab(openingTab({ needsYou: waitingKey !== "", last: lastTab.get(sessionId), agents, queued: hasQueued }));
+    setLeaving(null);
     setOpen(true);
   };
 
@@ -104,6 +106,7 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
     seen.current = new Set(waiting);
     if (AUTO_OPEN_ON_REQUEST && fresh.length > 0) {
       setTab("agents");
+      setLeaving(null);
       setOpen(true);
     }
   }, [waitingKey]);
@@ -123,19 +126,17 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
   // The last summary drawn, kept so an emptied pill or open sheet can fade or sink away cleanly.
   const empty = !agents && !hasQueued;
   // Set in the render that empties it, so the queue inside is still mounted to see its last row go.
-  const [leaving, setLeaving] = useState(false);
-  const [leavingOpen, setLeavingOpen] = useState(false);
   const [wasEmpty, setWasEmpty] = useState(empty);
   if (wasEmpty !== empty) {
     setWasEmpty(empty);
-    setLeaving(empty);
-    setLeavingOpen(empty && open);
+    if (empty) setLeaving(open || leaving === "sheet" ? "sheet" : "pill");
+    else if (leaving === "pill") setLeaving(null);
   }
   const last = useRef({ queuedWords, othersWords, agentWords, roll, time, agents, hasQueued });
   if (!empty) last.current = { queuedWords, othersWords, agentWords, roll, time, agents, hasQueued };
   useEffect(() => {
     if (!leaving) return;
-    const t = setTimeout(() => { setLeaving(false); setLeavingOpen(false); }, EXIT_MS);
+    const t = setTimeout(() => setLeaving(null), EXIT_MS);
     return () => clearTimeout(t);
   }, [leaving]);
   useEffect(() => { if (empty) setOpen(false); }, [empty]);
@@ -153,6 +154,7 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
   };
   const closeToPill = (restoreFocus: boolean) => {
     pendingFocus.current = restoreFocus ? "pill" : null;
+    setLeaving("sheet");
     setOpen(false);
   };
 
@@ -200,7 +202,7 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
   useDissolve(body);
 
   const shown = open && !empty;
-  const showPill = enabled && !shown && (!empty || (leaving && !leavingOpen));
+  const showPill = enabled && !shown && (!empty || leaving === "pill");
 
   useLayoutEffect(() => {
     if (shown && pendingFocus.current === "head") {
@@ -253,7 +255,7 @@ export function usePrompterStack({ enabled = true, sessionId, queued, running, q
     </span>
   );
   const tabShown = both ? shownTab : one;
-  const sheetLeaving = empty && leavingOpen;
+  const sheetLeaving = leaving === "sheet";
   const sheetVisible = shown || sheetLeaving;
   const label = [line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ");
 

@@ -1199,6 +1199,16 @@
 @keyframes rl-stack-in { from { translate: 0 calc(10px * var(--travel)); opacity: 0; } }
 @keyframes rl-stack-out { to { translate: 0 calc(8px * var(--travel)); opacity: 0; } }
 
+@media (prefers-reduced-motion: no-preference) {
+  .composer-dock[data-layout="lifted"] .prompter-stack[data-leaving] {
+    padding-block: 0;
+    margin-block-end: calc(-1 * var(--composer-gap));
+    transition: padding-block var(--dur-exit) var(--ease-fade), margin-block-end var(--dur-exit) var(--ease-fade);
+  }
+  .prompter-stack[data-leaving] .prompter-stack-top { overflow: clip; }
+  .prompter-stack[data-leaving] .prompter-stack-line { height: 0; transition: height var(--dur-exit) var(--ease-fade); }
+}
+
 /* The line is the one control that opens the sheet and folds it: folded, the whole of it; open, the
    whole head, at the same size and on the same corner. */
 .prompter-stack-top { position: relative; }

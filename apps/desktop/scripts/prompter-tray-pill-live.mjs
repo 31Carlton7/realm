@@ -11,7 +11,7 @@
  *   height (28px), sits side by side on the same centered row with var(--sp-2) gap, and the thick
  *   collapsed bar behind the prompter is absent.
  * - Closed with Review absent: tray pill sits centered above the prompter on its own.
- * - Narrow widths (420px and 340px): zero horizontal overflow, clean wrap/truncation, Review
+ * - Narrow widths (420px, 340px, and 320px): zero horizontal overflow, clean wrap/truncation, Review
  *   button never crushed.
  * - Open from behind the prompter (with Review present and absent): no duplicate collapsed pill,
  *   Review stays above the expanded sheet, rows and actions remain intact.
@@ -19,6 +19,7 @@
  * - Layouts: one-row-below, one-row, and classic.
  * - Keyboard: Enter/Space open, Tab reaches tabs/actions, Escape from inside closes and returns
  *   focus to the compact pill.
+ * - Opening and manual closing pass through intermediate heights; reduced motion cuts the travel.
  *
  * Set LIVE_TAG=before on the base branch to capture baseline screenshots without failing.
  */
@@ -381,6 +382,46 @@ async function key(k, code, vk, text) {
   await sleep(450);
 }
 
+const trayFrames = (trigger) => ev(`new Promise((resolve) => {
+  const tray = document.querySelector(".session-pane .prompter-stack");
+  const button = document.querySelector(${js(trigger)});
+  const frames = [];
+  const sample = () => {
+    const style = getComputedStyle(tray);
+    frames.push({ height: Math.round(tray.getBoundingClientRect().height), translate: style.translate });
+  };
+  sample();
+  button.click();
+  const started = performance.now();
+  function frame(now) {
+    sample();
+    if (now - started < 460) requestAnimationFrame(frame);
+    else resolve(frames);
+  }
+  requestAnimationFrame(frame);
+})`);
+
+async function checkTrayMotion() {
+  const pill = ".session-pane .prompter-stack-pill";
+  const head = ".session-pane .prompter-stack-line";
+  const opening = await trayFrames(pill);
+  const closing = await trayFrames(head);
+  for (const [name, frames] of [["opens", opening], ["closes", closing]]) {
+    const first = frames[0].height;
+    const last = frames.at(-1).height;
+    const heights = [...new Set(frames.map(({ height }) => height))];
+    const middle = heights.filter((height) => height > Math.min(first, last) + 1 && height < Math.max(first, last) - 1);
+    row(`the tray ${name} through intermediate heights`, (name === "opens" ? first === 0 && last > 36 : first > 36 && last === 0) && middle.length >= 2, heights);
+  }
+
+  await ev(`window.realm.motion.set("on")`);
+  await until(() => ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`), 5000, "Reduce motion on");
+  const reduced = [...await trayFrames(pill), ...await trayFrames(head)];
+  row("Reduce motion opens and closes without travel",
+    reduced.every(({ translate }) => translate === "none") && new Set(reduced.map(({ height }) => height)).size <= 3,
+    [...new Set(reduced.map(({ height, translate }) => `${height}px, ${translate}`))]);
+}
+
 const near = (a, b, tol = 1) => a !== null && b !== null && a !== undefined && b !== undefined && Math.abs(a - b) <= tol;
 
 try {
@@ -404,7 +445,8 @@ try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
   await ev(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive");
     new MutationObserver(() => r.removeAttribute("data-window-inactive")).observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); return true; })()`);
-  await ev(`window.realm.motion.set("on")`).catch(() => {});
+  await ev(`window.realm.motion.set("off")`);
+  await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 5000, "motion on");
 
   const [space] = await api.call("spaces.list", {});
   await api.call("agents.probe", { force: false });
@@ -489,11 +531,11 @@ try {
     await shoot(`${TAG}-${mode}-open-with-review.png`);
     await foldIfOpen();
 
-    // 6. Narrow widths (420px and 340px) with Review + tray pill
+    // 6. Narrow widths with Review + tray pill
     await setReview(22);
     await seedStack({ fyi: 1 });
     await foldIfOpen();
-    for (const px of [420, 340]) {
+    for (const px of [420, 340, 320]) {
       await narrow(px);
       const nar = await measure();
       const reviewBtnOk = !!nar?.review?.btn && nar.review.btn.w >= 48 && near(nar.review.btn.h, 22, 0.5);
@@ -596,6 +638,7 @@ try {
       && afterTab.insideStack && !afterEsc.open && afterEsc.pillBack && afterEsc.focusOnPill && afterEsc.expanded === "false"
       && afterSpaceOpen.open && afterSpaceOpen.focusOnHead && !afterSpaceClose.open && afterSpaceClose.focusOnPill,
     { focusPill, afterEnter, afterTab, afterEsc, afterSpaceOpen, afterSpaceClose });
+  if (!BEFORE) await checkTrayMotion();
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
   await app.screenshot(path.join(OUT, `${TAG}-failure.png`)).catch(() => {});

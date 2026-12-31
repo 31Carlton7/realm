@@ -454,6 +454,32 @@ describe("opening on its own when a sub-agent asks", () => {
 });
 
 describe("leaving", () => {
+  it("keeps a manually closed sheet inert during exit and cancels the exit when reopened", () => {
+    mount({ queued: [queuedOne("a")] });
+    fireEvent.click(pill()!);
+    fireEvent.click(line()!);
+    expect(stack()).toHaveAttribute("data-leaving");
+    expect(stack()).toHaveAttribute("inert");
+    expect(line()).not.toHaveAttribute("hidden");
+    expect(document.activeElement).toBe(pill());
+
+    fireEvent.click(pill()!);
+    expect(stack()).toHaveAttribute("data-open");
+    expect(stack()).not.toHaveAttribute("data-leaving");
+    expect(stack()).not.toHaveAttribute("inert");
+  });
+
+  it("clears a manually closed sheet after its exit", async () => {
+    mount({ queued: [queuedOne("a")] });
+    fireEvent.click(pill()!);
+    fireEvent.keyDown(line()!, { key: "Escape" });
+    expect(stack()).toHaveAttribute("data-leaving");
+    await act(async () => { await new Promise((res) => setTimeout(res, 200)); });
+    expect(stack()).not.toHaveAttribute("data-leaving");
+    expect(line()).toHaveAttribute("hidden");
+    expect(document.activeElement).toBe(pill());
+  });
+
   it("fades the compact pill away when emptied while closed, without flashing the open sheet", async () => {
     const { rerender } = mount({ queued: [queuedOne("a")] });
     rerender({ queued: [] });
