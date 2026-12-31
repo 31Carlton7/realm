@@ -94,7 +94,7 @@ export type PlanLimits = z.infer<typeof PlanLimitsSchema>;
  */
 export type PlanLimitReporting = {
   /** Where the numbers come from, or `none` when the protocol has no notion of them. */
-  source: "claude-sdk" | "codex-app-server" | "none";
+  source: "claude-sdk" | "codex-app-server" | "agy-usage" | "none";
   /** Whether the provider names the plan tier. */
   plan: boolean;
   /** Whether it raises its own warning BEFORE the limit is hit. Without this, the best Realm can do
@@ -133,7 +133,9 @@ export const PLAN_LIMIT_REPORTING: Record<AgentKind, PlanLimitReporting> = {
   "acp:deepseek": { source: "none", plan: false, warns: false },
   "acp:openhands": { source: "none", plan: false, warns: false },
   "acp:hermes": { source: "none", plan: false, warns: false },
-  "acp:antigravity": { source: "none", plan: false, warns: false },
+  // `agy -p "/usage" --output-format json` (agy 1.5.30): a weekly and a 5-hour window per model
+  // group, as the fraction LEFT. It names no tier and warns of nothing before a window runs out.
+  "acp:antigravity": { source: "agy-usage", plan: false, warns: false },
   // The scripted adapter reports, because it is the only kind that can drive this whole path in a
   // test — the same keep-its-keep argument `USAGE_REPORTING` makes for `fake` being `per-turn`.
   fake: { source: "claude-sdk", plan: true, warns: true },

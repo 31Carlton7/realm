@@ -42,6 +42,7 @@ on:
         type: choice
         options:
           - add-computer-live.mjs
+          - antigravity-usage-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - assistant-model-live.mjs

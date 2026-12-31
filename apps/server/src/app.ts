@@ -214,7 +214,7 @@ import { createProjectTools } from "./workspace/projects";
 import { openProject } from "./workspace/open-project";
 import { SchedulesStore } from "./store/schedules";
 import { daemonLog } from "./daemon/shutdown";
-import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, agentChildren, endProbes, fakeStandIn, type AgentChildren, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
+import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, agentChildren, endProbes, fakeStandIn, readAntigravityLimits, type AgentChildren, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
 import { FAKE_BLOCK_SCRIPT } from "./ui/fake-blocks";
 import { FAKE_FILE_SCRIPT } from "./ui/fake-files";
 import { GitInfoService } from "./workspace/git-info";
@@ -306,6 +306,7 @@ export function defaultAdapters(): AdapterRegistry {
       modelCatalog: true,
       catalogNamesDefault: true,
       promptSignInError: /Eligibility check failed/i,
+      promptUsage: true,
     }),
     "acp:gemini": new AcpAdapter({
       kind: "acp:gemini",
@@ -1960,7 +1961,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     codexHomes: () => [
       ...(defaultCodexHome ? [{ id: defaultAccountId("codex"), home: defaultCodexHome }] : []),
       ...accountsStore.list().flatMap((a) => (a.kind === "codex" && a.configDir ? [{ id: a.id, home: a.configDir }] : [])),
-    ] });
+    ],
+    /* Antigravity's limits come from asking its CLI, which reads the account in ~/.gemini: only for
+       a real home, or a stand-in agy a live check names, never the machine's from a test. */
+    ...(opts.userHome || process.env.REALM_ANTIGRAVITY_BIN
+      ? { antigravityLimits: () => readAntigravityLimits(agentBin("acp:antigravity")) } : {}) });
   /* Goal mode. Declared before the session service so that service can hold it, and given its own
      seam back — `deliver` goes through `sessions.send`, which is the same door a person's message
      comes through. Late-bound for the reason the machine proxy above is: the two need each other,
