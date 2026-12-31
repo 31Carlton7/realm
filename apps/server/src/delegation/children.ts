@@ -1,4 +1,4 @@
-import { CHILDREN_PAGE, LOCAL_HOST, type ChildrenCursor, type DelegatedChild, type DispatchKind, type Session, type SessionEvent } from "@realm/contracts";
+import { CHILDREN_PAGE, LOCAL_HOST, type ChildrenCursor, type DelegatedChild, type DispatchKind, type OpenChildRequest, type Session, type SessionEvent } from "@realm/contracts";
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import { NotFoundError } from "../store/rows";
@@ -35,7 +35,7 @@ function reportOf(report: SessionEvent | null): string | null {
  */
 export class DelegatedChildren {
   constructor(private readonly d: {
-    sessions: Pick<SessionsStore, "get" | "dispatchedPage" | "listDispatchedBy">;
+    sessions: Pick<SessionsStore, "get" | "dispatchedPage" | "dispatchedTree">;
     events: Pick<SessionEventsStore, "lastReportAndActivity" | "latestPlanProgress">;
     items: Pick<ItemsStore, "findTab" | "create">;
     rpc: Pick<RpcServer, "broadcast">;
@@ -43,6 +43,8 @@ export class DelegatedChildren {
     browserAgents: { goalsOf(sessionIds: readonly string[]): Map<string, string> };
     /** On a Mac, what each sub-agent it mirrors from a computer is said to be there (`HostedChildren`). */
     hostedChildren?: { records(sessionIds: readonly string[]): Map<string, HostedChildRecord> };
+    /** The cards each sub-agent is waiting on, and whether its lead may answer them. */
+    requests?: { openFor(childId: string): OpenChildRequest[] };
   }) {}
 
   /** A page of the sub-agents `parentId` started, newest first: `limit` of them (CHILDREN_PAGE when
@@ -59,16 +61,13 @@ export class DelegatedChildren {
   one(parentId: string, childId: string): DelegatedChild | null {
     const s = this.d.sessions.get(childId);
     if (!s?.dispatchedBy || s.dispatchedBy.sessionId !== parentId || !CHILD_ORIGINS.has(s.dispatchedBy.kind)) return null;
-    const kids = this.d.sessions.listDispatchedBy(childId).filter((g) => g.dispatchedBy && CHILD_ORIGINS.has(g.dispatchedBy.kind));
-    return this.describeAll([s], new Map([[s.id, kids]]))[0]!;
+    return this.describeAll([s], this.d.sessions.dispatchedTree(childId, [...CHILD_ORIGINS]))[0]!;
   }
 
-  /** `children`, each with the sub-agents it started (`nested`, by parent id) under it, in the same
-   *  few reads however many there are. */
+  /** `children`, each with the sub-agents it started (`nested`, by parent id) under it at every depth,
+   *  in the same few reads however many there are. */
   private describeAll(children: Session[], nested: Map<string, Session[]>): DelegatedChild[] {
-    // A sub-agent can no longer start its own, but one from before that rule may have: its children
-    // are listed under it, one level, which is as deep as delegation ever went.
-    const sessions = children.flatMap((s) => [s, ...(nested.get(s.id) ?? [])]);
+    const sessions = [...children, ...[...nested.values()].flat()];
     const ids = sessions.map((s) => s.id);
     const lines = this.d.events.lastReportAndActivity(ids, ACTIVITY);
     const plans = this.d.events.latestPlanProgress(sessions
@@ -86,6 +85,7 @@ export class DelegatedChildren {
       const working = live !== null ? { ms: live, at: now } : record?.workedMs !== undefined ? { ms: record.workedMs, at: now } : null;
       const { report, activity } = lines.get(session.id)!;
       const progress = plans.get(session.id);
+      const open = this.d.requests?.openFor(session.id) ?? [];
       return {
         session,
         goal: record?.goal ?? goals.get(session.id) ?? null,
@@ -99,12 +99,15 @@ export class DelegatedChildren {
         budgetMs: record?.budgetMs ?? null,
         working,
         ...(record?.stopNote ? { note: record.stopNote } : {}),
+        ...(open.length > 0 ? { openRequests: open } : {}),
       };
     };
-    return children.map((s) => {
-      const kids = nested.get(s.id) ?? [];
-      return kids.length > 0 ? { ...describe(s), children: kids.map(describe) } : describe(s);
-    });
+    const withKids = (s: Session, seen: ReadonlySet<string>): DelegatedChild => {
+      const kids = (nested.get(s.id) ?? []).filter((k) => !seen.has(k.id));
+      const under = new Set([...seen, s.id]);
+      return kids.length > 0 ? { ...describe(s), children: kids.map((k) => withKids(k, under)) } : describe(s);
+    };
+    return children.map((s) => withKids(s, new Set()));
   }
 
   /** A sub-agent that runs on a computer, from what that computer says of it; its transcript is the

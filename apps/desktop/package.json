@@ -1,6 +1,6 @@
 {
   "name": "@realm/desktop",
-  "version": "3.2.2",
+  "version": "3.2.3",
   "license": "MIT",
   "private": true,
   "homepage": "https://realm.computer",
@@ -65,6 +65,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.0",
     "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-search": "^0.15.0",
     "@xterm/xterm": "^5.5.0",
     "cuelume": "^0.2.2",
     "dompurify": "^3.4.13",

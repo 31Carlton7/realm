@@ -176,7 +176,7 @@ try {
     await ev(`(async () => { const st = ${STORE}.getState(); await st.openItem(${JSON.stringify(s.itemId)});
       await st.openDocuments(${JSON.stringify(s.session.environmentId)}, null, { sessionId: ${JSON.stringify(s.session.id)} }); return true; })()`);
     await until(() => ev(`!!${HOME}?.querySelector('.lib-bar')`), 20_000, "the Documents home");
-    await until(() => ev(`!${HOME}?.querySelector('.loading-mark') && !!${HOME}?.querySelector('section, .docs-home-note')`), 20_000, "the home's lists");
+    await until(() => ev(`!${HOME}?.querySelector('.pane-loader') && !!${HOME}?.querySelector('section, .docs-home-note')`), 20_000, "the home's lists");
     await sleep(700);
   };
   const docsItem = () => ev(`(() => { const st = ${STORE}.getState(); return st.items.find((i) => i.kind === 'documents')?.id ?? null; })()`);

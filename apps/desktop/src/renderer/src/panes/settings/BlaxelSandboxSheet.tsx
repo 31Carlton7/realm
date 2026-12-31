@@ -1,6 +1,8 @@
 import {
-  BLAXEL_IMAGES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate,
-  type BlaxelSandboxOptions, type CloudHost, type CloudHostSpec,
+  BLAXEL_AUTO_REGION, BLAXEL_IDLE_CHOICES, BLAXEL_IMAGES, BLAXEL_KERNEL_GENERATION, BLAXEL_KERNEL_OPTIONS, BLAXEL_KERNEL_WORDS,
+  BLAXEL_LOGGING_VARIABLE, BLAXEL_MAX_AGE_CHOICES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, BLAXEL_RETENTION_CHOICES,
+  BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelKernelProblem, blaxelMemoryWord, isRealmVariable,
+  type BlaxelKernelOption, type BlaxelSandboxOptions, type CloudHost, type CloudHostSpec,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useState } from "react";
@@ -8,17 +10,10 @@ import { Sheet } from "../../components/Sheet";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
-/** CPU counts Blaxel's docs give for a memory size (docs.blaxel.ai/Sandboxes/Overview). The other sizes are shown by memory alone. */
-const DOCUMENTED_CPUS: Record<number, number> = { 8192: 4, 16384: 6 };
-
-const memoryWord = (mb: number) => {
-  const cpus = DOCUMENTED_CPUS[mb];
-  return `${mb / 1024} GB${cpus ? `, ${cpus} CPUs` : ""}`;
-};
-
-const MAX_AGE = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]] as const;
-const IDLE = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"]] as const;
 const OTHER_IMAGE = "other";
+/** What Blaxel gives a sandbox's files when it is not told: 80% of its memory. */
+const DISK_PERCENT_DEFAULT = "80";
+const SCRATCH_PATH = "/scratch";
 
 type Port = { target: string; protocol: BlaxelSandboxOptions["ports"][number]["protocol"] };
 type Env = { name: string; value: string; secret: boolean };
@@ -28,7 +23,9 @@ type Draft = {
   region: string; memory: string; volumeGb: string;
   image: string; customImage: string; displayName: string; labels: string;
   ports: Port[]; envs: Env[];
-  maxAge: string; idleDelete: string; deleteOn: string; standbyGrace: string;
+  maxAge: string; idleDelete: string; deleteOn: string; standbyGrace: string; terminationGrace: string;
+  externalId: string; retention: string; diskPercent: string; kernel: BlaxelKernelOption[];
+  template: string; scratchGb: string; scratchPath: string;
 };
 
 function draftOf(spec: CloudHostSpec): Draft {
@@ -43,7 +40,10 @@ function draftOf(spec: CloudHostSpec): Draft {
     envs: o.envs.map((e) => ({ name: e.name, value: e.value ?? "", secret: e.secret })),
     maxAge: o.maxAge ?? "", idleDelete: o.idleDelete ?? "",
     deleteOn: o.deleteAt === null ? "" : localDate(new Date(o.deleteAt)),
-    standbyGrace: String(o.standbyGraceSeconds),
+    standbyGrace: String(o.standbyGraceSeconds), terminationGrace: String(o.terminationGraceSeconds),
+    externalId: o.externalId ?? "", retention: o.terminatedRetention ?? "",
+    diskPercent: o.diskPercent === null ? DISK_PERCENT_DEFAULT : String(o.diskPercent), kernel: o.kernel,
+    template: o.volumeTemplate ?? "", scratchGb: o.scratchGb === null ? "" : String(o.scratchGb), scratchPath: o.scratchPath ?? SCRATCH_PATH,
   };
 }
 
@@ -55,6 +55,7 @@ export function specOf(base: CloudHostSpec, d: Draft): { spec: CloudHostSpec } |
     if (!key || value === undefined || extra !== undefined) return { problem: "Write labels as name=value, separated by commas." };
     labels[key] = value;
   }
+  if (d.envs.some((e) => isRealmVariable(e.name))) return { problem: `Realm sets ${BLAXEL_LOGGING_VARIABLE} itself, so Blaxel keeps no log of what runs there.` };
   const volumeGb = Number(d.volumeGb);
   if (!Number.isInteger(volumeGb) || volumeGb < 1) return { problem: "The volume is a whole number of GB." };
   const parsed = BlaxelSandboxOptionsSchema.safeParse({
@@ -67,10 +68,22 @@ export function specOf(base: CloudHostSpec, d: Draft): { spec: CloudHostSpec } |
     idleDelete: d.idleDelete || null,
     deleteAt: d.deleteOn === "" ? null : new Date(`${d.deleteOn}T00:00`).toISOString(),
     standbyGraceSeconds: Number(d.standbyGrace),
+    terminationGraceSeconds: Number(d.terminationGrace),
+    externalId: d.externalId.trim() || null,
+    terminatedRetention: d.retention || null,
+    diskPercent: d.diskPercent.trim() === DISK_PERCENT_DEFAULT ? null : Number(d.diskPercent),
+    kernel: d.kernel,
+    volumeTemplate: d.template.trim() || null,
+    scratchGb: d.scratchGb.trim() === "" ? null : Number(d.scratchGb),
+    scratchPath: d.scratchGb.trim() === "" ? null : d.scratchPath.trim(),
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
-    const where = { image: "Image", displayName: "Name in Blaxel", ports: "Port", envs: "Variable", standbyGraceSeconds: "Standby grace" }[String(issue.path[0])];
+    const where = {
+      image: "Image", displayName: "Name in Blaxel", ports: "Port", envs: "Variable", standbyGraceSeconds: "Standby grace",
+      terminationGraceSeconds: "Termination grace", externalId: "External id", diskPercent: "Memory for files",
+      volumeTemplate: "Volume template", scratchGb: "Scratch disk", scratchPath: "Scratch disk path",
+    }[String(issue.path[0])];
     return { problem: issue.code === "custom" ? `${issue.message}.` : `${where ?? "A field"}: ${issue.message}.` };
   }
   return { spec: { ...base, region: d.region, size: d.memory, diskGb: volumeGb, blaxel: parsed.data } };
@@ -116,11 +129,16 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
   const estimate = blaxelEstimate({ size: d.memory, diskGb: Number(d.volumeGb) || base.diskGb });
   const made = host !== undefined;
   const expiring = d.maxAge !== "" || d.idleDelete !== "" || d.deleteOn !== "";
+  const kernelProblem = blaxelKernelProblem(d.kernel);
+  const grace = (label: string, value: string, title: string, onChange: (v: string) => void) => (
+    <label className="field"><span>{label}</span>
+      <input type="number" aria-label={label} min={0} step={1} value={value} title={title} onChange={(e) => onChange(e.target.value)} /></label>
+  );
 
   const expiry = (
     <>
-      <DurationSelect label="Delete after" value={d.maxAge} presets={MAX_AGE} onChange={(maxAge) => set({ maxAge })} />
-      <DurationSelect label="Delete when idle for" value={d.idleDelete} presets={IDLE} onChange={(idleDelete) => set({ idleDelete })} />
+      <DurationSelect label="Delete after" value={d.maxAge} presets={BLAXEL_MAX_AGE_CHOICES} onChange={(maxAge) => set({ maxAge })} />
+      <DurationSelect label="Delete when idle for" value={d.idleDelete} presets={BLAXEL_IDLE_CHOICES} onChange={(idleDelete) => set({ idleDelete })} />
       <label className="field"><span>Delete on</span>
         <input type="date" aria-label="Delete on" value={d.deleteOn} onChange={(e) => set({ deleteOn: e.target.value })} /></label>
       {expiring && <p className="blaxel-note">Blaxel deletes the sandbox when the first of these comes due. Its volume stays until you remove the machine here.</p>}
@@ -139,8 +157,8 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
   const memory = (
     <label className="field"><span>{made ? "Memory · Restarts the sandbox" : "Memory"}</span>
       <select aria-label="Memory" value={d.memory} onChange={(e) => set({ memory: e.target.value })}>
-        {!(BLAXEL_MEMORY_MB as readonly number[]).includes(Number(d.memory)) && <option value={d.memory}>{memoryWord(Number(d.memory))}</option>}
-        {BLAXEL_MEMORY_MB.map((mb) => <option key={mb} value={String(mb)}>{memoryWord(mb)}</option>)}
+        {!(BLAXEL_MEMORY_MB as readonly number[]).includes(Number(d.memory)) && <option value={d.memory}>{blaxelMemoryWord(Number(d.memory))}</option>}
+        {BLAXEL_MEMORY_MB.map((mb) => <option key={mb} value={String(mb)}>{blaxelMemoryWord(mb)}</option>)}
       </select>
     </label>
   );
@@ -167,6 +185,7 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
             <label className="field"><span>Region</span>
               <select aria-label="Region" value={d.region} onChange={(e) => set({ region: e.target.value })}>
                 {BLAXEL_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                <option value={BLAXEL_AUTO_REGION}>Closest to you</option>
               </select>
             </label>
             {memory}
@@ -187,6 +206,10 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
                       onChange={(e) => set({ customImage: e.target.value })} /></label>
                 )}
                 {naming}
+                <label className="field"><span>External id</span>
+                  <input aria-label="External id" value={d.externalId} placeholder="session-123" maxLength={64} spellCheck={false}
+                    title="Your own id for it, to find it by in Blaxel. Letters, digits and dashes."
+                    onChange={(e) => set({ externalId: e.target.value })} /></label>
                 <div className="field" role="group" aria-label="Ports"><span>Ports</span>
                   {d.ports.map((p, i) => (
                     <div key={i} className="blaxel-pair">
@@ -220,17 +243,58 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
                   <button type="button" className="profile-add-link" onClick={() => set({ envs: [...d.envs, { name: "", value: "", secret: false }] })}>Add a variable</button>
                   {d.envs.length > 0 && <p className="blaxel-note">Values go to Blaxel when the sandbox is made. Realm keeps only the names.</p>}
                 </div>
-                {expiry}
-                <label className="field"><span>Standby grace, seconds</span>
-                  <input type="number" aria-label="Standby grace, seconds" min={0} step={1} value={d.standbyGrace}
-                    title="How long the sandbox keeps running after Blaxel signals standby, before it is frozen."
-                    onChange={(e) => set({ standbyGrace: e.target.value })} /></label>
+                <div className="field" role="group" aria-label="Lifecycle"><span>Lifecycle</span>
+                  <div className="form">
+                    {expiry}
+                    {grace("Standby grace, seconds", d.standbyGrace, "How long the sandbox keeps running after Blaxel signals standby, before it is frozen.",
+                      (standbyGrace) => set({ standbyGrace }))}
+                    {grace("Termination grace, seconds", d.terminationGrace, "How long the sandbox keeps running after Blaxel signals it is deleted.",
+                      (terminationGrace) => set({ terminationGrace }))}
+                    <label className="field"><span>Keep its record after deletion</span>
+                      <select aria-label="Keep its record after deletion" value={d.retention} onChange={(e) => set({ retention: e.target.value })}
+                        title="How long Blaxel keeps its record and logs once it is deleted.">
+                        <option value="">5 minutes</option>
+                        {BLAXEL_RETENTION_CHOICES.map(([v, word]) => <option key={v} value={v}>{word}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+                <div className="field" role="group" aria-label="Kernel"><span>Kernel</span>
+                  {BLAXEL_KERNEL_OPTIONS.map((k) => (
+                    <label key={k} className="blaxel-secret">
+                      <input type="checkbox" className="checkbox" checked={d.kernel.includes(k)} aria-invalid={kernelProblem !== null && d.kernel.includes(k) || undefined}
+                        onChange={(e) => set({ kernel: e.target.checked ? [...d.kernel, k] : d.kernel.filter((x) => x !== k) })} />
+                      {BLAXEL_KERNEL_WORDS[k]}{BLAXEL_KERNEL_GENERATION[k] && ` · ${BLAXEL_KERNEL_GENERATION[k]}`}
+                    </label>
+                  ))}
+                  {kernelProblem && <p className="blaxel-note" role="alert" data-tone="danger">{kernelProblem}</p>}
+                </div>
+                <div className="field" role="group" aria-label="Disk"><span>Disk</span>
+                  <div className="form">
+                    <label className="field"><span>Memory for files, % · Carbon only</span>
+                      <input type="number" aria-label="Memory for files, %" min={10} max={95} step={1} value={d.diskPercent}
+                        title="The share of its memory its files can use. Its files are held in memory."
+                        onChange={(e) => set({ diskPercent: e.target.value })} /></label>
+                    <label className="field"><span>Volume template</span>
+                      <input aria-label="Volume template" value={d.template} placeholder="my-template:latest" spellCheck={false}
+                        title="A volume template from your workspace the volume starts with. The volume must be larger than it."
+                        onChange={(e) => set({ template: e.target.value })} /></label>
+                    <label className="field"><span>Scratch disk, GB</span>
+                      <input type="number" aria-label="Scratch disk, GB" min={1} step={1} value={d.scratchGb} placeholder="None"
+                        title="A disk made with the sandbox and gone when it stops."
+                        onChange={(e) => set({ scratchGb: e.target.value })} /></label>
+                    {d.scratchGb.trim() !== "" && (
+                      <label className="field"><span>Scratch disk path</span>
+                        <input aria-label="Scratch disk path" value={d.scratchPath} spellCheck={false} onChange={(e) => set({ scratchPath: e.target.value })} /></label>
+                    )}
+                  </div>
+                </div>
               </div>
             </details>
           </>
         )}
         {"problem" in result
-          ? <p className="blaxel-note" role="alert" data-tone="danger">{result.problem}</p>
+          ? result.problem !== kernelProblem && <p className="blaxel-note" role="alert" data-tone="danger">{result.problem}</p>
           : estimate && <p className="confirm-body">About {usd(estimate.runningPerHour)} an hour while busy. Paused, about {usd(estimate.pausedPerMonth)} a month until you remove it. Realm can't run sessions on it yet.</p>}
       </div>
     </Sheet>

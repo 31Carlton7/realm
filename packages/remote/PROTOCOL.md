@@ -574,6 +574,7 @@ else keeps its own name, whatever it looks like.
 | `session.answer` | `{id, requestId, decision: "allow"\|"allow_always"\|"deny", answers?: {<question id>: <value> \| [<value>]}}` | `{ok: true}` |
 | `session.stop` | `{id}` | `{ok: true}` |
 | `session.seen` | `{id, seq}` | `{ok: true}`. It marks the session read up to `seq`, and never moves backwards. |
+| `session.unread` | `{id}` | `{ok: true}`. It puts the read mark one event behind the newest, so the session reads as unread again; a session with fewer than two events is left as it is. The Mac tells every client with `session.seen`. |
 | `session.create` | `{spaceId, agent, text, model?, effort?, mode?, permission?, attachments?: [Upload]}` | `{id}` |
 | `agents.list` | `{}` | `{agents: [AgentOptions], defaultAgent: string\|null, midTurn: "queue"\|"steer", attachments: Limits, lastModels?: {[agent]: string\|null}, teammatePermission?}` |
 | `session.changes` | `{id, checkpointId}` | `{checkpointId, files: [{path, oldPath, status, additions, deletions}], totalFiles}` |

@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -113,12 +114,6 @@ function rpc(port, token) {
   };
 }
 
-const fill = (selector, value) => `(() => {
-  const el = document.querySelector(${JSON.stringify(selector)});
-  if (!el) return false;
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  return true; })()`;
 async function key(c, k, code = k, vk = 0) {
   await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk });
   await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
@@ -233,7 +228,7 @@ async function main() {
     await shot(c, `${mode}-1-label`);
 
     const before = { opener: await asked(opener), maker: await asked(maker) };
-    await evalIn(c, fill(".media-viewer textarea.composer-input", ASK));
+    await evalIn(c, prompter(".media-viewer").setDraft(ASK));
     await key(c, "Enter", "Enter", 13);
     const landed = await until(async () => {
       const now = { opener: await asked(opener), maker: await asked(maker) };

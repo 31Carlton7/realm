@@ -19,7 +19,7 @@ import {
 } from "./home-model";
 import { FileManagerMark } from "../../components/FileManagerMark";
 import { FileMark } from "../../components/file-icon";
-import { LoadingMark } from "../../components/LoadingMark";
+import { PaneLoader } from "../../components/PaneLoader";
 
 /** Rows a section shows before folding the rest: enough to read the shape of a session's work in a
  *  side pane at a glance, few enough that the Library under it is still on the first screen. */
@@ -691,7 +691,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
             </div>
           </div>
         </div>
-      ) : (inFolder ? !folderFiles : !shown) ? <LoadingMark label="Loading files" /> : (
+      ) : (inFolder ? !folderFiles : !shown) ? <PaneLoader label="Loading files" /> : (
       <div className="lib-scroll docs-home-scroll" ref={scroller} style={grid ? { "--cols": columns } as CSSProperties : undefined}>
         {inFolder && folderFiles && (
           <>

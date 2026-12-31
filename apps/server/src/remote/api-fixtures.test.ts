@@ -755,7 +755,7 @@ describe("mobile.v1 fixtures for RealmKit (PROTOCOL.md §9)", () => {
   it("hold an answer of every call that answers more than ok", async () => {
     const calls = new Set(Object.keys((await generate()).calls as Record<string, unknown>).map((k) => k.split(":")[0]));
     // These answer `{ok: true}`, `{at}` or `{id}`: there is nothing in them for a phone to decode wrongly.
-    const plain = ["ping", "session.close", "session.send", "session.answer", "session.stop", "session.seen", "session.create", "debug.report",
+    const plain = ["ping", "session.close", "session.send", "session.answer", "session.stop", "session.seen", "session.unread", "session.create", "debug.report",
       "session.sendQueuedNow", "session.removeQueued", "session.holdQueued", "session.editQueued", "session.goal", "session.delete",
       "session.uploadFinish", "session.uploadAbort",
       // Review went with the first Teams: these answer only that a review is not found.

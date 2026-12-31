@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import type { ExistingCheck, RemoteSuggestion, SshConfigHost, SshTarget } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import { profilesFile, readProfiles } from "../ctl/profiles";
+import { macHostsOn } from "./drivers";
 import { hostKeyAlias } from "./known-hosts";
 import { SSH, aliasRoute, ownIdentity, sshArgv, sshRoute, type SshRoute } from "./ssh";
 
@@ -125,6 +126,32 @@ function loginProblem(stderr: string, name: string): string {
   return `Could not log in to ${name}${last ? `: ${last}` : ""}`;
 }
 
+export const MIN_MACOS = 14;
+
+/** What another Mac called `name` lacks for Realm, or null: Apple silicon and macOS 14 or newer. A
+ *  `version` that could not be read ("") is not known, so it refuses nothing here. */
+export function macShortfall(name: string, machine: string, version: string): string | null {
+  if (machine !== "arm64") return `Realm needs a Mac with Apple silicon, and ${name} has ${machine === "x86_64" ? "an Intel processor" : machine || "a processor Realm could not read"}`;
+  const major = Number(version.split(".")[0]);
+  if (version && Number.isInteger(major) && major < MIN_MACOS) return `Realm needs macOS ${MIN_MACOS} or newer, and ${name} runs macOS ${version}`;
+  return null;
+}
+
+/** What a check runs there: `uname -sm`, and with another Mac switched on, the macOS version after it. */
+const checkCommand = () => (macHostsOn() ? "uname -sm; sw_vers -productVersion 2>/dev/null || true" : "uname -sm");
+
+/** Why Realm will not set up the computer `name` whose check printed `stdout`, or null. */
+export function systemProblem(name: string, stdout: string): string | null {
+  const [uname = "", version = ""] = stdout.trim().split("\n").map((l) => l.trim());
+  const [kernel = "", machine = ""] = uname.split(/\s+/);
+  if (kernel === "Darwin") {
+    if (!macHostsOn()) return `${name} is a Mac. Setting up another Mac comes in a later Realm.`;
+    const shortfall = macShortfall(name, machine, version);
+    return shortfall && `${shortfall}.`;
+  }
+  return kernel !== "Linux" ? `${name} runs ${kernel || "a system Realm does not know"}, and Realm needs Linux.` : null;
+}
+
 /**
  * Logs in to `target` with the person's own keys and runs `uname -sm`, changing nothing there. Its host
  * key is checked against `hostKeys` when the person trusted those, else against their known_hosts; a
@@ -155,17 +182,13 @@ export async function checkExisting(target: SshTarget, userHome: string, hostKey
     const knownHosts = join(dir, "known_hosts");
     writeFileSync(knownHosts, keys.map((k) => `${hostKeyAlias("check")} ${k}\n`).join(""), { mode: 0o600 });
     const own = await ownIdentity(target, userConfig);
-    const args = sshArgv({ hostId: "check", route, identityFile: "", agentSocket: "", knownHosts, own }, ["-o", "ConnectTimeout=10"], "uname -sm");
+    const args = sshArgv({ hostId: "check", route, identityFile: "", agentSocket: "", knownHosts, own }, ["-o", "ConnectTimeout=10"], checkCommand());
     const r = await run(SSH, args, { timeout: 30_000 }).then(
       ({ stdout }) => ({ code: 0, stdout, stderr: "" }),
       (e: { code?: number; stdout?: string; stderr?: string }) => ({ code: typeof e.code === "number" ? e.code : 255, stdout: e.stdout ?? "", stderr: e.stderr ?? "" }),
     );
     if (r.code !== 0) return { ...said, answered: false, system: null, problem: loginProblem(r.stderr, name) };
-    const system = r.stdout.trim();
-    const kernel = system.split(/\s+/)[0];
-    const problem = kernel === "Darwin" ? `${name} is a Mac. Setting up another Mac comes in a later Realm.`
-      : kernel !== "Linux" ? `${name} runs ${kernel || "a system Realm does not know"}, and Realm needs Linux.` : null;
-    return { ...said, answered: true, system, problem };
+    return { ...said, answered: true, system: r.stdout.trim().split("\n")[0]?.trim() ?? "", problem: systemProblem(name, r.stdout) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

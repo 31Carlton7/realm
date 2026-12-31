@@ -161,7 +161,7 @@
    rest; the foot's line stays put under it. The checks are the reason the tab exists, so they come
    first and are never folded behind the page's toggle. */
 .prt { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.prt > .loading-mark { margin: auto; }
+.prt > .pane-loader { margin: auto; }
 .prt-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 22px;
   padding: var(--sp-3) var(--sp-5) var(--sp-5); --fade-top-h: 12px; --fade-h: 34px; }
 .prt-head { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }

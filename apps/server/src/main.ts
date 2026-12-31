@@ -14,13 +14,14 @@ import { PhysicalDevices } from "./simulators/physical";
 import { phoneVideo } from "./simulators/phone-video";
 import { simctl } from "./simulators/simctl";
 import { layaAutoInstallOn, realLayaRuntime } from "./laya/runtime";
+import { realNotebookMachine } from "./notebooks/machine";
 import { realMachineProbe } from "./resources/machine";
 import { APP_TOKEN_STDIN_ENV, DAEMON_PROTOCOL } from "@realm/contracts";
 import { relayBase } from "@realm/remote";
 import { realmHome } from "./paths";
 import { defaultRelay } from "./remote/relays";
 import { BOOT_ID, acquireLock, clearState, currentBundleId, newToken, readHandedToken, readState, releaseLock, tokenSha256, writeState } from "./daemon/state";
-import { listenFromEnv } from "./access/listen";
+import { listenFromEnv, sandboxGrant } from "./access/listen";
 import { homeKeyFile } from "./remote/home-key";
 import { clearCaptureLeftovers } from "./remote/screens";
 import { machineAccounts } from "./accounts/probe";
@@ -78,6 +79,9 @@ try {
   }
   lockedHome = home;
   const remoteListen = listenFromEnv({ REALM_LISTEN: handedOver.listen, REALM_TLS_CERT: handedOver.cert, REALM_TLS_KEY: handedOver.key, REALM_ALLOW_PLAINTEXT: handedOver.allowPlaintext });
+  // A sandbox grant from Realm's setup is taken on every start, whatever this server listens on, so it
+  // works once and nothing this server spawns can find it.
+  const granted = sandboxGrant(home, remoteListen, process.env, { take: true });
   // The live-video helper for a real iPhone's picture, as the app handed it over. Absent — a build
   // without swiftc, a launch that is not the app's — the picture is the runner's screenshots.
   const phoneScreen = process.env.REALM_PHONESCREEN_BIN && existsSync(process.env.REALM_PHONESCREEN_BIN) ? process.env.REALM_PHONESCREEN_BIN : null;
@@ -138,6 +142,8 @@ try {
     // installs itself once there is a moment for it, where `layaAutoInstallOn` allows.
     laya: realLayaRuntime({ home }),
     layaAutoInstall: layaAutoInstallOn(process.env),
+    // Running notebook cells. Only here, for Laya's reason: no app a test builds starts Python.
+    notebooks: realNotebookMachine(),
     // The resource report reads this machine — `ps`, `footprint`, `sysctl` — only here, for the probe's
     // reason: every other `createApp` is a test or a script, and must not measure the Mac it runs on.
     resources: { probe: realMachineProbe() },
@@ -166,7 +172,7 @@ try {
     },
     // `realm serve --listen` (ctl/commands.ts) hands its listener over in the environment, as it does
     // the home and the port. A server the app starts never has one: it listens on loopback only.
-    ...(remoteListen ? { access: { listen: remoteListen } } : {}),
+    ...(remoteListen ? { access: { listen: { ...remoteListen, sandboxGrant: granted } } } : {}),
   });
 
   // The state file is written only now, because `createApp` is what binds the port — a file

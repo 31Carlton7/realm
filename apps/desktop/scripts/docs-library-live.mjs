@@ -5,9 +5,7 @@
  *   1. The list and the grid scroll inside the pane, rather than growing to their content.
  *   2. A folder opens in the pane, with Back, Forward and a crumb, and never in the Finder.
  *   3. The bar is one row at the side pane's width, and the search a compact field.
- *   4. While a list is on the way the pane shows the blue mark with a white glow crossing it.
- *      (The CI runner asks for reduced motion, which drops both glows, so the run turns Realm's own
- *      Reduce motion setting off.)
+ *   4. While a list is on the way the pane shows the grid loader, and no Realm mark.
  *
  * `shell.showItemInFolder` and `shell.openPath` are replaced with recorders over main's inspector, so
  * a folder handed to the Finder shows up as a failure rather than as a Finder window. Nothing is sent
@@ -235,23 +233,18 @@ try {
     globalThis.__release = () => { WebSocket.prototype.send = send; for (const [ws, data] of held.splice(0)) send.call(ws, data); return true; };
     return true; })()`);
   await click("week 01");
-  const loading = await until(() => page.eval(`!!${PANE}?.querySelector('.loading-mark')`), 3000, "the loading mark").catch(() => false);
+  const loading = await until(() => page.eval(`!!${PANE}?.querySelector('.pane-loader')`), 3000, "the grid loader").catch(() => false);
   await sleep(700);
-  const mark = loading ? await page.eval(`(() => { const m = ${PANE}.querySelector('.loading-mark'); const svg = m.querySelector('svg').getBoundingClientRect(); const home = ${PANE}.querySelector('.docs-home').getBoundingClientRect();
-    return { opacity: getComputedStyle(m).opacity, centredX: Math.abs((svg.left + svg.right) / 2 - (home.left + home.right) / 2) < 2, width: Math.round(svg.width), faces: m.querySelectorAll('path[fill]').length,
-      shineFill: getComputedStyle(m.querySelector('.loading-mark-shine')).fill, animation: getComputedStyle(m.querySelector('.loading-mark-shine')).animationName }; })()`) : null;
-  check("the loading mark is the three-plane mark, centred, with the sweep running", mark?.faces === 3 && mark.centredX && mark.animation === "loading-mark-sweep" && Number(mark.opacity) > 0.9, mark);
+  const loader = loading ? await page.eval(`(() => { const m = ${PANE}.querySelector('.pane-loader'); const s = m.querySelector('.spinner').getBoundingClientRect(); const home = ${PANE}.querySelector('.docs-home').getBoundingClientRect();
+    return { opacity: getComputedStyle(m.querySelector('.spinner')).opacity, centredX: Math.abs((s.left + s.right) / 2 - (home.left + home.right) / 2) < 2,
+      cells: m.querySelectorAll('.spinner-cell').length, marks: m.querySelectorAll('svg').length }; })()`) : null;
+  check("a folder on its way shows the grid loader, centred, and no Realm mark", loader?.cells === 9 && loader.marks === 0 && loader.centredX && Number(loader.opacity) > 0.9, loader);
   const waiting = await barRows();
   check("the bar of a folder on its way has nothing cut off", wholeBar(waiting), waiting);
-  // The pane while it waits, then frames of the sweep frozen at points along it, for the eye.
+  // The pane while it waits, for the eye.
   for (const face of ["dark", "light"]) {
     await theme(face);
     await shoot(`loading-pane-${face}`, ".docs-home");
-    for (const at of loading ? [0.35, 0.5, 0.65] : []) {
-      await page.eval(`(() => { const s = ${PANE}.querySelector('.loading-mark-shine'); s.style.animationPlayState = 'paused'; s.style.animationDelay = '-${(1.4 * at).toFixed(2)}s'; return true; })()`);
-      await sleep(100);
-      await shoot(`loading-${face}-${Math.round(at * 100)}`, ".loading-mark svg");
-    }
   }
   await page.eval(`globalThis.__release()`);
 

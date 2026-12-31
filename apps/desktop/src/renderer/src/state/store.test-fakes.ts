@@ -1,6 +1,6 @@
 /** Shared in-memory Api fake for renderer tests (store, sidebar, palette). Not a test file itself. */
 import { type CalendarAccess, CHILDREN_PAGE, COMPUTER_FORBIDDEN_BUNDLE_IDS, DEFAULT_FAILOVER_POLICY, LIBRARY_PAGE_SIZE, MCP_SECRET_STORAGE_NOTE, MEMORY_DOC_MAX, type ElementChip, type PlanLimits, type QueuedPrompt, type Goal, type UnlockedEggPack, type UnlockPolicy, unlockPolicyRank, sessionListRow } from "@realm/contracts";
-import type { MadeByRealm, MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, DelegationGroup, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
+import type { MadeByRealm, MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, DelegationGroup, DelegationStrain, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
 import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, DelegableModels, McpTestResult, PickedAttachment, UpdateMcpServerInput } from "./store";
 import { artifactTypeOf, basenameOf, libraryFilterKey, type LibraryBrowseEntry, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
 import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
@@ -489,6 +489,7 @@ export type FakeData = {
   /** The delegation engine's live registry by delegating session id — what `delegation.running` answers. */
   delegatedRuns?: Record<string, DelegatedRun[]>;
   delegationGroups?: Record<string, DelegationGroup[]>;
+  delegationStrain?: Record<string, DelegationStrain>;
   /** Each lead session's sub-agents — what `delegation.children` answers. */
   delegatedChildren?: Record<string, DelegatedChild[]>;
   dismissedSubagents?: Record<string, string[]>;
@@ -714,7 +715,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       hosts: [],
       disconnectedAccounts: [],
       accounts: [],
-      defaultAccounts: { gcp: "cli", aws: "cli", blaxel: "cli" },
+      azure: null,
+      defaultAccounts: { gcp: "cli", aws: "cli", blaxel: "cli", azure: "cli" },
     },
     computerDrivers: overrides.computerDrivers ?? fakeDrivers(overrides.cloud === undefined || overrides.cloud.aws !== null),
     sshHosts: overrides.sshHosts ?? { hosts: [], remotes: [] },
@@ -815,6 +817,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     reviews: overrides.reviews ?? {},
     delegatedRuns: overrides.delegatedRuns ?? {},
     delegationGroups: overrides.delegationGroups ?? {},
+    delegationStrain: overrides.delegationStrain ?? {},
     delegatedChildren: overrides.delegatedChildren ?? {},
     dismissedSubagents: overrides.dismissedSubagents ?? {},
     delegableModels: overrides.delegableModels ?? { models: [], own: { kind: "claude", label: "Fable 5.1" } },
@@ -842,6 +845,13 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     data.mcpServers[i] = { ...data.mcpServers[i]!, authKind: "oauth", oauthStatus: "connected", oauthVia: via };
   };
   const findSpace = (id: string) => { const s = data.spaces.find((x) => x.id === id); if (!s) throw new Error(`no space ${id}`); return s; };
+  // The library is one folder, so an offer clears from every space's rows at once.
+  const clearSkillOffer = (id: string) => {
+    for (const rows of Object.values(data.skills)) {
+      const i = rows.findIndex((r) => r.id === id);
+      if (i >= 0) rows[i] = { ...rows[i]!, updateAvailable: false };
+    }
+  };
   const findRun = (id: string) => {
     const r = Object.values(data.runs).flat().find((x) => x.id === id);
     if (!r) throw new Error(`no run ${id}`);
@@ -1228,6 +1238,17 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const pr: Project = { id: `pr${++n}`, spaceId, name, rootPath, defaultBranch: "main", createdAt: 0, updatedAt: 0 };
       (data.projects[spaceId] ??= []).push(pr); return pr;
     },
+    projectCheckout: async (projectId) => {
+      calls.push(`projectCheckout:${projectId}`);
+      const project = Object.values(data.projects).flat().find((p) => p.id === projectId);
+      if (!project) throw new Error(`no project ${projectId}`);
+      const { spaceId, rootPath } = project;
+      const known = (data.environments[spaceId] ??= []);
+      const env = known.find((e) => e.path === rootPath)
+        ?? { id: `env${++n}`, spaceId, path: rootPath, branch: null, kind: "checkout" as const, portBlockStart: null, createdAt: 0, updatedAt: 0 };
+      if (!known.includes(env)) known.push(env);
+      return env;
+    },
     createTerminal: async (sid, cwd) => {
       calls.push(`createTerminal:${sid}${cwd ? `:${cwd}` : ""}`);
       const it = item(`i${++n}`, sid, { title: "Terminal" }); (data.items[sid] ??= []).push(it);
@@ -1310,6 +1331,11 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       calls.push(`markSessionSeen:${id}@${seq}`);
       const row = data.sessions.find((x) => x.id === id);
       if (row) row.seenSeq = Math.max(row.seenSeq, seq);
+    },
+    markSessionUnread: async (id) => {
+      calls.push(`markSessionUnread:${id}`);
+      const row = data.sessions.find((x) => x.id === id);
+      if (row && row.lastEventSeq >= 2) row.seenSeq = row.lastEventSeq - 1;
     },
     listHosts: async () => [{ id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }, ...data.hosts],
     computerDrivers: async () => { calls.push("computerDrivers"); return data.computerDrivers; },
@@ -1620,6 +1646,14 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         if (i >= 0) rows[i] = { ...rows[i]!, scope: { kind: "profile", profileId } };
       }
     },
+    updateBundledSkill: async (id) => {
+      calls.push(`updateBundledSkill:${id}`);
+      clearSkillOffer(id);
+    },
+    keepEditedSkill: async (id) => {
+      calls.push(`keepEditedSkill:${id}`);
+      clearSkillOffer(id);
+    },
     demoteSkill: async (spaceId, id) => {
       calls.push(`demoteSkill:${spaceId}:${id}`);
       // Mirrors the server: pinned to this space; profile siblings stop listing it.
@@ -1788,6 +1822,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       return m;
     },
     interruptSession: async (id) => { calls.push(`interrupt:${id}`); },
+    stopSubagents: async (id) => { calls.push(`stopSubagents:${id}`); },
     dequeuePrompt: async (id, queuedId) => { calls.push(`dequeue:${id}:${queuedId}`); },
     releaseQueuedPrompt: async (id, queuedId) => { calls.push(`releaseQueued:${id}:${queuedId}`); },
     holdQueuedPrompt: async (id, queuedId, held) => {
@@ -2725,7 +2760,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     },
     getReview: async (environmentId) => { calls.push(`getReview:${environmentId}`); return { review: data.reviews[environmentId] ?? null }; },
     dismissReview: async (environmentId) => { calls.push(`dismissReview:${environmentId}`); data.reviews[environmentId] = null; },
-    listDelegatedRuns: async (sessionId) => { calls.push(`listDelegatedRuns:${sessionId}`); return { running: data.delegatedRuns[sessionId] ?? [], groups: data.delegationGroups[sessionId] ?? [] }; },
+    listDelegatedRuns: async (sessionId) => { calls.push(`listDelegatedRuns:${sessionId}`); return { running: data.delegatedRuns[sessionId] ?? [], groups: data.delegationGroups[sessionId] ?? [], strain: data.delegationStrain[sessionId] ?? null }; },
     retryDelegationReports: async (sessionId, groupId) => { calls.push(`retryDelegationReports:${sessionId}:${groupId}`); },
     // Paged as the server pages: `delegatedChildren` is held oldest first, a page is the newest
     // `CHILDREN_PAGE` before the cursor, and it comes back oldest first, as live-api returns it.

@@ -42,6 +42,7 @@ on:
         type: choice
         options:
           - add-computer-live.mjs
+          - antigravity-usage-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - assistant-model-live.mjs
@@ -50,6 +51,7 @@ on:
           - browser-design-live.mjs
           - browser-menu-live.mjs
           - blaxel-options-live.mjs
+          - boot-mark-live.mjs
           - chip-computer-live.mjs
           - clone-signin-live.mjs
           - cloud-accounts-live.mjs
@@ -58,6 +60,7 @@ on:
           - cloud-left-billing-live.mjs
           - close-tab-live.mjs
           - code-review-button-live.mjs
+          - composer-bar-live.mjs
           - codex-approval-live.mjs
           - cloud-machines-live.mjs
           - computers-section-live.mjs
@@ -74,11 +77,13 @@ on:
           - empty-pane-ground-live.mjs
           - fast-bolt-live.mjs
           - file-cards-live.mjs
+          - find-hit-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - generating-row-live.mjs
+          - get-info-live.mjs
           - header-prompter-live.mjs
           - host-key-live.mjs
           - hover-all-live.mjs
@@ -87,16 +92,19 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - icon-row-live.mjs
+          - image-strip-live.mjs
           - idle-stop-live.mjs
           - incognito-live.mjs
           - label-contrast-live.mjs
           - library-flip-live.mjs
           - library-press-live.mjs
           - long-chat-return-live.mjs
+          - mark-unread-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
+          - notebook-kernel-live.mjs
           - notebook-viewer-live.mjs
           - notify-done-live.mjs
           - opaque-menus-live.mjs
@@ -105,15 +113,27 @@ on:
           - page-entrance-live.mjs
           - pane-top-band-live.mjs
           - pdf-bar-click-live.mjs
+          - pdf-agent-marks-live.mjs
           - pdf-map-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
           - plain-button-live.mjs
           - plan-implement-narrow-live.mjs
+          - platform-chrome-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
+          - prompter-fade-live.mjs
+          - prompter-pin-live.mjs
+          - composer-followups-live.mjs
+          - mentions-live.mjs
+          - dictation-live.mjs
+          - caret-live.mjs
+          - quick-chat-live.mjs
           - prompter-one-row-live.mjs
+          - prompter-media-gutter-live.mjs
+          - prompter-tray-pill-live.mjs
+          - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
           - realm-menus-live.mjs
@@ -126,11 +146,13 @@ on:
           - session-ground-live.mjs
           - session-menu-move-live.mjs
           - session-open-motion-live.mjs
+          - session-title-menu-live.mjs
           - settings-border-live.mjs
           - settings-set-live.mjs
           - setup-node-notice-live.mjs
           - show-all-refresh-live.mjs
           - side-chat-live.mjs
+          - sidebar-ground-live.mjs
           - sidebar-scheduled-switch-live.mjs
           - sidebar-subagents-cap-live.mjs
           - sidebar-width-live.mjs
@@ -142,7 +164,9 @@ on:
           - stopped-send-live.mjs
           - subagent-loading-live.mjs
           - subagent-tables-live.mjs
+          - subagents-nest-live.mjs
           - team-board-columns-live.mjs
+          - team-board-glide-live.mjs
           - team-board-live.mjs
           - team-dividers-live.mjs
           - team-fyi-live.mjs
@@ -152,11 +176,14 @@ on:
           - tab-drag-still-live.mjs
           - tab-hover-fade-live.mjs
           - title-band-live.mjs
+          - tool-thumbnails-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
           - waiting-line-live.mjs
+          - wallpaper-without-webgl-live.mjs
+          - water-usage-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
       scripts:
@@ -205,6 +232,7 @@ env:
     incognito-live.mjs
     label-contrast-live.mjs
     modal-over-web-live.mjs
+    notebook-kernel-live.mjs
     picker-about-hover-live.mjs
     pr-tab-live.mjs
     settings-set-live.mjs
@@ -213,6 +241,7 @@ env:
     space-first-visit-live.mjs
     stopped-send-live.mjs
     subagent-loading-live.mjs
+    wallpaper-without-webgl-live.mjs
 
 jobs:
   plan:
@@ -307,6 +336,10 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
+
+      # The checks that read pixels back (caret-live.mjs, pane-material-live.mjs) ask Python's Pillow for them.
+      - name: Install Pillow
+        run: python3 -m pip install --quiet --break-system-packages pillow
 
       - name: Run ${{ matrix.label }}
         env:
