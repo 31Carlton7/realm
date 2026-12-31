@@ -33,7 +33,8 @@ function previousHome(path: string): void {
 }
 
 it("reads an item from before the column as in no section, and files it under one after", () => {
-  expect(SECTION).toBe(migrations.length - 1);
+  // Main recorded the column at version 109. Later 4.0 migrations must not displace it.
+  expect(SECTION + 1).toBe(109);
   const path = join(tempDir("realm-item-section-migration-"), "realm.db");
   previousHome(path);
 
