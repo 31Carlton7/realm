@@ -92,7 +92,7 @@ try {
     await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
     await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
   }
-  async function exercise(variant, name) {
+  async function exercise(variant, name, pair = null) {
     const player = `.video-player[data-variant="${variant}"]`;
     await until(() => page.eval(`document.querySelector(${quoted(player + " video")})?.readyState >= 1`), 25_000, `${name} video`);
     const enter = button(player, "Full screen");
@@ -115,19 +115,22 @@ try {
         const y = Math.floor(rect.top) - 16;
         return { x: 0, y, width: innerWidth, height: innerHeight - y };
       })()`);
-      await app.screenshot(path.join(out, `${name}-${theme}.png`), strip);
+      const tag = pair === null ? `${name}-${theme}` : `pair-${pair}-${name}-${theme}`;
+      await app.screenshot(path.join(out, `${tag}.png`), strip);
       assert(await inFullscreen(), `${name} ${theme} left fullscreen during capture`);
       await press(exit);
       await until(() => page.eval("document.fullscreenElement === null"), 8_000, "exit via the button");
       assert.equal((await until(() => readButton(enter), 5_000, "the enter control after fullscreenchange")).label, "Full screen");
-      facts.checks.push({ name, theme, ...control, entered: true, exited: true });
+      facts.checks.push({ name, theme, pair, ...control, entered: true, exited: true });
       console.log(`${name} ${theme}: entered and exited full screen`);
     }
-    await sleep(1_400);
+    if (!rapid) await sleep(1_400);
   }
   try {
-    await exercise("inline", "inline");
-    if (!rapid) {
+    if (rapid) {
+      for (let pair = 1; pair <= 6; pair++) await exercise("inline", "inline", pair);
+    } else {
+      await exercise("inline", "inline");
       await call("documents.openPath", { spaceId: fake.spaceId, environmentId: fake.environmentId, path: fixture, openedBy: fake.id });
       await exercise("pane", "documents");
     }
