@@ -20,7 +20,7 @@ import {
   Bookmark01Icon, BookOpen02Icon, FavouriteIcon, HeartbreakIcon, CameraAiIcon, FireworksIcon, DiceFaces01Icon, GameboyIcon, PentagonIcon, MicroscopeIcon,
   Minimize01Icon, LayoutTable01Icon, SidebarLeft01Icon, Archive02Icon, ArchiveArrowUpIcon,
   // Inline media playback (MediaView.tsx), and the rest of the video player's transport (VideoPlayer.tsx).
-  PlayIcon, PauseIcon, VolumeHighIcon, VolumeOffIcon, RepeatIcon, PictureInPictureOnIcon, PictureInPictureExitIcon, FullScreenIcon,
+  PlayIcon, PauseIcon, VolumeHighIcon, VolumeOffIcon, RepeatIcon, PictureInPictureOnIcon, PictureInPictureExitIcon, FullScreenIcon, ArrowShrink02Icon,
   ComputerIcon,
   // The sidebar's switch to its activity reading (SidebarLens.tsx), and a session summary's Usage.
   Pulse01Icon,
@@ -81,7 +81,7 @@ import {
   FitToScreenIcon, ZoomInAreaIcon, ZoomOutAreaIcon, Layers02Icon, LiveStreaming02Icon, SleepingIcon, LibraryIcon,
 } from "#hugeicons";
 import {
-  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, ArrowShrink02Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
+  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
   Cancel01Icon, ChatGptIcon, ClaudeIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
   Delete02Icon, Download01Icon, FileCodeIcon, SquareRoundCornerIcon, Folder01Icon, GitForkIcon, Home09Icon,
   InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
