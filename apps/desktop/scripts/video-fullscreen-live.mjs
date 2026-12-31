@@ -58,8 +58,7 @@ try {
   assert(root.startsWith(app.home + path.sep), "expected a scratch Documents root");
   fs.mkdirSync(root, { recursive: true });
   const fixture = path.join(root, "Color bars.mp4");
-  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=15:duration=3",
-    "-threads", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", fixture]);
+  fs.copyFileSync(new URL("fixtures/video-fullscreen-color-bars.mp4", import.meta.url), fixture);
   await call("sessions.send", { id: fake.id, text: "The sample is at `" + fixture + "`.", attachments: [], mentions: [] });
 
   const getState = `(() => {
