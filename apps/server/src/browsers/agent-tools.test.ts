@@ -7,7 +7,7 @@ import { tempDir } from "@realm/test-utils";
 import { BROWSER_READ_ONLY_TOOLS, browserToolSummary, GENERATED_CREDENTIAL_NOTE, type Browser, type SessionEvent, type BrowserPageActivity, type BrowserSnapshotElement, type BrowserSnapshotResult } from "@realm/contracts";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { createBrowserAgentProvider, BROWSER_PROVIDER_NAME, type BrowserAgentToolsDeps } from "./agent-tools";
-import type { GateResult } from "./permissions";
+import { BrowserPermissionBroker, type GateResult } from "./permissions";
 import { BrowserHostBridge, PANE_GONE_ERROR, PANE_NOT_RESPONDING_ERROR, PANE_RESTARTED_ERROR } from "./host-bridge";
 import type { RpcServer } from "../rpc/server";
 import type { ActObservation, ActObserver, ObservedElement } from "../mcp/act-observer";
@@ -48,6 +48,8 @@ function setup(opts: {
   assist?: LayaAssist;
   /** A real bridge in place of the canned answers. */
   bridge?: BrowserAgentToolsDeps["bridge"];
+  /** The real permission broker in place of the recording one, where the card's own words are the subject. */
+  broker?: BrowserAgentToolsDeps["broker"];
   /** An incognito tab, "bI", in the caller's space beside b1. */
   incognito?: boolean;
   /** Who each session is, for its cursor. Omitted = no `actorOf` dep, and acts go unnamed. */
@@ -133,6 +135,7 @@ function setup(opts: {
         return true;
       },
     },
+    ...(opts.broker ? { broker: opts.broker } : {}),
     transcript: { note: (_sessionId, ev) => { calls.notes.push(ev); } },
     rpc: { broadcast: (event, payload) => { calls.broadcasts.push({ event, payload }); } } as BrowserAgentToolsDeps["rpc"],
   };
@@ -2405,5 +2408,35 @@ describe("every act names the session it is for, so main draws that session's ow
     const s = setup({ actorOf: () => null });
     await s.call("browser_act", { browserId: "b1", action: { kind: "click", ref: 3 } });
     expect(Object.keys(s.calls.bridge.find((b) => b.op === "act")!.params)).not.toContain("actor");
+  });
+});
+
+describe("a card quoting the page's label for an element", () => {
+  // The click reaches the element by ref, so a page's soft hyphen or direction mark in its label is
+  // shown without, not refused: the agent has no other words to send. Its own words are refused
+  // (mcp/card-hidden-chars.test.ts). Mutant: `pageWords` back to a bare `clip` → refused here.
+  it("shows the label without the page's hidden characters, and the click goes ahead once allowed", async () => {
+    const titles: string[] = [];
+    const broker: BrowserPermissionBroker = new BrowserPermissionBroker({
+      permissionMode: () => "default",
+      emit: (_id, ev) => {
+        if (ev.type !== "permission_request") return;
+        titles.push(ev.payload.title);
+        queueMicrotask(() => broker.resolve(ev.payload.requestId, "allow"));
+      },
+    });
+    const { call, calls } = setup({ broker, bridgeResults: { describe: { open: true, url: "https://example.com/checkout", title: "Example", element: { role: "button", name: "Sub\u00ADmit \u200Forder", tag: "button", inputType: null } } } });
+    const r = await call("browser_act", { browserId: "b1", action: { kind: "click", ref: 11 } });
+    expect(r.isError).toBe(false);
+    expect(titles).toEqual(['Click the button the page labels "Submit order" on example.com']);
+    expect(calls.bridge.some((b) => b.op === "act")).toBe(true);
+  });
+
+  it("still refuses text the agent types that carries one", async () => {
+    const broker = new BrowserPermissionBroker({ permissionMode: () => "default", emit: () => {} });
+    const { call, calls } = setup({ broker });
+    const r = await call("browser_act", { browserId: "b1", action: { kind: "type", ref: 11, text: "pay \u202Eevil" } });
+    expect(text(r)).toMatch(/^refused: the card's action\.text contains an invisible formatting character \(U\+202E\)/);
+    expect(calls.bridge.some((b) => b.op === "act")).toBe(false);
   });
 });
