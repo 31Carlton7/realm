@@ -1,0 +1,41 @@
+/* The rich prompter (ComposerRichInput.tsx). Its box IS the textarea's box: it wears `.composer-input`,
+   so every layout's font, size, line height, padding and height cap reach it unchanged, and a plain
+   draft sits exactly where it did. The mount between them lays nothing out. What the textarea hides
+   for its mirror, this box draws itself: its own ink, its own selection, wrapped as a textarea wraps. */
+.composer-rich-mount { display: contents; }
+.composer-input.composer-rich {
+  color: var(--ink); -webkit-text-fill-color: currentColor;
+  white-space: pre-wrap; overflow-wrap: break-word; overflow-y: auto; scrollbar-width: none;
+}
+.composer-input.composer-rich::selection, .composer-rich ::selection { -webkit-text-fill-color: currentColor; }
+.composer-rich .cr-line { margin: 0; }
+/* The placeholder takes no room of its own, so the caret stays at the line's start under it. */
+.composer-rich .cr-placeholder::before {
+  content: attr(data-placeholder); float: left; height: 0; pointer-events: none;
+  color: var(--composer-placeholder-ink, var(--ink-3));
+}
+.composer-dock[data-layout="lifted"] .composer-rich .cr-placeholder::before { font-weight: var(--t-weight-medium); }
+
+/* What a draft becomes once sent, drawn as the reply draws it: the same quote bar and ink, the same
+   inline code, the same code card with its language name. */
+.composer-rich .cr-quote { margin: 0; padding: 2px 12px; border-left: 2px solid var(--line-strong); color: var(--ink-2); }
+.composer-rich strong { font-weight: var(--t-weight-semibold); }
+.composer-rich .cr-inline-code {
+  font-family: var(--font-mono); font-size: var(--t-small); font-weight: var(--t-weight-medium);
+  padding: 1px 6px; margin: 0 1px; border-radius: var(--r-xs);
+  background: var(--tx-code); box-shadow: var(--tx-code-edge);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+/* A tint of the ink, as every rendered block is, so the card under it shows through. The code wraps
+   rather than scrolling sideways: a box inside the editor that scrolls on its own would take the
+   caret out of view. */
+.composer-rich .cr-code { margin: 4px 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--stripe); }
+.composer-rich .cr-code-head { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: var(--sp-1) 18px 0; user-select: none; }
+.composer-rich .cr-code-head[hidden] { display: none; }
+.composer-rich .cr-code-head[hidden] + .cr-code-body { padding-top: 12px; }
+.composer-rich .cr-code-body {
+  margin: 0; padding: 4px 18px 12px; background: none; tab-size: 2;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink);
+  white-space: pre-wrap; overflow-wrap: break-word;
+}
+.composer-rich .cr-inline-code, .composer-rich .cr-code-body { letter-spacing: normal; }

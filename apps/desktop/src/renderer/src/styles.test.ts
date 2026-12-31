@@ -35,7 +35,7 @@ const stylesheetOrder = {
   "styles": [
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator", "simulator-duo",
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "running-tray", "approvals",
-    "sheets", "session", "prompter", "connections", "controls", "onboarding",
+    "sheets", "session", "prompter", "composer-rich", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "notebook", "media", "themes-fonts", "you", "session-files",
     "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter", "computers",
@@ -3917,6 +3917,7 @@ describe("every scroller dissolves", () => {
     ".documents-rich-scroll": "the rich-text editor's page, where the caret can be on any line",
     ".documents-rich-surface pre": "a code block inside the rich-text editor",
     ".terminal-prompter textarea": "Terminal view's prompt, where the caret can be on any line",
+    ".composer-input.composer-rich": "the rich prompter's box, where the caret can be on any line; the editor round it dissolves its ends",
     // A selector whose elements are all held to it under their own classes above.
     ".tool-body pre": "the wells a tool's body holds — .tool-well, .term-out, .code-body — each held here by its own class",
   };
