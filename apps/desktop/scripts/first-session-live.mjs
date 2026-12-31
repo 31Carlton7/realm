@@ -142,9 +142,9 @@ async function picture(s, name) {
   await sleep(700); // A Mac routes a click by the size before for a moment, and it lands on nothing.
 }
 
-/** Setup from Welcome to the first session, passing Bring your work with you with Start fresh. */
+/** Setup from import to the first session, passing Bring your work with you with Start fresh. */
 async function setUp(s, name, folder = null) {
-  await advanceSetup(s.page, "welcome");
+  await advanceSetup(s.page, "import");
   await waitForSetup(s.page, "agent");
   await click(s.page, button("Continue"), "Continue");
   await reach(s.ev, "space");
@@ -180,7 +180,7 @@ const FIXTURE_ENV = { HOME, CLAUDE_CONFIG_DIR: CLAUDE, CODEX_HOME: CODEX };
   const scratch = s.app.scratch;
   try {
     await faces(s.api, s.app);
-    await waitForSetup(s.page, "welcome");
+    await waitForSetup(s.page, "import");
     await setUp(s, "Infragrid", path.join(HOME, "Documents", "Infragrid"));
     const first = await asks(s.ev);
     row("A folder of their own: reading it comes first, then two plain asks", js(first) === js(["project", PLAIN[0], PLAIN[1]]), first);
@@ -284,7 +284,7 @@ const FIXTURE_ENV = { HOME, CLAUDE_CONFIG_DIR: CLAUDE, CODEX_HOME: CODEX };
   const scratch = s.app.scratch;
   try {
     await faces(s.api, s.app);
-    await waitForSetup(s.page, "welcome");
+    await waitForSetup(s.page, "import");
     await setUp(s, "Notes");
     const plain = await asks(s.ev);
     row("A folder Realm makes: the three plain asks", js(plain) === js(PLAIN), plain);

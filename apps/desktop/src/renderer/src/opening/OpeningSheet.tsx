@@ -20,7 +20,7 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
 /**
  * The window's part of the opening: the wall the layer burst into, drawn full size through the same
  * function (opening-wall.ts), then the line settling out of the grain and Get started. On a first launch
- * it stands over setup, which opens at its Welcome step when Get started is pressed. Played again from
+ * it stands over setup, which is revealed when Get started is pressed. Played again from
  * Help, it is drawn unseen over the window as it is, shown only once the layer hands over, and leaves
  * the window as it found it.
  *

@@ -2,8 +2,7 @@ import { sleep, until } from "./live-app.mjs";
 
 /* `page` is anything with `eval(js)`: a launchLiveApp page, or `{ eval: (js) => evalIn(c, js) }`. */
 
-/** Bring your work with you shows only when the scan finds past sessions on the machine running the
- *  check, so a walk to any later step passes it with Start fresh: a check never imports by accident. */
+/** A walk to a later step passes import with Start fresh so a check never imports by accident. */
 const passImport = `(() => {
   const form = document.querySelector('.onboarding[data-step="import"]');
   if (!form) return false;
@@ -33,17 +32,17 @@ export const waitForSetup = (page, step) =>
 
 export async function advanceSetup(page, step) {
   await waitForSetup(page, step);
-  await submitStep(page, step);
+  if (step === "import") await page.eval(passImport);
+  else await submitStep(page, step);
 }
 
-/** Welcome's second way on: every step, Your work included, where Continue skips it. */
 export async function setUpMyself(page) {
-  await waitForSetup(page, "welcome");
+  await waitForSetup(page, "import");
   await page.eval(`[...document.querySelectorAll('.onboarding .ob-controls button')].find((b) => b.textContent.trim() === "Choose each step").click()`);
 }
 
 export async function setupLiveSpace(page, name) {
-  await advanceSetup(page, "welcome");
+  await advanceSetup(page, "import");
   await advanceSetup(page, "agent");
   await waitForSetup(page, "space");
   await page.eval(`(() => {
