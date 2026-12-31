@@ -49,8 +49,8 @@ function counted(db: Db) {
 /**
  * A lead with `n` sub-agents of every kind, the way a long teammate home has them: settled agent_run
  * children with their records, browser agents with theirs, reviews with none, a fork that is nobody's
- * sub-agent, two children made in the same millisecond, one with a grandchild from before sub-agents
- * stopped delegating, one whose newest activity row no longer parses, one with a long report, one still
+ * sub-agent, two children made in the same millisecond, one with a grandchild that has a sub-agent of
+ * its own, one whose newest activity row no longer parses, one with a long report, one still
  * running, and one that has written nothing yet.
  */
 function seed(n: number) {
@@ -98,6 +98,11 @@ function seed(n: number) {
     settings.set(`agentRun.child:${grandchild}`, { parentSessionId: kids[0]!, goal: "grand goal", skills: null, depth: 2 } satisfies AgentChildRecord);
     make("A grandchild's fork", { kind: "fork", sessionId: kids[0]! }, NOW - 50);
   }
+  const greatGrandchild = grandchild ? make("Great-grandchild", { kind: "agent_run", sessionId: grandchild }, NOW - 40) : null;
+  if (greatGrandchild) {
+    events.append(greatGrandchild, sessionEvent("assistant_text", { messageId: "gg", text: "great report" }));
+    settings.set(`agentRun.child:${greatGrandchild}`, { parentSessionId: grandchild!, goal: "great goal", skills: null, depth: 3 } satisfies AgentChildRecord);
+  }
   // The first child is still running: the engine has its run.
   const runs: ActiveRun[] = n > 0 ? [{ parentSessionId: lead, childSessionId: kids[0]!, startedAt: NOW - 9000, pausedMs: 1000 } as ActiveRun] : [];
   const engine = { running: (parent: string) => runs.filter((r) => r.parentSessionId === parent) };
@@ -125,16 +130,16 @@ function seed(n: number) {
   };
   const kidsOf = (id: string) => sessions.listDispatchedBy(id).filter((s) => s.dispatchedBy && KINDS.includes(s.dispatchedBy.kind));
   const oldList = (id: string): DelegatedChild[] => kidsOf(id).map((s) => {
-    const nested = kidsOf(s.id).map(oldDescribe);
+    const nested = oldList(s.id);
     return nested.length > 0 ? { ...oldDescribe(s), children: nested } : oldDescribe(s);
   });
-  return { raw, reads, lead, kids, grandchild, children, oldList };
+  return { raw, reads, lead, kids, grandchild, greatGrandchild, children, oldList };
 }
 
 describe("DelegatedChildren.list", () => {
   it("answers every child and grandchild, field for field, as the one-read-per-child list did — newest first", () => {
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW);
-    const { lead, children, oldList, kids, grandchild } = seed(9);
+    const { lead, children, oldList, kids, grandchild, greatGrandchild } = seed(9);
     const reference = oldList(lead);
     expect(reference).toHaveLength(9);
     const got = children.list(lead, { limit: null });
@@ -143,6 +148,7 @@ describe("DelegatedChildren.list", () => {
     // The cases the seed is for, so a reference that lost one cannot pass for a match.
     const first = got.children.find((c) => c.session.id === kids[0])!;
     expect(first.children?.map((g) => [g.session.id, g.goal, g.report])).toEqual([[grandchild, "grand goal", "grand report"]]);
+    expect(first.children![0]!.children?.map((g) => [g.session.id, g.goal, g.report])).toEqual([[greatGrandchild, "great goal", "great report"]]);
     expect(first.working).toEqual({ ms: 8000, at: NOW });
     expect(got.children.find((c) => c.session.id === kids[1])!.activity).toMatchObject({ type: "error" });
     expect(got.children.find((c) => c.session.id === kids[2])!.report).toHaveLength(2000);
@@ -211,7 +217,7 @@ describe("DelegatedChildren.list", () => {
     const { lead, children, reads, raw } = seed(4);
     const from = reads.length;
     children.list(lead, { limit: 2, before: { createdAt: NOW, id: "Z".repeat(26) } });
-    const page = reads.slice(from).find((r) => r.sql.includes("WITH page AS"))!;
+    const page = reads.slice(from).find((r) => r.sql.includes("WITH RECURSIVE page AS"))!;
     const plan = (raw.prepare(`EXPLAIN QUERY PLAN ${page.sql}`).all(...(page.args as never[])) as { detail: string }[]).map((r) => r.detail);
     expect(plan.filter((d) => d.includes("sessions_dispatched_by")).length).toBeGreaterThanOrEqual(2);
     expect(plan.filter((d) => /^SCAN s\b/.test(d) || d.includes("TEMP B-TREE"))).toEqual([]);
@@ -221,10 +227,11 @@ describe("DelegatedChildren.list", () => {
 describe("DelegatedChildren.one", () => {
   it("answers one child, its sub-agents under it, field for field as the list has it, and nothing for one that is not the lead's", () => {
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW);
-    const { raw, lead, children, kids, grandchild } = seed(9);
+    const { raw, lead, children, kids, grandchild, greatGrandchild } = seed(9);
     const listed = children.list(lead, { limit: null }).children;
     for (const id of kids) expect(children.one(lead, id)).toEqual(listed.find((c) => c.session.id === id));
     expect(children.one(lead, kids[0]!)!.children?.map((g) => g.session.id)).toEqual([grandchild]);
+    expect(children.one(lead, kids[0]!)!.children![0]!.children?.map((g) => g.session.id)).toEqual([greatGrandchild]);
     expect(children.one(lead, lead)).toBeNull();
     // A fork names the lead it came from, but is nobody's sub-agent.
     const fork = (raw.prepare("SELECT id FROM sessions WHERE title = 'A fork'").get() as { id: string }).id;
@@ -232,7 +239,7 @@ describe("DelegatedChildren.one", () => {
     expect(children.one(kids[0]!, kids[1]!)).toBeNull();
     // A grandchild is its own parent's sub-agent, not the lead's.
     expect(children.one(lead, grandchild!)).toBeNull();
-    expect(children.one(kids[0]!, grandchild!)).toMatchObject({ goal: "grand goal", report: "grand report" });
+    expect(children.one(kids[0]!, grandchild!)).toMatchObject({ goal: "grand goal", report: "grand report", children: [{ goal: "great goal" }] });
   });
 
   it("makes the same number of reads for a child with sub-agents of its own as for one without", () => {

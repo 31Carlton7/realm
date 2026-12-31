@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useApp } from "../../state/store";
-import { readPalette, type Palette } from "./hero-backdrop";
+import { plainGround, readPalette, type Palette } from "./hero-backdrop";
 import { loopMayRun, type Backdrop } from "./backdrop-gallery";
 import { THREAD_LOOK, WallRenderer, wallLevels, wallSample, wallTones, type WallLook } from "./wall-gl";
 import { pictureFor } from "./backdrop-picture";
@@ -107,7 +107,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       if (timer) return;
       timer = window.setTimeout(() => settledRef.current?.(), parseFloat(getComputedStyle(canvas).transitionDuration) * 1000 || 0);
     };
-    try { r = new WallRenderer(canvas); } catch { canvas.hidden = true; settled(); return () => window.clearTimeout(timer); }
+    try { r = new WallRenderer(canvas); } catch { plainGround(canvas); settled(); return () => window.clearTimeout(timer); }
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
     const profile = window.localStorage?.getItem("realm.heroBackdropProfile") === "1";
     const stats = { frames: 0, draws: [] as number[] };

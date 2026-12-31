@@ -20,7 +20,7 @@
  * compositing, and the suite has neither.
  *
  * REBUILD FIRST (`pnpm build`): this boots apps/desktop/out, not the sources.
- * Ports: env-overridable. Touches only a scratch dir; kills only the process it started.
+ * Pictures go to LIVE_OUT_DIR. Ports: env-overridable. Touches only a scratch dir; kills only the process it started.
  */
 import { connect } from "node:net";
 import fs from "node:fs";
@@ -28,8 +28,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "quick-chat-live");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9351), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8917);
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-quick-chat-live-"));
 let electron = null;
@@ -139,7 +143,19 @@ const check = (name, cond, detail) => {
   if (!cond) process.exitCode = 1;
   console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail !== undefined ? " " + JSON.stringify(detail) : ""}`);
 };
+/** The app's own light or dark: its theme follows the system here, so the system is what is emulated.
+ *  `data-mode` set by hand turns only the few rules keyed on it, and leaves the theme's colours. */
+const face = async (c, mode) => {
+  await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: mode }] });
+  await until(() => evalIn(c, `document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 8000, `${mode} face`);
+};
 const shotOf = async (c) => (await c.send("Page.captureScreenshot", { format: "png" })).data;
+/** A picture of the window itself, for looking at. */
+const keep = async (c, name) => {
+  const clip = await evalIn(c, `(() => { const q = document.querySelector(".quick-chat").getBoundingClientRect(); return { x: q.x - 24, y: q.y - 24, width: q.width + 48, height: q.height + 48, scale: 2 }; })()`);
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from((await c.send("Page.captureScreenshot", { format: "png", clip })).data, "base64"));
+};
 
 /* The window's left edge, beside the prompter and beside the transcript above it.
  *
@@ -147,13 +163,13 @@ const shotOf = async (c) => (await c.send("Page.captureScreenshot", { format: "p
  * the window's, and that strip is dark with the window's own boundary whatever the card does. The
  * two strips are the same x on the same edge — a ring on the prompter lifts the lower one only.
  * Both stop short of the window's rounded bottom corners, where the edge curves away from the x
- * being sampled. */
+ * being sampled: a 28px squircle starts to turn about 50px up. */
 const edgeBesideVsAbove = (b64) => `(async () => {
   const s = await __live.sampler(${JSON.stringify(b64)});
   const b = document.querySelector(".quick-chat .composer").getBoundingClientRect();
   const chat = document.querySelector(".quick-chat").getBoundingClientRect();
   return {
-    beside: s.band(b.left, b.top + 6, b.left + 1, b.bottom - 16),
+    beside: s.band(b.left, b.top + 6, b.left + 1, b.bottom - 52),
     above: s.band(chat.left, chat.top + 60, chat.left + 1, b.top - 8),
   };
 })()`;
@@ -188,6 +204,7 @@ async function main() {
       ...process.env,
       REALM_HOME: path.join(scratch, "home"),
       REALM_ENABLE_FAKE_AGENT: "1",
+      REALM_FAKE_STANDS_IN: "claude,codex",
       REALM_PORT: String(SERVER_PORT),
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
@@ -205,19 +222,17 @@ async function main() {
   await c.send("Runtime.enable");
   await c.send("Page.enable");
 
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    __live.setInput(input, "Live");
-    input.closest("form").requestSubmit();
-    return true; })()`);
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 820, deviceScaleFactor: 1, mobile: false });
+  // The rows below are measured on the dark face, as they were written; a runner opens on the light one.
+  await face(c, "dark");
   await sleep(400);
 
-  await evalIn(c, `(() => { document.querySelector('[aria-label="Quick chat"]').click(); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ${MOD_KEY}: true, altKey: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.quick-chat .composer')`), 20000, "quick chat");
   await sleep(700); // the window's own enter animation
+  await keep(c, "rest-dark");
 
   check("the painter loaded, so this is the path the screenshot was on",
     await evalIn(c, `document.documentElement.hasAttribute("data-squircle")`));
@@ -227,7 +242,7 @@ async function main() {
 
   for (const state of ["rest", "focused"]) {
     if (state === "focused") {
-      await evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").focus(); return true; })()`);
+      await evalIn(c, `${prompter(".quick-chat").focus()}`);
       await sleep(300);
     }
     const shot = await shotOf(c);
@@ -288,8 +303,9 @@ async function main() {
      ground loses more of itself than white on a near-black one, so the pair takes heavier rungs
      there and only a reading can say whether they landed. Compared by distance from the ground,
      because in light the edge is darker than what is behind it rather than brighter. */
-  await evalIn(c, `(() => { document.documentElement.setAttribute("data-mode", "light"); return true; })()`);
+  await face(c, "light");
   await sleep(400);
+  await keep(c, "rest-light");
   const lightRest = await evalIn(c, windowRing(await shotOf(c)));
   check("light face: the border is there too",
     Math.abs(lightRest.ring - lightRest.behind) > RING, { ring: +lightRest.ring.toFixed(2), behind: +lightRest.behind.toFixed(2) });
@@ -298,7 +314,7 @@ async function main() {
   check("light face: and it still moves under the pointer",
     Math.abs(lightHover.ring - lightRest.ring) > RING, { rest: +lightRest.ring.toFixed(2), hover: +lightHover.ring.toFixed(2) });
   await park(20, 400);
-  await evalIn(c, `(() => { document.documentElement.setAttribute("data-mode", "dark"); return true; })()`);
+  await face(c, "dark");
   await sleep(400);
 
   // ── the dissolve, once there is something to scroll under the prompter ───
@@ -307,10 +323,8 @@ async function main() {
      prompter. A mask paints nothing, so there is no tone to get wrong — what is left to check is
      that the strip above the card reads the same as the window beside it, which is the same symptom
      the old wash produced and the reason the mutant below is a painted band. */
-  await evalIn(c, `(() => {
-    __live.setInput(document.querySelector(".quick-chat .composer-input"), "say something long enough to scroll");
-    document.querySelector(".quick-chat .composer-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    return true; })()`);
+  await evalIn(c, prompter(".quick-chat").setDraft("say something long enough to scroll"));
+  await evalIn(c, prompter(".quick-chat").send());
   await until(() => evalIn(c, `!!document.querySelector(".quick-chat .transcript[data-dissolve]")`), 20000, "transcript");
   await sleep(900);
   const fade = await evalIn(c, `(() => {
@@ -324,13 +338,14 @@ async function main() {
   const washed = await evalIn(c, topEdge(await shotOf(c)));
   check("and it leaves no block of off-tone above the prompter",
     Math.abs(washed.above - washed.below) < RING, { above: +washed.above.toFixed(2), below: +washed.below.toFixed(2) });
-  /* The mutant: a painted band washing to the PANE's ground — what this window had before, in one
-     rule. It has to be visible from here, or the strip above is reading nothing. */
+  /* The mutant: a painted band washing to a tone a step off the pane's ground — what this window had
+     before, in one rule. It has to be visible from here, or the strip above is reading nothing. The
+     pane's own ground will not do: on a Mac it lands within a shade of the window's. */
   await evalIn(c, `(() => {
     const st = document.createElement("style"); st.id = "pane-ground";
     st.textContent = ".quick-chat .transcript-wrap::after { content: ''; position: absolute;"
       + " inset: auto 0 0 0; height: 28px; z-index: 3; pointer-events: none;"
-      + " background: linear-gradient(to top, var(--rl-panel), transparent); }";
+      + " background: linear-gradient(to top, color-mix(in srgb, var(--rl-panel), white 12%), transparent); }";
     document.head.appendChild(st); return true; })()`);
   await sleep(300);
   const paneGround = await evalIn(c, topEdge(await shotOf(c)));
@@ -341,7 +356,7 @@ async function main() {
   await sleep(300);
 
   // ── the drop glow ────────────────────────────────────────────────────────
-  await evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").blur(); return true; })()`);
+  await evalIn(c, `${prompter(".quick-chat").blur()}`);
   check("nothing is drawn before a file is dragged in", await evalIn(c, `!document.querySelector(".quick-chat .session-drop")`));
 
   /* The card's sharpness BEFORE the drag, for the comparison below. Taken here rather than after the
@@ -360,13 +375,14 @@ async function main() {
   })()`;
   /* Caret out of the field first, and for both samples: it is an accent bar on the very row being
      measured, and whether a blink caught it changes the energy by more than a blur would. */
-  const blurField = () => evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").blur(); return true; })()`);
+  const blurField = () => evalIn(c, `${prompter(".quick-chat").blur()}`);
   await blurField();
   await sleep(200);
   const sharpRest = await evalIn(c, cardSharpness(await shotOf(c)));
 
   await evalIn(c, `__live.dragOver(".quick-chat .transcript")`);
   await sleep(300);
+  await keep(c, "drag-dark");
   const glow = await evalIn(c, `(() => {
     const g = document.querySelector(".quick-chat .session-drop");
     if (!g) return null;
@@ -391,10 +407,10 @@ async function main() {
     glow !== null && glow.clearsCard === true, glow && { inset: glow.inset, clearsCard: glow.clearsCard });
   check("inset 6px on all four sides of the body it belongs to",
     glow && [glow.inset.l, glow.inset.t, glow.inset.r, glow.inset.b].every((v) => v === 6), glow?.inset);
-  /* Concentric with the window: 6px inside an --r-float corner is --r-float − 6, and the pane's own
-     value (--r-float + 4, right on a square pane) would bulge past the corner it sits in. */
-  check("its corner is the window's, taken in by the inset",
-    glow && parseFloat(glow.radius) === parseFloat(glow.windowRadius) - 6, { glow: glow?.radius, window: glow?.windowRadius });
+  /* Concentric with the window: 6px inside an --r-float corner is --r-float − 6, on the nearest rung
+     of the ladder. A rung lower pinches the gap at the corner. */
+  check("its corner is the window's, taken in by the inset, to the nearest rung",
+    glow && Math.abs(parseFloat(glow.radius) - (parseFloat(glow.windowRadius) - 6)) <= 2, { glow: glow?.radius, window: glow?.windowRadius });
   /* Above the dock, which the pane's own glow may not be. The difference is the box: this one stops
      at the prompter, so there is no card over any of its four sides for it to wash — and being above
      is what lets the bottom stroke and both bottom corners be drawn by the one layer that draws the
@@ -446,10 +462,10 @@ async function main() {
 
   /* Focus draws nothing. The card is the window's bottom, the caret is its own affordance, and the
      border-brighten it inherits from the pane's prompter is the box this window kept growing back. */
-  await evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").blur(); return true; })()`);
+  await evalIn(c, `${prompter(".quick-chat").blur()}`);
   await sleep(300);
   const edgeRest = await evalIn(c, topEdge(await shotOf(c)));
-  await evalIn(c, `(() => { document.querySelector(".quick-chat .composer-input").focus(); return true; })()`);
+  await evalIn(c, `${prompter(".quick-chat").focus()}`);
   await sleep(300);
   const edgeFocus = await evalIn(c, topEdge(await shotOf(c)));
   check("focus draws no edge either — the card's top reads identically with the caret in it",

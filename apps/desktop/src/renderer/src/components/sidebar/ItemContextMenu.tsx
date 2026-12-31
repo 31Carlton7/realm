@@ -1,7 +1,8 @@
 import { useCallback, useState, type MouseEvent } from "react";
 import { findLeafOfItem, type Item } from "@realm/contracts";
 import { useApp } from "../../state/store";
-import { Menu } from "../Menu";
+import { Menu, type MenuItem } from "../Menu";
+import { plainRow, useSessionActionRows } from "../session-actions";
 
 export type ItemMenuState = { item: Item; x: number; y: number } | null;
 
@@ -49,7 +50,6 @@ function ItemContextMenuBody({ menu, close, onRename, onChanged, confirmingDelet
   const confirmDelete = useApp((s) => s.confirmDelete);
   const updateItem = useApp((s) => s.updateItem);
   const closeFromLayout = useApp((s) => s.closeFromLayout);
-  const archiveItem = useApp((s) => s.archiveItem);
   const deleteItem = useApp((s) => s.deleteItem);
   const moveSessionToSpace = useApp((s) => s.moveSessionToSpace);
   const layout = useApp((s) => s.layout);
@@ -83,6 +83,9 @@ function ItemContextMenuBody({ menu, close, onRename, onChanged, confirmingDelet
   // On screen in a pane that is not the focused one: the only case where "here" is not what a plain
   // row click already does — an unopened row opens into the focused pane anyway.
   const elsewhere = holder && leafId !== focusedLeafId;
+  /* A session's own rows are the title menu's, drawn plain here: one path for both surfaces. */
+  const shared = useSessionActionRows({ item: menu.item, rename: () => onRename(menu.item), confirmingDelete, setConfirmingDelete, onChanged });
+  const isSession = menu.item.kind === "session";
   return (
     <Menu at={{ x: menu.x, y: menu.y }}
       label={movingToSpace ? `Move ${menu.item.title} to…` : `Actions for ${menu.item.title}`}
@@ -92,16 +95,12 @@ function ItemContextMenuBody({ menu, close, onRename, onChanged, confirmingDelet
             ? destinations.map((sp) => ({ label: sp.name, noAgent: "move to space", onSelect: () => write(() => moveSessionToSpace(session!.id, sp.id)) }))
             : [{ label: "No other spaces", disabled: true, onSelect: () => {} }])
         : [
-            { label: menu.item.pinned ? "Unpin" : "Pin", onSelect: () => write(() => updateItem({ id: menu.item.id, pinned: !menu.item.pinned })) },
+            isSession ? plainRow(shared.pin) : { label: menu.item.pinned ? "Unpin" : "Pin", onSelect: () => write(() => updateItem({ id: menu.item.id, pinned: !menu.item.pinned })) },
             // Pin's opposite, and offered on the same terms the hover button is: sessions only
             // (ItemList explains why), whichever section the row was right-clicked in.
-            ...(menu.item.kind === "session"
-              ? [{ label: menu.item.archived ? "Unarchive" : "Archive",
-                   title: menu.item.archived ? "Put it back in the space list" : "Close the pane and shelve the row; nothing is deleted",
-                   // One path from any space: the view is the window's, so a pane on screen closes first.
-                   onSelect: () => write(() => archiveItem(menu.item.id, !menu.item.archived)) }]
-              : []),
-            { label: "Rename", onSelect: () => onRename(menu.item) },
+            ...(isSession ? [plainRow(shared.archive)] : []),
+            isSession ? plainRow(shared.rename) : { label: "Rename", onSelect: () => onRename(menu.item) },
+            ...(isSession ? [plainRow(shared.markUnread)] : []),
             // A plain row click goes TO the pane, which is right when you meant "take me there" and
             // wrong when you meant "put it in front of me". Naming the focused leaf is what turns
             // openItem's homing into a move.
@@ -133,12 +132,13 @@ function ItemContextMenuBody({ menu, close, onRename, onChanged, confirmingDelet
             ...(holder
               ? [{ label: "Close", onSelect: () => run(() => closeFromLayout(menu.item.id)) }]
               : []),
-            confirmingDelete
-              ? { label: <strong>Really delete?</strong>, danger: true, onSelect: () => write(() => deleteItem(menu.item.id)) }
-              : confirmDelete
-                ? { label: "Delete", danger: true, keepOpen: true, onSelect: () => setConfirmingDelete(true) }
-                : { label: "Delete", danger: true, onSelect: () => write(() => deleteItem(menu.item.id)) },
-          ]
+            isSession ? plainRow(shared.delete)
+              : confirmingDelete
+                ? { label: <strong>Really delete?</strong>, danger: true, onSelect: () => write(() => deleteItem(menu.item.id)) }
+                : confirmDelete
+                  ? { label: "Delete", danger: true, keepOpen: true, onSelect: () => setConfirmingDelete(true) }
+                  : { label: "Delete", danger: true, onSelect: () => write(() => deleteItem(menu.item.id)) },
+          ] satisfies MenuItem[]
     } />
   );
 }

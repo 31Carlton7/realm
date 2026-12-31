@@ -12,19 +12,21 @@ const sample = (ts: number, costUsd: number, inputTokens: number, outputTokens: 
 
 describe("USAGE_REPORTING", () => {
 
-  it("records the ACP gap honestly: every acp:* kind reports NOTHING", () => {
+  it("records the ACP gap honestly: every acp:* kind but Antigravity reports NOTHING", () => {
     // This is the page's central claim, and it is a fact about the protocol (docs/dev/acp-protocol.md
     // §usage: ACP 0.4.5 has no token-usage message), not a gap in Realm's mapping. If someone
     // "fixes" one of these to `cumulative` without an adapter that emits usage, the page starts
     // drawing $0.00 bars for engines whose spend is simply unknown.
-    for (const kind of AgentKindSchema.options.filter((k) => k.startsWith("acp:"))) {
+    for (const kind of AgentKindSchema.options.filter((k) => k.startsWith("acp:") && k !== "acp:antigravity")) {
       expect(USAGE_REPORTING[kind], kind).toEqual({ series: "none", tokens: false, cost: "none" });
     }
   });
 
-  it("only Claude and Codex report usage, and only Claude reports a price", () => {
+  it("only Claude, Codex and Antigravity report usage, and only Claude reports a price", () => {
     const reporting = SELECTABLE_AGENT_KINDS.filter((k) => USAGE_REPORTING[k].series !== "none");
-    expect(reporting).toEqual(["claude", "codex"]);
+    expect(reporting.sort()).toEqual(["acp:antigravity", "claude", "codex"]);
+    // agy's prompt result is the turn's own count (acpTurnUsage), so its events are summed, never differenced.
+    expect(USAGE_REPORTING["acp:antigravity"]).toEqual({ series: "per-turn", tokens: true, cost: "estimated" });
     expect(USAGE_REPORTING.claude.cost).toBe("reported");
     expect(USAGE_REPORTING.codex.cost).toBe("estimated");
   });

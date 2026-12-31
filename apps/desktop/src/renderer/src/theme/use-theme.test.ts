@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { platformCapabilities } from "@realm/contracts";
 import type { ThemeSelection } from "@realm/ui";
 import { hasWindowMaterial, suppressTransitions, useApplyTheme, type ThemePref } from "./useTheme";
 
@@ -144,6 +145,17 @@ describe("the adjustable ground reaches :root", () => {
     // re-apply — which for most users is never.
     rerender({ alpha: 60 });
     expect(document.documentElement.style.getPropertyValue("--ground-alpha")).toBe("60%");
+  });
+
+  it("is solid where the window has no material, whatever is saved, and the saved values on a Mac", () => {
+    const applied = () => ["--ground-alpha", "--pane-alpha"].map((v) => document.documentElement.style.getPropertyValue(v));
+    const saved = { color: "#7c6cff", pref: "light" as ThemePref, groundAlpha: 55, paneAlpha: 0 };
+    for (const [platform, alphas] of [["linux", ["100%", "100%"]], ["win32", ["100%", "100%"]], ["darwin", ["55%", "0%"]]] as const) {
+      vi.stubGlobal("realm", { platform, capabilities: platformCapabilities(platform) });
+      const { unmount } = renderHook(() => useApplyTheme(saved));
+      expect(applied(), platform).toEqual(alphas);
+      unmount();
+    }
   });
 
   it("an unknown platform is not macOS — a bridgeless renderer must not guess a material it may not have", () => {

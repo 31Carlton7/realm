@@ -1,5 +1,6 @@
 import { QuickChatModelRow } from "../../components/settings/QuickChatModelRow";
 import { MeetingsRow } from "../../components/settings/MeetingsRow";
+import { SubagentsNestRow } from "../../components/settings/SubagentsNestRow";
 import { LeadsAnswerRow } from "../../components/settings/LeadsAnswerRow";
 import { TERMINAL_COLOR_SCHEMES, TERMINALS_COLORS_COPY, AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, PERMISSION_MODES, SELECTABLE_AGENT_KINDS, TERMINALS_HISTORY_COPY, EVENT_RETENTION_COPY, retentionChoicesFor, type AgentKind, type MidTurnMode, EDITOR_NAMES, resolveEditor, type OpenFilesIn, type LinksOpenIn, type TerminalDockEdge, FEATURE_REQUEST_URL, REALM_REPO_URL, bugReportUrl } from "@realm/contracts";
 import { Icon } from "@realm/ui";
@@ -84,8 +85,9 @@ function OpenLinksInRow() {
   );
 }
 
-/** Classic is today's prompter. One row keeps the card to the "+", the words, the mic and send, with a
- *  second row for the model, access, computer and context, in the card or under it. */
+/** Classic is the card with its control row and the strip under it. One row keeps the card to the "+",
+ *  the words, the mic and send, with a second row for the model, access, computer and context, in the
+ *  card or under it (the default). */
 const PROMPTER_LAYOUT_CHOICES: { pref: PrompterLayout; label: string }[] = [
   { pref: "classic", label: "Classic" },
   { pref: "one-row", label: "One row" },
@@ -236,6 +238,7 @@ export function GeneralTab() {
       </div>
 
       <h3 className="settings-head">Sub-agents</h3>
+      <SubagentsNestRow />
       <LeadsAnswerRow />
 
       {/* The switch the sidebar's space sections take their order from (Plan 27). It used to appear
