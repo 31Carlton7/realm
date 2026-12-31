@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
-import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
@@ -13,13 +12,9 @@ import { IDENTITY_CHANGED } from "./setup";
 import { ComputerSetupStore } from "../store/computer-setup";
 
 let app: App | null = null;
-let silent: { server: Server; sockets: Set<Socket> } | null = null;
 afterEach(async () => {
   await app?.close();
   app = null;
-  for (const s of silent?.sockets ?? []) s.destroy();
-  await new Promise((res) => (silent ? silent.server.close(res) : res(null)));
-  silent = null;
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,15 +37,6 @@ const row = (id: string) => app!.db.prepare("SELECT name, space_id, ssh_json, ho
 const rowCount = () => (app!.db.prepare("SELECT COUNT(*) AS n FROM cloud_hosts WHERE driver = 'existing'").get() as { n: number }).n;
 const sshKeys = (secrets: ReturnType<typeof memorySecrets>) => [...secrets.items.keys()].filter((k) => k.includes("ssh"));
 
-/** A port that takes a connection and never says anything, so a login to it waits. */
-async function silentPort(): Promise<number> {
-  const sockets = new Set<Socket>();
-  const server = createServer((s) => { sockets.add(s); });
-  silent = { server, sockets };
-  await new Promise<void>((res) => server.listen(0, "127.0.0.1", res));
-  return (server.address() as { port: number }).port;
-}
-
 function hostKeys(home: string, ...names: string[]): string[] {
   return names.map((n) => {
     execFileSync("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(home, n)]);
@@ -58,12 +44,12 @@ function hostKeys(home: string, ...names: string[]): string[] {
   });
 }
 
-async function start(secrets: ReturnType<typeof memorySecrets>) {
+async function start(secrets: ReturnType<typeof memorySecrets>, ssh?: Parameters<typeof createApp>[0]["ssh"]) {
   const home = tempDir("realm-existing-app-");
   const user = join(home, "user");
   mkdirSync(join(user, ".ssh"), { recursive: true });
   mkdirSync(join(home, "realm"), { recursive: true });
-  app = await createApp({ home: join(home, "realm"), port: 0, userHome: user, computerSecrets: secrets });
+  app = await createApp({ home: join(home, "realm"), port: 0, userHome: user, computerSecrets: secrets, ssh });
   return { home, c: await client(app.port) };
 }
 
@@ -131,9 +117,23 @@ describe("computers.add for a computer the person has", () => {
 
   it("refuses a computer still being set up, and leaves its row, key, host keys and setup as they were", async () => {
     const secrets = memorySecrets();
-    const { home, c } = await start(secrets);
+    const { home, c } = await start(secrets, {
+      shell: async () => ({
+        run: async (_cmd, { signal } = {}) => {
+          if (!signal) throw new Error("Connect must have an abort signal");
+          signal.throwIfAborted();
+          return new Promise<never>((_, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          });
+        },
+        put: async () => { throw new Error("Unexpected SSH copy"); },
+        close: async () => {},
+      }),
+      spawn: () => { throw new Error("Unexpected SSH tunnel"); },
+      answers: async () => false,
+    });
     try {
-      const port = await silentPort();
+      const port = 22;
       const [first, other] = hostKeys(home, "hk1", "hk2");
       const space = await c.call("spaces.create", { profileId: (await c.call("profiles.create", { name: "W" })).id, name: "S" });
       const added = await c.call("computers.add", { name: "lab", spaceId: null, ssh: { host: "127.0.0.1", port, user: "dev" }, hostKeys: [first] });
