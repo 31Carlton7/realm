@@ -22,7 +22,8 @@
  * is the run's own row; and under Reduce motion the block opens with nothing animating.
  *
  * On a branch without the design there is no thought block, so its rows fail and its pictures are the
- * before. LIVE_PARTS: "rows", "shots" narrow what runs (default both).
+ * before. LIVE_PARTS: "rows", "shots" narrow what runs (default both). "thumbs" checks the
+ * deduplicated strip in a folded thought and the individual previews after opening in both looks.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -68,6 +69,9 @@ const T_REST = "It only jumps on the first switch, so the list is probably measu
 const T_LIVE = "The height is set twice: once from the saved value, and again a frame after the list draws. That second one is the jump, so the saved value should win until the list has settled.";
 const T_LONG = "The list measures itself in a layout effect, but its icons are images that arrive later, so the first measure is short by the height of every row whose icon had not decoded yet. The saved height is right all along, and the measured one is only ever right once the images are in, which on a cold start is a frame or two after the list first draws. I'll keep the saved value until the measure settles, then hand over to it.\n\n- `setHeight` from the saved value\n- `setHeight` again from `measure()`";
 const bash = (command, result = "ok", extra = {}) => ({ kind: "tool", name: "Bash", input: { command }, result, ...extra });
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-thought-titles-"));
+const pictures = ["Panorama.png", "Detail.png"];
+const readPicture = (name) => ({ kind: "tool", name: "Read", input: { file_path: path.join(scratch, name) }, result: "Read image" });
 const SCRIPT = {
   rest: [{ kind: "thinking", text: T_REST }, bash("rg -n 'setHeight' src/sidebar"), bash("sed -n 40,96p src/sidebar/List.tsx"), bash("node scripts/time-switch.mjs --spaces 3"),
     { kind: "text", text: "Found it. The sidebar sets its height twice, and the second one lands a frame late." }],
@@ -82,9 +86,12 @@ const SCRIPT = {
   none: [bash("ls src/sidebar"), bash("wc -l src/sidebar/List.tsx"), { kind: "text", text: "Two files, one list." }],
   live: [{ kind: "thinking", text: T_LIVE, holdMs: 2500 }, bash("rg -n 'useLayoutEffect' src/sidebar", "ok", { holdMs: 2500 }),
     bash("node scripts/time-switch.mjs --spaces 3", "ok", { holdMs: 3500 }), { kind: "text", text: "The saved value wins now." }],
+  thumbs: [{ kind: "thinking", text: "Check the wide and narrow crops before choosing the cover." },
+    readPicture(pictures[0]), readPicture(pictures[1]), readPicture(pictures[0]), bash("ls artwork"),
+    { kind: "text", text: "Use the panorama for the cover." }],
 };
 const ASK = Object.fromEntries(Object.keys(SCRIPT).map((k) => [k, `Show the ${k} step`]));
-const scriptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "realm-thought-titles-")), "fake-script.json");
+const scriptFile = path.join(scratch, "fake-script.json");
 fs.writeFileSync(scriptFile, JSON.stringify(Object.entries(SCRIPT).map(([k, emit]) => ({ on: ASK[k], emit }))));
 
 const LOOK = {
@@ -258,6 +265,70 @@ async function shootFace(mode) {
   await shoot(`${look}-open`, "rest");
 }
 
+async function checkThumbnails() {
+  const art = path.join(repoRoot, "apps/desktop/src/renderer/src/assets/onboarding/welcome.jpg");
+  await main.eval(`(() => {
+    const img = require("electron").nativeImage.createFromPath(${js(art)});
+    const { width, height } = img.getSize();
+    const fs = require("fs");
+    const crops = [
+      { x: 0, y: Math.floor(height / 4), width, height: Math.floor(height / 2) },
+      { x: Math.floor(width / 3), y: 0, width: Math.floor(width / 3), height },
+    ];
+    for (const [i, file] of ${js(pictures.map((name) => path.join(scratch, name)))}.entries())
+      fs.writeFileSync(file, img.crop(crops[i]).toPNG());
+  })()`);
+  await api.call("settings.set", { key: "sessions.toolThumbnails", value: true });
+  await send("thumbs");
+  await idle();
+  const thought = THOUGHT("thumbs");
+  const toggle = () => ev(`${thought}?.querySelector(".thought-toggle")?.click()`);
+  const expanded = () => ev(`${thought}?.querySelector(".thought-toggle")?.getAttribute("aria-expanded") === "true"`);
+  const seen = () => ev(`(() => {
+    const th = ${thought};
+    if (!th) return null;
+    const names = (root) => [...(root?.querySelectorAll(".fc-pic") ?? [])].flatMap((b) => {
+      const img = b.querySelector("img");
+      return img?.complete && img.naturalWidth ? [b.getAttribute("aria-label")] : [];
+    });
+    return { label: th.querySelector(".thought-sub-run")?.textContent,
+      expanded: th.querySelector(".thought-toggle").getAttribute("aria-expanded") === "true",
+      strip: names(th.querySelector(":scope > .tool-thumbs:not([hidden])")),
+      cards: [...th.querySelectorAll(".thought-steps .tool-card")].filter((c) => !c.closest("[inert]")).map((c) => ({
+        file: c.querySelector(".tool-file-name")?.textContent ?? null,
+        photos: names(c.querySelector(":scope > .tool-thumbs:not([hidden])")),
+      })),
+    };
+  })()`);
+  const ready = async (state) => {
+    await ev(`${thought}?.scrollIntoView({ block: "center", behavior: "instant" })`);
+    try {
+      return await until(async () => {
+        const r = await seen();
+        return r?.expanded === state && (state ? r.cards.filter((c) => c.photos.length).length === 3 : r.strip.length === 2) ? r : null;
+      }, 10_000, "the thought's previews");
+    } catch {
+      return await seen();
+    }
+  };
+  for (const [mode, look] of [["light", "one-light"], ["dark", "atomize-dark"]]) {
+    await face(mode);
+    if (await expanded()) await toggle();
+    const folded = await ready(false);
+    row(`${look}: the folded thought counts two images and shows each once`,
+      folded?.label === "Viewed 2 images, ran 1 command" && !folded.expanded && folded.cards.length === 0
+        && js(folded.strip) === js(pictures), folded);
+    await shoot(`${look}-thought-thumbnails-folded`, "thumbs");
+    await toggle();
+    const opened = await ready(true);
+    const cardPictures = opened?.cards.filter((c) => c.photos.length) ?? [];
+    row(`${look}: opening hands each image to the read that produced it`,
+      opened?.expanded && opened.strip.length === 0 && opened.cards.length === 4
+        && js(cardPictures) === js([...pictures, pictures[0]].map((file) => ({ file, photos: [file] }))), opened);
+    await shoot(`${look}-thought-thumbnails-open`, "thumbs");
+  }
+}
+
 try {
   await prep();
   await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
@@ -280,6 +351,7 @@ try {
   await face("dark");
 
   if (PARTS.includes("rows")) await measureRows();
+  if (PARTS.includes("thumbs")) await checkThumbnails();
   if (PARTS.includes("shots")) {
     for (const k of ["failed", "codex"]) { await send(k); await idle(); }
     if (!PARTS.includes("rows")) for (const k of ["rest", "none", "one", "long"]) { await send(k); await idle(); }
