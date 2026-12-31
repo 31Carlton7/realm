@@ -107,19 +107,21 @@ export const LOOK_EVERY_MS = 1000;
  */
 export function useFreshFile(path: string, beat: number, disk: ReadDisk = BRIDGE_DISK, every = LOOK_EVERY_MS) {
   const [state, setState] = useState<{ path: string; fresh: Fresh; read: boolean }>({ path, fresh: FRESH_START, read: false });
-  const latest = useRef<Reading | null>(null);
-  const busy = useRef(false);
+  // A slow read must neither delay the next file nor update a later visit to the same path.
+  const visit = useRef<{ latest: Reading | null; busy: boolean }>({ latest: null, busy: false });
   const look = useCallback(async () => {
-    if (busy.current) return;
-    busy.current = true;
+    const file = visit.current;
+    if (file.busy) return;
+    file.busy = true;
     try {
-      const r = await readFile(path, latest.current, disk).catch(() => latest.current);
-      latest.current = r;
+      const r = await readFile(path, file.latest, disk).catch(() => file.latest);
+      if (file !== visit.current) return;
+      file.latest = r;
       setState((s) => (s.path === path ? { path, fresh: took(s.fresh, r), read: true } : s));
-    } finally { busy.current = false; }
+    } finally { file.busy = false; }
   }, [path, disk]);
   useEffect(() => {
-    latest.current = null;
+    visit.current = { latest: null, busy: false };
     setState({ path, fresh: FRESH_START, read: false });
   }, [path]);
   useEffect(() => { void look(); }, [look, beat]);

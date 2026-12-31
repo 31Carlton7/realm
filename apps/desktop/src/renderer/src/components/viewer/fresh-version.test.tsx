@@ -127,6 +127,24 @@ describe("the viewer's hook", () => {
     expect(result.current.newer).toBe(true);
   });
 
+  it("reads the next file immediately and ignores a late read after going back", async () => {
+    let finish!: (bytes: string) => void;
+    const pending = new Promise<string>((resolve) => { finish = resolve; });
+    const disk: ReadDisk = {
+      stat: async () => ({ size: 3, mtimeMs: 1 }),
+      digest: vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce("bbb").mockResolvedValue("new"),
+    };
+    const { result, rerender } = renderHook(({ path }) => useFreshFile(path, 0, disk, 60_000), { initialProps: { path: "a" } });
+    await waitFor(() => expect(disk.digest).toHaveBeenCalledOnce());
+    rerender({ path: "b" });
+    await waitFor(() => expect(result.current.shown?.digest).toBe("bbb"));
+    rerender({ path: "a" });
+    await waitFor(() => expect(result.current.shown?.digest).toBe("new"));
+    await act(async () => { finish("old"); });
+    expect(result.current.shown?.digest).toBe("new");
+    expect(result.current.newer).toBe(false);
+  });
+
   it("starts over on another file", async () => {
     const { disk } = fakeDisk({ size: 3, mtimeMs: 1, bytes: "v1" });
     const { result, rerender } = renderHook(({ path }) => useFreshFile(path, 0, disk, 60_000), { initialProps: { path: "/w/a.pdf" } });
