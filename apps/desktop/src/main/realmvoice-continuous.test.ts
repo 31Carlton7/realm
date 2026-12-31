@@ -120,18 +120,22 @@ describe.runIf(runs)("realmvoice continuous", () => {
 });
 
 describe.runIf(runs)("realmvoice speaking", () => {
-  it("turns a sentence into sound for the window to play, and drops one hushed before it", async (ctx) => {
-    const events = await transcribe((send) => {
-      send({ t: "speak", id: "s1", text: "This one is stopped before it is said, and it goes on for quite a while." });
-      send({ t: "hush" });
-      send({ t: "speak", id: "s2", text: "Done." });
-    }, { args: [] });
-    if (!events) return ctx.skip();
-    const sound = events.filter((e) => e.t === "audio");
-    expect(events.filter((e) => e.t === "spoken")).toEqual([{ t: "spoken", id: "s2" }]);
-    expect(new Set(sound.map((e) => e.id))).toEqual(new Set(["s2"]));
-    const samples = sound.flatMap((e) => { const b = Buffer.from(e.pcm as string, "base64"); return Array.from({ length: b.length / 2 }, (_, i) => Math.abs(b.readInt16LE(i * 2))); });
-    expect(samples.length / (sound[0]!.rate as number)).toBeGreaterThan(0.2);
-    expect(Math.max(...samples)).toBeGreaterThan(1_000);
-  }, 60_000);
+  for (const [scenario, hush] of [["on its own", false], ["after hushing an earlier sentence", true]] as const) {
+    it(`emits audio and finishes a sentence ${scenario}`, async (ctx) => {
+      const events = await transcribe((send) => {
+        if (hush) {
+          send({ t: "speak", id: "s1", text: "This one is stopped before it is said, and it goes on for quite a while." });
+          send({ t: "hush" });
+        }
+        send({ t: "speak", id: "s2", text: "Done." });
+      }, { args: [] });
+      if (!events) return ctx.skip();
+      const sound = events.filter((e) => e.t === "audio");
+      expect(events.filter((e) => e.t === "spoken")).toEqual([{ t: "spoken", id: "s2" }]);
+      expect(new Set(sound.map((e) => e.id))).toEqual(new Set(["s2"]));
+      const samples = sound.flatMap((e) => { const b = Buffer.from(e.pcm as string, "base64"); return Array.from({ length: b.length / 2 }, (_, i) => Math.abs(b.readInt16LE(i * 2))); });
+      expect(samples.length / (sound[0]!.rate as number)).toBeGreaterThan(0.2);
+      expect(Math.max(...samples)).toBeGreaterThan(1_000);
+    }, 60_000);
+  }
 });
