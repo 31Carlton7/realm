@@ -186,7 +186,7 @@ function sheetBody(text: string, path: string): string {
   return `<table class="sheet"><thead>${row("th", header)}</thead><tbody>${rows.map((r) => row("td", r)).join("\n")}</tbody></table>`;
 }
 
-const FACES = `
+export const FACES = `
 @font-face { font-family: "Inter"; src: url("${inter}") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "Inter"; src: url("${interItalic}") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("${mono}") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }

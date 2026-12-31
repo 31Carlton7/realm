@@ -227,8 +227,23 @@ details[open]>summary .chev{transform:rotate(90deg)}
 }
 `;
 
-export function pageStyle(): string {
-  return `${faces()}\n${READING}`;
+/* The print form's extra rules: a PDF made from a hidden window with scripts off, so a fold is its one
+   line and nothing is a control. A heading stays with what it heads, and a code block, a picture, a
+   table row and your own message never split across a page, as print-document.css has it. */
+const PRINT_FORM = `
+body{orphans:3;widows:3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.chev{display:none}
+details>summary{cursor:default}
+summary.line:hover .verb{color:var(--ink-2)}
+.head,h1,.md h3,.md h4,.md h5,.md h6,.plan-head{break-after:avoid-page}
+.bubble,.code,.code pre,.pic,.md img,.md blockquote,.md tr,.file,.left{break-inside:avoid}
+.table{overflow:visible}
+.md thead{display:table-header-group}
+`;
+
+/** The page's stylesheet; `print` adds the print form's rules. */
+export function pageStyle(form: "web" | "print" = "web"): string {
+  return form === "print" ? `${faces()}\n${READING}\n${PRINT_FORM}` : `${faces()}\n${READING}`;
 }
 
 /**

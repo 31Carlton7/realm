@@ -12,6 +12,9 @@ export type MenuItem =
       icon?: ReactNode;
       /** Right-aligned shortcut hint, e.g. "⌘W". Purely visual — the binding lives in the keymap (keys/). */
       kbd?: string;
+      /** A letter that runs this row while its menu has the keyboard ("P" for Pin), drawn where `kbd`
+       *  is. In a menu with letters they win over type-select; a menu without any types to select. */
+      letter?: string;
       /** A quiet line after the label saying what the row does — "Attach files to this message",
        *  drawn as the row's description. */
       detail?: string;
@@ -161,8 +164,16 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
       if (name(b).startsWith(text)) { focusItem(bs.indexOf(b)); return; }
     }
   };
+  /** The row a bare letter runs, or null when no row of this menu claims it. Off rows claim nothing. */
+  const letterRow = (e: ReactKeyboardEvent): HTMLButtonElement | null => {
+    if (e.key.length !== 1 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.nativeEvent.isComposing) return null;
+    const key = e.key.toUpperCase();
+    return buttons().find((b) => b.dataset.letter === key) ?? null;
+  };
   const onKeyDown = (e: ReactKeyboardEvent) => {
     setResting(false);
+    const lettered = letterRow(e);
+    if (lettered) { e.preventDefault(); lettered.click(); return; }
     // Out of a submenu first, whatever its rows: one with every row off (a History of one page) has none to be on.
     if (e.key === "ArrowLeft" && submenu) { e.preventDefault(); close(); return; }
     const bs = buttons(); if (bs.length === 0) return;
@@ -215,6 +226,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         disabled={it.disabled} title={it.title} aria-checked={it.checked !== undefined ? it.checked : undefined}
         aria-describedby={it.detail ? `${id}-d${i}` : undefined}
         className={(it.checked ? "checked" : "") + (it.danger ? " danger" : "")} data-no-agent={noAgentOf(it)}
+        data-letter={it.letter?.toUpperCase()} aria-keyshortcuts={it.letter?.toUpperCase()}
         onPointerMove={(e) => {
           if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
           closeSubmenu(e.currentTarget);
@@ -225,6 +237,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         {/* The description, not part of the name: a row is still found by what it is called. */}
         {it.detail && <span id={`${id}-d${i}`} className="menu-detail" aria-hidden="true">{it.detail}</span>}
         {it.kbd && <kbd className="menu-kbd">{it.kbd}</kbd>}
+        {it.letter && !it.kbd && <kbd className="menu-kbd" aria-hidden="true">{it.letter.toUpperCase()}</kbd>}
         {it.checked && <Icon name={it.checkIcon ?? "check"} size={it.checkIcon ? 16 : 14} className="menu-check" />}
       </ListRow>
     );

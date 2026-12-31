@@ -23,6 +23,7 @@ import { createConnectionTools } from "./connection-tools";
  *   - the off-in-this-space check dropped        → "tests only a connection that is on in this space"
  *   - the person's-turn check dropped            → "refuses in a turn the person did not start"
  *   - the card dropped                           → "asks before switching, unless the session is on Full access"
+ *   - Always kept per tool, or per command alone → "remembers Always for that exact command line only" / "address only"
  *   - a key taken from the arguments             → "takes no key in its arguments"
  *   - the key card's answers sent back           → "asks for keys on Realm's own card and never hands them back"
  */
@@ -36,7 +37,7 @@ let mcp: McpService;
 let tools: WorkspaceToolGroup;
 let personTurn: boolean;
 let mode: string;
-let answer: "allow" | "deny";
+let answer: "allow" | "allow_always" | "deny";
 let keyAnswers: AskAnswers | null;
 let cards: { toolName: string; title: string; ask?: AskCard }[];
 let events: SessionEvent[];
@@ -221,6 +222,30 @@ describe("connection_add", () => {
     expect((await call("connection_add", linear)).isError).toBe(false);
     expect(cards).toHaveLength(1);
     expect(mcp.list(WORK).servers.map((s) => s.name)).toEqual(["linear"]);
+  });
+
+  it("remembers Always for that exact command line only", async () => {
+    answer = "allow_always";
+    const stdio = (name: string, command: string, args: string[]) => call("connection_add", { name, transport: "stdio", command, args });
+    expect((await stdio("a", "npx", ["-y", "server-a"])).isError).toBe(false);
+    expect(cards).toHaveLength(1);
+    expect((await stdio("b", "npx", ["-y", "server-b"])).isError).toBe(false);
+    expect(cards).toHaveLength(2);
+    expect((await stdio("c", "uvx", ["-y", "server-a"])).isError).toBe(false);
+    expect(cards).toHaveLength(3);
+    expect((await stdio("a2", "npx", ["-y", "server-a"])).isError).toBe(false);
+    expect(cards).toHaveLength(3);
+    expect(cards.map((c) => c.toolName)).toEqual(["connection_add", "connection_add", "connection_add"]);
+  });
+
+  it("remembers Always for that exact address only", async () => {
+    answer = "allow_always";
+    const http = (name: string, url: string) => call("connection_add", { name, transport: "http", url });
+    expect((await http("a", "https://mcp.linear.app/mcp")).isError).toBe(false);
+    expect((await http("b", "https://mcp.example.com/mcp")).isError).toBe(false);
+    expect(cards).toHaveLength(2);
+    expect((await http("a2", "https://mcp.linear.app/mcp")).isError).toBe(false);
+    expect(cards).toHaveLength(2);
   });
 
   it("takes no key in its arguments", async () => {

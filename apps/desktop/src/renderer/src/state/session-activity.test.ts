@@ -23,6 +23,20 @@ describe("activityOf", () => {
       .toBe("com.acme.app");
   });
 
+  it("says Realm's agent tools in plain words, whichever harness names them", () => {
+    const call = (name: string, input: Record<string, unknown> = {}) =>
+      activityOf(sessionEvent("tool_call", { toolUseId: "t", name, input, parentToolUseId: null }, 1))?.text;
+    for (const name of ["mcp__realm__realm-agent__agent_wait", "realm.realm-agent__agent_wait", "agent_wait"])
+      expect(call(name, { handles: ["01M8F4C5A1M26Z535YNGDEJ73J"] })).toBe("Waiting on its sub-agents");
+    expect(call("mcp__realm__realm-agent__agent_status")).toBe("Checking on its sub-agents");
+    // A handle is a ULID: the words stand in for it rather than quote it.
+    expect(call("mcp__realm__realm-agent__agent_stop", { handle: "01M8F4C5A1M26Z535YNGDEJ73J" })).toBe("Stopping a sub-agent");
+    expect(call("mcp__realm__realm-agent__agent_send", { handle: "01M8F4C5A1M26Z535YNGDEJ73J", message: "Use the new column" })).toBe("Messaging a sub-agent");
+    // The task a start names is the better line; the words are for a start that names none.
+    expect(call("mcp__realm__realm-agent__agent_start", { title: "Write the tests" })).toBe("Write the tests");
+    expect(call("mcp__realm__realm-agent__agent_start", {})).toBe("Starting a sub-agent");
+  });
+
   it("falls back to the tool's name when the call has nothing quotable in it", () => {
     /* The mutant: return the empty summary. The call happened, and a blank line on the card would
        say the agent had stopped when it had not. */

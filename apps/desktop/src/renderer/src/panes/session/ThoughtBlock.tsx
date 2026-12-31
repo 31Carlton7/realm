@@ -1,12 +1,14 @@
 import { Icon } from "@realm/ui";
-import { memo, useCallback, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useCallback, useContext, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { SessionStatus } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
 import { Fold, useFold } from "../../find/fold";
 import { Markdown } from "./Markdown";
 import { ToolCard, ToolObject, ToolSteps, groupLabel, useToolRun } from "./ToolCard";
+import { ToolThumbOpen, ToolThumbs, useNearView } from "./ToolThumbs";
 import { clip, pastVerb, toolSummary, toolVerb } from "./tool-summary";
 import { GROUP_MIN, formatCallDuration, sameSteps, type ToolBlock, type ToolStep } from "./tool-group";
+import { runThumbs, viewedOf } from "./tool-thumbs";
 
 /** Codex sums its reasoning up under a bold heading. Said as the title it is, not as a shout. */
 export function thoughtTitle(text: string): string {
@@ -38,6 +40,11 @@ export const ThoughtBlock = memo(function ThoughtBlock({ text, steps, sessionSta
   // command's output, and it would close again the moment the next call made it a run.
   const run = useToolRun(steps, sessionStatus, endsTurn, !one || !!one.result?.isError);
   const { open, setManual, summary, working } = run;
+  const thumbOpen = useContext(ToolThumbOpen);
+  const viewed = thumbOpen && !one ? viewedOf(run.blocks) : undefined;
+  const thumbs = thumbOpen && !open ? runThumbs(run.blocks) : [];
+  const block = useRef<HTMLDivElement>(null);
+  const near = useNearView(block, thumbs.length > 0);
   const toggle = () => setManual(!open);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -77,7 +84,7 @@ export const ThoughtBlock = memo(function ThoughtBlock({ text, steps, sessionSta
   const time = one?.endedAt !== undefined ? formatCallDuration(one.endedAt - one.ts) : steps.length > 0 ? run.workedFor : null;
   const calls = one ? "the call" : steps.length > 0 ? `${run.blocks.length} tool calls` : "the whole thought";
   return (
-    <div className="thought" data-open={open || undefined} data-opens={opens || undefined} data-working={working || undefined} data-enter={enter || undefined}>
+    <div className="thought" ref={block} data-open={open || undefined} data-opens={opens || undefined} data-working={working || undefined} data-enter={enter || undefined}>
       <div className="thought-head" onClick={onHead}>
         <Icon name="idea" size={16} className="thought-mark" />
         <div className="thought-text">
@@ -86,7 +93,7 @@ export const ThoughtBlock = memo(function ThoughtBlock({ text, steps, sessionSta
           </div>
           {steps.length > 0 && (
             <div className="thought-sub">
-              {one ? <CallLine block={one} working={working} /> : <span className="thought-sub-run">{working && summary.liveStep ? summary.liveStep : groupLabel(summary, run.blocks.length)}</span>}
+              {one ? <CallLine block={one} working={working} /> : <span className="thought-sub-run">{working && summary.liveStep ? summary.liveStep : groupLabel(summary, run.blocks.length, viewed)}</span>}
               {summary.unasked > 0 && <span className="tool-meta" data-tone="quiet">{one ? "Ran without asking" : `${summary.unasked} ran without asking`}</span>}
               {summary.failed > 0 && <span className="tool-failed"><Icon name="alertCircle" size={12} />{one ? "Failed" : `${summary.failed} failed`}</span>}
             </div>
@@ -100,6 +107,7 @@ export const ThoughtBlock = memo(function ThoughtBlock({ text, steps, sessionSta
           </button>
         )}
       </div>
+      {thumbOpen && thumbs.length > 0 && <ToolThumbs thumbs={thumbs} ask={near} onOpen={thumbOpen} />}
       {one
         ? <Fold open={open} onOpen={() => setManual(true)}><div className="thought-call"><ToolCard block={one} sessionStatus={sessionStatus} nested={steps[0]!.nested} shown={open} /></div></Fold>
         : steps.length > 0 && <Fold open={open} onOpen={() => setManual(true)}><div className="thought-steps"><ToolSteps steps={steps} sessionStatus={sessionStatus} /></div></Fold>}

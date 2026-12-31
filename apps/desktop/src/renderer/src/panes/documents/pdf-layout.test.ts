@@ -128,6 +128,13 @@ describe("find", () => {
     expect(findInPage(0, runs, "is not")).toEqual([{ page: 0, pieces: [{ run: 2, start: 6, end: 12 }], at: 0.5 }]);
   });
 
+  it("reads a word hyphenated over a line end as one, and folds ligatures and soft hyphens", () => {
+    const wrapped = [{ str: "data haz-", eol: true, y: 0.1 }, { str: "ards in the \ufb01le", eol: false, y: 0.2 }, { str: " pipe\u00adline", eol: false }];
+    expect(findInPage(0, wrapped, "hazards in")).toEqual([{ page: 0, pieces: [{ run: 0, start: 5, end: 8 }, { run: 1, start: 0, end: 7 }], at: 0.1 }]);
+    expect(findInPage(0, wrapped, "the file")).toHaveLength(1);
+    expect(findInPage(0, wrapped, "pipeline")).toHaveLength(1);
+  });
+
   it("counts every hit, and says so as a reader expects", () => {
     expect(findInPage(0, [{ str: "a a  a", eol: false }], "a")).toHaveLength(3);
     expect(findInPage(0, runs, "   ")).toEqual([]);

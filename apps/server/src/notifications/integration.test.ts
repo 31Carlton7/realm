@@ -146,7 +146,7 @@ describe("the stale-ack hook (EnvironmentService.removeWorktree)", () => {
     const hazards: { environmentId: string; title: string }[] = [];
     const svc = new EnvironmentService({
       environments, spaces,
-      worktrees: { remove: async () => { throw new RpcError("WORKTREE_UNSAFE", "2 changed files"); } } as unknown as WorktreeService,
+      worktrees: { mainRepo: async () => null, remove: async () => { throw new RpcError("WORKTREE_UNSAFE", "2 changed files"); } } as unknown as WorktreeService,
       ports: { ensureBlock: async () => null } as unknown as PortAllocator,
       notifications: { worktreeHazard: (i) => hazards.push(i) },
     });

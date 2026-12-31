@@ -36,7 +36,7 @@ import {
   GhStatusSchema, PrDetailSchema, PrLiveSchema, PrFilesSchema, PrPageSchema, PrPlaceSchema, PrRefSchema, PrReviewSchema, PrSectionSchema, PrSummarySchema,
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
-import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, DelegationReportSchema, SubagentIdSchema } from "./delegation";
+import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, DelegationStrainSchema, DelegationReportSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
 import { ImportNewSpaceSchema, ImportRefileCandidateSchema, ImportRefileResultSchema, ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
@@ -70,6 +70,19 @@ import { TerminalProgramSchema, TerminalStatusSchema } from "./terminal-programs
 import { MAX_TAB_REFS, TAB_KINDS, TabCardSchema, TabRefSchema } from "./tab-context";
 
 const TreeShaSchema = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/);
+
+/** An agent's mark on a page of a PDF (`docs_mark`), held by the renderer only: never written into the
+ *  file or the database, gone when the tab closes or the app restarts. Pages count from 0; `box` is in
+ *  fractions of the page from its top-left. `by` is the session that made it. */
+export const PdfAgentMarkSchema = z.object({
+  id: z.string(), by: z.string().optional(), page: z.number().int().nonnegative(),
+  quote: z.string().optional(), note: z.string().optional(),
+  box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).optional(),
+});
+export type PdfAgentMark = z.infer<typeof PdfAgentMarkSchema>;
+/** What an agent asked a PDF to do as it opened: go to a page, and take a mark there. */
+export const PdfShowSchema = z.object({ page: z.number().int().nonnegative().optional(), mark: PdfAgentMarkSchema.optional() });
+export type PdfShow = z.infer<typeof PdfShowSchema>;
 
 export const RpcRequestSchema = z.object({ id: z.string(), method: z.string(), params: z.unknown() });
 export const RpcErrorSchema = z.object({ code: z.string(), message: z.string() });
@@ -486,6 +499,9 @@ export const Methods = {
   /** Every checkout the space knows about — its primary, plus any project root or worktree (W2). */
   "environments.list": { params: z.object({ spaceId: IdSchema }), result: z.array(EnvironmentSchema) },
   "environments.get":  { params: z.object({ id: IdSchema }), result: EnvironmentSchema },
+  /** A project's own checkout, made on first use the way a session created in the project makes it.
+   *  PATH_NOT_DIRECTORY when the project's folder is gone. */
+  "environments.forProject": { params: z.object({ projectId: IdSchema }), result: EnvironmentSchema },
   /** Forget an environment. Refused while any session still references it (ENVIRONMENT_IN_USE) and for a
    *  space's primary checkout (ENVIRONMENT_PRIMARY) — deleting the last session never removes one by
    *  itself. Removes the row only: taking a worktree off disk is W2's job, with its own safety prompts. */
@@ -1353,6 +1369,11 @@ export const Methods = {
   /** The inverse: pin a profile-scoped skill to `spaceId` alone (must be a space of its profile).
    *  This space's enable state is preserved; sibling spaces stop seeing it. */
   "skills.demote": { params: z.object({ spaceId: IdSchema, id: SkillIdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** Replace an edited bundled skill with the newer version Realm ships. The edited copy is moved to
+   *  `movedTo`, outside the library, never deleted. */
+  "skills.updateBundled": { params: z.object({ id: SkillIdSchema }), result: z.object({ movedTo: z.string() }) },
+  /** Keep an edited bundled skill and stop offering this version. A later version is offered again. */
+  "skills.keepEdited": { params: z.object({ id: SkillIdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * The directories this space's scan reads, with what each contributed — Realm's library, the agent
    * directories found on this machine, each installed Claude plugin, the space folder's own, and any
@@ -2119,7 +2140,9 @@ export const Methods = {
 
   /** Live runs and durable groups still waiting to deliver their report turn. Delivered reports
    *  remain in the session log as `delegation_completed` events. */
-  "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema), groups: z.array(DelegationGroupSchema).optional() }) },
+  "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema), groups: z.array(DelegationGroupSchema).optional(),
+    /** What one more of its sub-agents would be warned of, as `delegation.changed` carries it. */
+    strain: DelegationStrainSchema.nullable().optional() }) },
   /** Requeue a report turn whose last delivery could not be confirmed. */
   "delegation.retry": { params: z.object({ sessionId: IdSchema, groupId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** One member's full report; a group carries only its clipped `summary`. Null when the group is not this session's. */
@@ -2202,7 +2225,8 @@ export const Methods = {
   /**
    * Delete Realm's own Keychain item for a provider (`realm-cloud-<provider>`) and forget what was
    * read with it. The gcloud, aws and bl sign-ins, their config files and the provider's machines are
-   * left alone. AWS is refused unless the server runs with REALM_AWS_HOSTS=1.
+   * left alone. AWS is refused unless the server runs with REALM_AWS_HOSTS=1, and Azure unless
+   * it runs with REALM_AZURE_HOSTS=1.
    */
   "cloud.disconnect": {
     params: z.object({ provider: CloudSpendProviderIdSchema }),
@@ -2291,6 +2315,9 @@ export const Methods = {
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
+  /** The Azure subscription Realm's machines go on, one the az sign-in lists as enabled. Refused
+   *  unless the server runs with REALM_AZURE_HOSTS=1. */
+  "cloud.azure.choose": { params: z.object({ subscription: z.string().min(1) }), result: CloudStatusSchema },
   "cloud.hosts.add": { params: z.object({ provider: DriverIdSchema, spaceId: IdSchema.nullable(), spec: CloudHostSpecSchema.optional(), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
   "cloud.hosts.update": { params: z.object({ id: IdSchema, spec: CloudHostSpecSchema }), result: CloudStatusSchema },
   "cloud.hosts.answers": { params: z.object({ id: IdSchema }), result: z.object({ answers: z.boolean() }) },
@@ -2481,6 +2508,13 @@ export const Methods = {
    * session somebody has already caught up on.
    */
   "sessions.markSeen": { params: z.object({ id: IdSchema, seq: z.number().int() }), result: z.object({ ok: z.literal(true) }) },
+  /**
+   * The person's word that a session still has something to read: the read mark goes to one below the
+   * newest event (at least 1, since 0 means never opened and draws nothing). `markSeen` still never
+   * moves a mark back; this is the one call that does, because the person asked. A session with fewer
+   * than two events is left as it is. Told to every client as `session.seen`, like a read.
+   */
+  "sessions.markUnread": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   "sessions.get":    { params: z.object({ id: IdSchema }), result: SessionSchema },
   /** `environmentId` pins the session to an existing checkout (the seam W2 uses to open one in a
    *  worktree). Omitted, the session lands in the project's checkout, or the space's primary.
@@ -2858,7 +2892,9 @@ export const Events = {
    *  store puts the item on screen if the space is active. Carries the item so the store need not
    *  re-list. `openedBy` is the session whose agent asked, which is the session whose side pane the
    *  tab belongs in; absent when a person opened the file. */
-  "documents.openRequested": z.object({ spaceId: IdSchema, environmentId: IdSchema, documentsId: IdSchema, itemId: IdSchema, path: z.string(), openedBy: IdSchema.optional() }),
+  "documents.openRequested": z.object({ spaceId: IdSchema, environmentId: IdSchema, documentsId: IdSchema, itemId: IdSchema, path: z.string(), openedBy: IdSchema.optional(), pdf: PdfShowSchema.optional() }),
+  /** An agent's `docs_mark` clear: the marks session `by` made on an open PDF go; the tab stays as it is. */
+  "documents.pdfMarksCleared": z.object({ documentsId: IdSchema, path: z.string(), by: z.string() }),
   /** `runId` and `seq` are what make this the app's one delta stream a client can catch up on. Every
    *  other broadcast carries whole current state and is repaired by a refetch; terminal output is a
    *  delta, so a client that missed some has no way back without a cursor. `runId` changes whenever a
@@ -2875,8 +2911,10 @@ export const Events = {
   "session.event":    StoredSessionEventSchema.extend({ ephemeral: z.boolean() }),
   "session.status":   z.object({ sessionId: IdSchema, status: SessionStatusSchema }),
   /** Somebody read this session further — in this window, another one, or on the phone
-   *  (`sessions.markSeen`). `seenSeq` is the read mark as it now stands. Only sent when the mark moved. */
-  "session.seen":     z.object({ sessionId: IdSchema, seenSeq: z.number().int() }),
+   *  (`sessions.markSeen`). `seenSeq` is the read mark as it now stands. Only sent when the mark moved.
+   *  `unread` is set when it moved back on the person's word (`sessions.markUnread`): a client takes
+   *  the mark as given, where a read it merely hears of only ever moves it on. */
+  "session.seen":     z.object({ sessionId: IdSchema, seenSeq: z.number().int(), unread: z.literal(true).optional() }),
   /** This session's queue changed — a message was queued, sent now, dropped, or drained into a turn.
    *  Carries the whole list rather than a delta: it is a handful of short strings, and a prompter that
    *  applied deltas would have to reason about one arriving before its initial `sessions.queued` read.
@@ -2986,7 +3024,10 @@ export const Events = {
      *  when the whole set moved at once (the lead released, a teammate dismissed). */
     childId: IdSchema.optional(), group: DelegationGroupSchema.optional(),
     /** Only places in line moved: `running` says all of it, and no row needs reading again. */
-    placesOnly: z.literal(true).optional() }),
+    placesOnly: z.literal(true).optional(),
+    /** What one more of this session's sub-agents would be warned of (`DelegationStrain`): its Agents
+     *  tab shows `words`. Absent from a server before nesting, and where nothing measures it. */
+    strain: DelegationStrainSchema.nullable().optional() }),
   /** A mutating browser tool call SETTLED on this browser (Plan 11 W4) — the pane chrome's action
    *  ticker appends it. `text` is the same attributed description the permission card showed (page
    *  text only ever inside the `the page labels "…"` framing — never laundered into Realm's voice);

@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
 import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9344), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8911);
@@ -214,9 +215,7 @@ async function main() {
   const before = await evalIn(c, `__live.where()`);
   check("the reader is genuinely at the top before sending", before.top === 0 && before.slack > NEAR_BOTTOM_PX, before);
 
-  await evalIn(c, `(() => {
-    __live.setInput(document.querySelector(".composer-input"), "and what about the send path");
-    return true; })()`);
+  await evalIn(c, prompter().setDraft("and what about the send path"));
   await sleep(120);
   await evalIn(c, `(() => { document.querySelector('.composer-send').click(); return true; })()`);
 

@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { extname } from "node:path";
+import { findText, foldFindQuery, type FindRun } from "@realm/contracts";
 
 /**
  * Plain text out of the files a course folder holds (Plan 22 W2), for `docs_search`.
@@ -119,4 +120,24 @@ export async function pdfText(buf: Buffer): Promise<string> {
   } finally {
     await doc.loadingTask.destroy();
   }
+}
+
+/** One page of a PDF (from 1) as runs of text, and how many pages it has, for an agent's `docs_mark`
+ *  and `docs_open` page. Null runs for a page past the end. */
+export async function pdfPage(abs: string, page: number): Promise<{ pages: number; runs: FindRun[] | null }> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await readFile(abs)), useSystemFonts: true, disableFontFace: true, verbosity: 0 }).promise;
+  try {
+    if (page < 1 || page > doc.numPages) return { pages: doc.numPages, runs: null };
+    const content = await (await doc.getPage(page)).getTextContent();
+    return { pages: doc.numPages, runs: content.items.flatMap((it) => ("str" in it ? [{ str: it.str, eol: it.hasEOL }] : [])) };
+  } finally {
+    await doc.loadingTask.destroy();
+  }
+}
+
+/** Whether `quote` is on a page, by the viewer's find rules (`findText`). */
+export function quoteOnPage(runs: readonly FindRun[], quote: string): boolean {
+  const q = foldFindQuery(quote);
+  return q.length > 0 && findText(runs).text.includes(q);
 }

@@ -39,7 +39,10 @@ describe("syntax highlighting", () => {
 
   it("still escapes what it highlights", () => {
     const out = html("```ts\nconst a = '<img src=x onerror=alert(1)>';\n```");
-    expect(out).not.toContain("<img");
+    // The head's logo is the block's one picture; the code's own tag stays text.
+    const pre = new DOMParser().parseFromString(out, "text/html").querySelector("pre")!;
+    expect(pre.querySelector("img")).toBeNull();
+    expect(out).not.toContain("onerror=alert(1)>");
     expect(out).toContain("&lt;img");
   });
 

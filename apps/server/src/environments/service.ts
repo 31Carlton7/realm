@@ -99,14 +99,12 @@ export class EnvironmentService {
     const env = this.get(id);
     const blocked = this.blocker(env);
     if (blocked) throw blocked;
-    // Checkpoint refs live in the MAIN checkout's ref store (refs under `refs/` are shared across a
-    // repository's worktrees), so removing the worktree does not remove them. Left behind they would
-    // pin every object this environment ever captured, in the user's own repository, forever — with
-    // no row and no directory left to reach them from. This runs BEFORE `worktrees.remove`, while the
-    // directory git needs to resolve the ref store still exists.
-    await this.d.checkpoints?.forgetEnvironment(id);
+    const fallbackRepo = this.fallbackRepo(env);
+    // Resolved while the directory still exists. Once it is gone only the space's primary is left to
+    // ask, and a worktree made `from` another checkout keeps its checkpoint refs in that checkout.
+    const repo = await this.d.worktrees.mainRepo(env.path, fallbackRepo) ?? fallbackRepo;
     try {
-      await this.d.worktrees.remove({ path: env.path, branch: env.branch, fallbackRepo: this.fallbackRepo(env), acknowledge, deleteBranch: opts.deleteBranch ?? true });
+      await this.d.worktrees.remove({ path: env.path, branch: env.branch, fallbackRepo, acknowledge, deleteBranch: opts.deleteBranch ?? true });
     } catch (e) {
       // Only a PRESENT-but-stale acknowledgement is a hazard event: the user said yes to numbers the
       // tree has since moved past. A null acknowledge on a risky tree is the normal ask-first flow.
@@ -116,6 +114,12 @@ export class EnvironmentService {
       }
       throw e;
     }
+    // Checkpoint refs live in the owning repository's ref store (refs under `refs/` are shared across a
+    // repository's worktrees), so removing the worktree does not remove them. Left behind they would
+    // pin every object this environment ever captured, in the user's own repository, forever. They go
+    // only once git has removed the worktree — a refused removal keeps the worktree, so it keeps its
+    // checkpoints too.
+    await this.d.checkpoints?.forgetEnvironment(id, repo);
     // Only after git succeeded: a row deleted first would strand the directory with nothing pointing
     // at it. `delete` re-checks primary/in-use, which is fine — it has been true throughout.
     this.d.environments.delete(id);
