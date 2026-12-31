@@ -2746,6 +2746,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
       expect(body, sel).toContain("box-shadow: none");
       if (sel.startsWith(":root")) expect(body, sel).toContain("--sq-ring-w: 0");
     }
+    // Nor does its fill: on the pane's prompter ground it was a band across the foot of the window.
+    expect(bodiesFor(':root:not([data-surface="quick-chat"]) .quick-chat').join(" ")).toContain("--prompter-ground: var(--canvas)");
     // The dissolve washes to the window's ground, not the pane's — on the wrong one it reads as a
     // block of off-tone above the prompter that comes and goes with the scroll.
     /* The sent bubble steps off THIS ground. `.msg-user` fills with `--fill-1`, and this window is
@@ -3023,7 +3025,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(glow).toContain("inset: 6px");
     // All four corners on the window's own curve less that inset — the bottom pair included, so the
     // ring reads as a rounded rectangle above the prompter and not a box the card has cut off.
-    expect(glow).toContain("border-radius: var(--r-md)");
+    expect(glow).toContain("border-radius: var(--r-lg)");
     // The stroke is the shared rule's, inherited rather than restated — one description of the ring.
     expect(bodiesFor(".session-drop").join(" ")).toContain("var(--shadow-selection-thin)");
     expect(bodiesFor(".session-drop").join(" ")).toContain("pointer-events: none");

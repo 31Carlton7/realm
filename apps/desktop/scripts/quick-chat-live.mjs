@@ -338,13 +338,14 @@ async function main() {
   const washed = await evalIn(c, topEdge(await shotOf(c)));
   check("and it leaves no block of off-tone above the prompter",
     Math.abs(washed.above - washed.below) < RING, { above: +washed.above.toFixed(2), below: +washed.below.toFixed(2) });
-  /* The mutant: a painted band washing to the PANE's ground — what this window had before, in one
-     rule. It has to be visible from here, or the strip above is reading nothing. */
+  /* The mutant: a painted band washing to a tone a step off the pane's ground — what this window had
+     before, in one rule. It has to be visible from here, or the strip above is reading nothing. The
+     pane's own ground will not do: on a Mac it lands within a shade of the window's. */
   await evalIn(c, `(() => {
     const st = document.createElement("style"); st.id = "pane-ground";
     st.textContent = ".quick-chat .transcript-wrap::after { content: ''; position: absolute;"
       + " inset: auto 0 0 0; height: 28px; z-index: 3; pointer-events: none;"
-      + " background: linear-gradient(to top, var(--rl-panel), transparent); }";
+      + " background: linear-gradient(to top, color-mix(in srgb, var(--rl-panel), white 12%), transparent); }";
     document.head.appendChild(st); return true; })()`);
   await sleep(300);
   const paneGround = await evalIn(c, topEdge(await shotOf(c)));
@@ -406,10 +407,10 @@ async function main() {
     glow !== null && glow.clearsCard === true, glow && { inset: glow.inset, clearsCard: glow.clearsCard });
   check("inset 6px on all four sides of the body it belongs to",
     glow && [glow.inset.l, glow.inset.t, glow.inset.r, glow.inset.b].every((v) => v === 6), glow?.inset);
-  /* Concentric with the window: 6px inside an --r-float corner is --r-float − 6, and the pane's own
-     value (--r-float + 4, right on a square pane) would bulge past the corner it sits in. */
-  check("its corner is the window's, taken in by the inset",
-    glow && parseFloat(glow.radius) === parseFloat(glow.windowRadius) - 6, { glow: glow?.radius, window: glow?.windowRadius });
+  /* Concentric with the window: 6px inside an --r-float corner is --r-float − 6, on the nearest rung
+     of the ladder. A rung lower pinches the gap at the corner. */
+  check("its corner is the window's, taken in by the inset, to the nearest rung",
+    glow && Math.abs(parseFloat(glow.radius) - (parseFloat(glow.windowRadius) - 6)) <= 2, { glow: glow?.radius, window: glow?.windowRadius });
   /* Above the dock, which the pane's own glow may not be. The difference is the box: this one stops
      at the prompter, so there is no card over any of its four sides for it to wash — and being above
      is what lets the bottom stroke and both bottom corners be drawn by the one layer that draws the
