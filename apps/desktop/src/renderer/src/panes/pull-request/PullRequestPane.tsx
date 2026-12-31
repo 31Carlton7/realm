@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { GH_LOGIN_COMMAND, prKey, prUrl, type Item, type PrDetail, type PrLive, type PrRef } from "@realm/contracts";
 import { CommandCopy } from "../../components/CommandCopy";
 import { EmptyState } from "../../components/EmptyState";
-import { LoadingMark } from "../../components/LoadingMark";
+import { PaneLoader } from "../../components/PaneLoader";
 import { Menu } from "../../components/Menu";
 import { useDissolve } from "../../components/ScrollFades";
 import { Spinner } from "../../components/Spinner";
@@ -64,7 +64,7 @@ function PullRequestTab({ item, pr }: { item: Item; pr: PrRef }) {
   const { live, error, retry } = usePrLive(pr, `tab:${item.id}`);
   const detail = useDetail(pr, live);
   if (live) return <Reading item={item} live={live} detail={detail} retry={retry} />;
-  return <div className="prt">{error ? <NoReading error={error} retry={retry} /> : <LoadingMark label={`Reading #${pr.number}`} />}</div>;
+  return <div className="prt">{error ? <NoReading error={error} retry={retry} /> : <PaneLoader label={`Reading #${pr.number}`} />}</div>;
 }
 
 /** The reviews and the conversation, which the watcher does not read: asked once, and again when
