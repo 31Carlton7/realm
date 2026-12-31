@@ -17,11 +17,11 @@ describe("driver choices", () => {
       .toThrow("Google Cloud offers e2-micro, e2-small, e2-standard-2, e2-standard-4, e2-standard-8 as its machine type, not n2-standard-2");
   });
 
-  it("offers Google Cloud and AWS exactly the options they had, in Add and in Edit", () => {
+  it("offers a choice of sizes on both clouds and allows resizing only on Google Cloud", () => {
     const shape = (d: typeof GCP_DRIVER) => d.options.map((o) => `${o.key}:${o.type}:${o.mutable}`);
     const vm = ["region:string:no", "diskGb:size:no", "idleStopMinutes:duration:live", "spot:boolean:no", "labels:labels:live"];
     expect(shape(GCP_DRIVER)).toEqual([vm[0], "size:choice:restart", ...vm.slice(1)]);
-    expect(shape(AWS_DRIVER)).toEqual([vm[0], "size:string:no", ...vm.slice(1)]);
+    expect(shape(AWS_DRIVER)).toEqual([vm[0], "size:choice:no", ...vm.slice(1)]);
   });
 
   it("offers a sandbox's external id and record retention in Edit, and shows the other create options as fixed", () => {
