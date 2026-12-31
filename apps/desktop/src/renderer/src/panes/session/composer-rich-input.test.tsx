@@ -5,13 +5,15 @@ import { TextSelection } from "@tiptap/pm/state";
 import { EditorView } from "@tiptap/pm/view";
 import { ComposerRichInput, type ComposerRichHandle } from "./ComposerRichInput";
 import type { DraftEdit } from "./draft-format";
+import type { ChipRange } from "./draft-doc";
 
 /**
  * The rich prompter box on its own, held to what the prompter expects of the textarea it will
  * replace: markdown in and out with offsets into it, keys and pastes offered to the prompter first,
  * and formatting that never changes what the agent is sent.
  */
-function box(value: string, more: Partial<{ onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void; onPaste: (e: React.ClipboardEvent<HTMLElement>) => void; onClick: () => void; heard: string | null }> = {}) {
+function box(value: string, more: Partial<{ onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void; onPaste: (e: React.ClipboardEvent<HTMLElement>) => void; onClick: () => void; heard: string | null;
+  chipsIn: (md: string) => readonly ChipRange[] }> = {}) {
   const ref = createRef<ComposerRichHandle>();
   const onChange = vi.fn<(value: string, sel: { start: number; end: number }) => void>();
   const onSelect = vi.fn();
@@ -22,7 +24,7 @@ function box(value: string, more: Partial<{ onKeyDown: (e: React.KeyboardEvent<H
     children: null, "aria-describedby": "hint-1", ...more,
   };
   const view = render(<ComposerRichInput ref={ref} value={value} {...props} />);
-  const rerender = (next: string, heard: string | null = null) => view.rerender(<ComposerRichInput ref={ref} value={next} {...props} heard={heard} />);
+  const rerender = (next: string, heard: string | null = null, extra: object = {}) => view.rerender(<ComposerRichInput ref={ref} value={next} {...props} heard={heard} {...extra} />);
   const focus = vi.spyOn(EditorView.prototype, "focus");
   act(() => ref.current!.focus());
   const pm = focus.mock.contexts[0] as EditorView;
@@ -300,10 +302,20 @@ describe("the prompter's seam", () => {
     expect(ref.current!.selection()).toEqual({ start: 5, end: 5 });
   });
 
-  it("inserts over the range it is given through the prompter's edit, as the textarea does", () => {
+  it("inserts over the range it is given as one step ⌘Z takes back, the caret after it", () => {
+    const { ref, pm, md, onEdit } = box("hello @ma **world**");
+    act(() => ref.current!.insert("@mac ", { start: 6, end: 9 }));
+    expect(md()).toBe("hello @mac  **world**");
+    expect(ref.current!.selection()).toEqual({ start: 11, end: 11 });
+    expect(onEdit).not.toHaveBeenCalled();
+    key(pm, "z", MOD);
+    expect(md()).toBe("hello @ma **world**");
+  });
+
+  it("puts text across lines in through the prompter's edit, as the textarea does", () => {
     const { ref, onEdit } = box("hello **world**");
-    act(() => ref.current!.insert("@mac ", { start: 6, end: 6 }));
-    expect(onEdit).toHaveBeenCalledWith({ text: "hello @mac **world**", start: 11, end: 11 });
+    act(() => ref.current!.insert("a\nb ", { start: 6, end: 6 }));
+    expect(onEdit).toHaveBeenCalledWith({ text: "hello a\nb **world**", start: 10, end: 10 });
   });
 
   it("runs the inline code, code block and quote commands on the selection", () => {
@@ -334,5 +346,154 @@ describe("the prompter's seam", () => {
     for (let i = 0; i < before.childCount - 1; i++) expect(pm.state.doc.child(i)).toBe(before.child(i));
     times.sort((a, b) => a - b);
     expect(times[10]).toBeLessThan(16);
+  });
+});
+
+/* ── Chips ─────────────────────────────────────────────────────────────────────────────────── */
+
+/** What the prompter names in a draft: `@word`, `@[…]` and URLs, as its segments would. */
+const named = (md: string): ChipRange[] => [...md.matchAll(/@\[[^\]\n]+\]|@[a-z][a-z0-9-]*|https?:\/\/[^\s)\]]+/g)]
+  .map((m) => ({ start: m.index, end: m.index + m[0].length, kind: m[0].startsWith("@[") ? "element" : m[0].startsWith("@") ? "mention" : "link" }));
+
+const chips = (pm: EditorView) => {
+  const out: string[] = [];
+  pm.state.doc.descendants((n) => { if (n.type.name === "chip") out.push(n.attrs.text as string); });
+  return out;
+};
+
+describe("chips in the rich box", () => {
+  it("forms a typed URL once the space after it is typed, and not while the caret is on its end", () => {
+    const { pm, md } = box("", { chipsIn: named });
+    type(pm, "see https://example.com/x");
+    expect(chips(pm)).toEqual([]);
+    type(pm, " ");
+    expect(chips(pm)).toEqual(["https://example.com/x"]);
+    expect(md()).toBe("see https://example.com/x ");
+  });
+
+  it("forms a typed one when the caret leaves its end, by Return or a closing bracket too", () => {
+    const { pm } = box("", { chipsIn: named });
+    type(pm, "(https://example.com/x");
+    expect(chips(pm)).toEqual([]);
+    type(pm, ")");
+    expect(chips(pm)).toEqual(["https://example.com/x"]);
+    type(pm, " @review");
+    key(pm, "Enter");
+    expect(chips(pm)).toEqual(["https://example.com/x", "@review"]);
+  });
+
+  it("gives a typed chip's characters back on ⌘Z, and keeps them characters", () => {
+    const { pm, md } = box("", { chipsIn: named });
+    type(pm, "see https://example.com/x ");
+    key(pm, "z", MOD);
+    expect(chips(pm)).toEqual([]);
+    expect(md()).toBe("see https://example.com/x ");
+    type(pm, "more");
+    expect(chips(pm)).toEqual([]);
+  });
+
+  it("forms a pasted URL at once, and ⌘Z takes the paste back whole", () => {
+    const { pm, md } = box("see ", { chipsIn: named });
+    caretToEnd(pm);
+    paste(pm, "https://github.com/acme/realm/pull/42");
+    expect(chips(pm)).toEqual(["https://github.com/acme/realm/pull/42"]);
+    expect(md()).toBe("see https://github.com/acme/realm/pull/42");
+    key(pm, "z", MOD);
+    expect(md()).toBe("see ");
+  });
+
+  it("forms the chips of a value from outside: a draft restored, a queued message, dictation", () => {
+    const { pm, rerender } = box("", { chipsIn: named });
+    rerender("ask @review about @[notes.md]", null, { chipsIn: named });
+    expect(chips(pm)).toEqual(["@review", "@[notes.md]"]);
+  });
+
+  it("keeps a value from outside out of the typing before it: ⌫ then ⌘Z gives back the chip alone", () => {
+    const { pm, rerender, md } = box("", { chipsIn: named });
+    rerender("a @[notes.md] b", null, { chipsIn: named });
+    pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 3)));
+    type(pm, "X");
+    pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 1, pm.state.doc.content.size - 1)));
+    key(pm, "Backspace");
+    expect(md()).toBe("");
+    rerender("b @[notes.md] c", null, { chipsIn: named });
+    pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 4)));
+    key(pm, "Backspace");
+    expect(md()).toBe("b  c");
+    key(pm, "z", MOD);
+    expect(md()).toBe("b @[notes.md] c");
+    expect(chips(pm)).toEqual(["@[notes.md]"]);
+  });
+
+  it("never forms one in inline code or a code block", () => {
+    const { pm } = box("`@review` and\n```\nhttps://example.com/x\n```\n@mac", { chipsIn: named });
+    expect(chips(pm)).toEqual(["@mac"]);
+  });
+
+  it("forms nothing while an input method is composing", () => {
+    const { pm } = box("", { chipsIn: named });
+    const composing = vi.spyOn(pm, "composing", "get").mockReturnValue(true);
+    type(pm, "@review ");
+    expect(chips(pm)).toEqual([]);
+    composing.mockRestore();
+    caretToEnd(pm);
+    act(() => { pm.dispatch(pm.state.tr.setSelection(TextSelection.atStart(pm.state.doc))); });
+    expect(chips(pm)).toEqual(["@review"]);
+  });
+
+  it("steps over a chip with the arrows, and takes it whole with ⇧", () => {
+    const { pm, ref } = box("a @review b", { chipsIn: named });
+    act(() => ref.current!.select(2, 2));
+    key(pm, "ArrowRight");
+    expect(ref.current!.selection()).toEqual({ start: 9, end: 9 });
+    key(pm, "ArrowLeft");
+    expect(ref.current!.selection()).toEqual({ start: 2, end: 2 });
+    key(pm, "ArrowRight", { shiftKey: true });
+    expect(ref.current!.selection()).toEqual({ start: 2, end: 9 });
+  });
+
+  it("takes a chip whole with Backspace behind it and Delete in front, and ⌘Z puts it back", () => {
+    const { pm, ref, md } = box("a @[notes.md] b", { chipsIn: named });
+    act(() => ref.current!.select(13, 13));
+    key(pm, "Backspace");
+    expect(md()).toBe("a  b");
+    key(pm, "z", MOD);
+    expect(md()).toBe("a @[notes.md] b");
+    expect(chips(pm)).toEqual(["@[notes.md]"]);
+    act(() => ref.current!.select(2, 2));
+    key(pm, "Delete");
+    expect(md()).toBe("a  b");
+  });
+
+  it("copies the markdown, and that markdown pasted back is the chip again", () => {
+    const { pm, md } = box("ask **@review** now", { chipsIn: named });
+    act(() => { pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 1, pm.state.doc.content.size - 1))); });
+    const slice = pm.state.selection.content();
+    const copied = pm.someProp("clipboardTextSerializer", (f) => f(slice, pm));
+    expect(copied).toBe("ask **@review** now");
+    act(() => { pm.dispatch(pm.state.tr.setSelection(TextSelection.atEnd(pm.state.doc))); });
+    paste(pm, ` ${copied}`);
+    expect(md()).toBe("ask **@review** now ask **@review** now");
+    expect(chips(pm)).toEqual(["@review", "@review"]);
+  });
+
+  it("hands each chip its offset in the markdown, and marks one the selection is exactly", () => {
+    const { pm, ref } = box("hi @review and @mac", { chipsIn: named });
+    const boxes = [...pm.dom.querySelectorAll<HTMLElement>(".cr-chip")];
+    expect(boxes.map((b) => b.dataset.chip)).toEqual(["3", "15"]);
+    expect(boxes.map((b) => b.className)).toEqual(["ch-mention cr-chip", "ch-mention cr-chip"]);
+    act(() => ref.current!.select(3, 10));
+    expect(pm.dom.querySelector('[data-chip="3"]')).toHaveAttribute("data-selected");
+    act(() => ref.current!.select(0, 19));
+    expect(pm.dom.querySelector('[data-chip="3"]')).toHaveAttribute("data-in-selection");
+    expect(pm.dom.querySelector('[data-chip="3"]')).not.toHaveAttribute("data-selected");
+  });
+
+  it("turns a chip the prompter no longer names back into its characters", () => {
+    const { pm, rerender } = box("ask @review now", { chipsIn: named });
+    expect(chips(pm)).toEqual(["@review"]);
+    rerender("ask @review now", null, { chipsIn: () => [] });
+    expect(chips(pm)).toEqual([]);
+    expect(pm.dom.textContent).toBe("ask @review now");
   });
 });

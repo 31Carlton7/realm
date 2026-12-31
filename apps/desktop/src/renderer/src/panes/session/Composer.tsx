@@ -3,7 +3,7 @@ import { FirstAsks } from "../../components/FirstAsks";
 import { LINK_SERVICE_META, LOCAL_HOST, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup, type Host, type HostProject, type CloneSource } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
 import { brandMarks, Icon, iconSvg, type BrandName, type IconName } from "@realm/ui";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
@@ -51,6 +51,8 @@ import { MachineChip } from "./MachineChip";
 import { ComposerTextarea, type ComposerInput, type DraftRange } from "./ComposerInput";
 import { ComposerRichInput, type ComposerRichHandle } from "./ComposerRichInput";
 import type { DraftPaint } from "./draft-paint";
+import { chipToken } from "./chip-look";
+import { teammateHandles } from "./teammate-mentions";
 import { brandMarkSvg } from "./Markdown";
 import { formatCommandFor } from "./draft-keys";
 
@@ -803,15 +805,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
 }) {
   const input = useRef<ComposerInput & Partial<ComposerRichHandle>>(null);
   /* Turning the setting over swaps one box for the other with a draft open: the draft is the store's,
-     so it stays, and the caret and the keyboard are carried across here. Read while the old box is
-     still on screen, which is during the render that swaps it. */
+     so it stays, and the caret and the keyboard are carried across (the layout effect below). The old
+     box is gone by then, so whether it held the keyboard is kept as it changes. */
+  const boxFocused = useRef(false);
   const shownBox = useRef(formatAsYouType);
-  const carryFocus = useRef<boolean | null>(null);
-  if (shownBox.current !== formatAsYouType) {
-    shownBox.current = formatAsYouType;
-    const el = input.current?.element;
-    carryFocus.current = !!el && el.contains(document.activeElement);
-  }
   /** The box, for the `@` and `/` lists to open from. */
   const inputBox = useMemo(() => ({ get current() { return input.current?.element ?? null; } }), []);
   const firstSessionScroll = useRef<HTMLDivElement>(null);
@@ -880,7 +877,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const before = draft.slice(0, start), after = draft.slice(end);
     const lead = before === "" || /\s$/.test(before) ? "" : " ";
     const tail = after === "" || /^\s/.test(after) ? " " : " ";
-    onDraftChange(`${before}${lead}${elementChipToken(chip.label)}${tail}${after}`);
+    /* The rich box takes it as one step ⌘Z gives back, the chip formed at once. */
+    if (formatAsYouType && input.current) input.current.insert(`${lead}${elementChipToken(chip.label)}${tail}`, { start, end });
+    else onDraftChange(`${before}${lead}${elementChipToken(chip.label)}${tail}${after}`);
   };
 
   const hintId = `prompt-hint-${session.id}`;
@@ -919,7 +918,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
      pointer events, so a click never reaches a painted run — but it does not have to: the browser has
      already resolved the point to a caret by the time `click` fires, and `selectionStart` is that same
      answer in the coordinate system the chips are already in. */
-  const chips = useMemo(() => chipSpans(segments), [segments]);
+  const chips = useMemo(() => chipSpans(segments, formatAsYouType), [segments, formatAsYouType]);
+  /* The rich box makes these runs chips, read off the same segments as the paint, so what it makes a
+     chip and what the prompter paints as one never disagree. A URL is one there. */
+  const chipsIn = useCallback((text: string) => chipSpans(highlightSegments(text, liveMentionIds, staleMentions, commandIds), true),
+    [liveMentionIds, staleMentions, commandIds]);
   /** Where each painted run begins, so a chip span can carry its own draft offset as an attribute. */
   const segStarts = useMemo(() => { const out: number[] = []; let at = 0; for (const s of segments) { out.push(at); at += s.text.length; } return out; }, [segments]);
   /**
@@ -1085,12 +1088,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // Leaving the token (or deleting it) clears the dismissal, so a fresh `@` in the same spot reopens.
   useEffect(() => { if (mentionToken === null && mentionDismissed !== null) setMentionDismissed(null); }, [mentionToken, mentionDismissed]);
   useLayoutEffect(() => {
-    const focused = carryFocus.current;
-    if (focused === null) return;
-    carryFocus.current = null;
+    if (shownBox.current === formatAsYouType) return;
+    shownBox.current = formatAsYouType;
     const field = input.current;
     if (!field) return;
-    if (focused) field.focus();
+    if (boxFocused.current) field.focus();
     field.select(caret, selEnd);
   }, [formatAsYouType]);
   useLayoutEffect(() => {
@@ -1421,14 +1423,16 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // ⌫ behind and ⌦ in front of an element chip take the whole token (see `deleteChipAt` for why
     // only that kind). A collapsed selection and no modifiers: ⌥⌫ and a live selection are the user
     // already being specific, and guessing wider destroys text they can no longer see.
-    if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.ctrlKey && !e.altKey && sel.start === sel.end) {
+    /* The rich box's chips are atoms: it takes them whole itself, as one step ⌘Z gives back. */
+    const atoms = !!input.current?.run;
+    if (!atoms && (e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.ctrlKey && !e.altKey && sel.start === sel.end) {
       const edit = deleteChipAt(chips, draft, sel.start, e.key === "Backspace" ? -1 : 1);
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
     }
     // ←/→ cross an element chip in one press. Bare arrows only: ⌥← and ⌘← already have widths of their
     // own, and ⇧← is the user drawing a range by hand, which is precisely when a 19-character jump is
     // the wrong help. A live selection collapses to its edge first, the way it does everywhere else.
-    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+    if (!atoms && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
       && sel.start === sel.end) {
       const to = stepOverChip(chips, sel.start, e.key === "ArrowRight" ? 1 : -1);
       if (to !== null) { e.preventDefault(); input.current?.select(to, to); setCaret(to); setSelEnd(to); return; }
@@ -1440,6 +1444,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       applyEdit(toggleList(draft, sel.start, sel.end, e.code === "Digit7"));
       return;
     }
+    // In a code block Enter is a line, even with the `@` or `/` list open over it.
+    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && entersLine) return;
     // Ahead of the mention branch, and they can never both be open: each token needs its sigil at the
     // start of a word, and the caret is inside one word at a time.
     if (slashOpen) {
@@ -1482,7 +1488,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // A newline landing in a list carries the list on. This is exactly the Enter that would INSERT
     // one — Shift+Enter in either mode, plus plain Enter under "cmdEnter" — so list continuation can
     // never eat a send. A non-empty selection falls through: Enter there means "replace this".
-    if (e.key === "Enter" && entersLine) return;
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && (e.shiftKey || submitKey === "cmdEnter")) {
       const edit = sel.start === sel.end ? continueList(draft, sel.start) : null;
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
@@ -1728,6 +1733,13 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     return out;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- lookOf reads the same values listed here
   }, [formatAsYouType, painted, paintedStarts, hotChip, selectedChip, links, refs, mentions?.appIcons, appBlocked, slashCommands]);
+  /* A chip in the rich box is drawn as the sent message draws the same characters. */
+  const handles = useMemo(() => teammateHandles(mentions?.teammates ?? []), [mentions?.teammates]);
+  const appIcons = mentions?.appIcons;
+  const chipLook = useCallback((text: string, kind: string) => chipToken(document, text, kind, {
+    mentionIds: liveMentionIds, refs: refByLabel, appIcons: appIcons ?? {}, handles, links: linkByLabel, appBlocked,
+    commandIcon: (id) => slashCommands.find((c) => c.id === id)?.icon ?? null,
+  }), [liveMentionIds, refByLabel, appIcons, handles, linkByLabel, appBlocked, slashCommands]);
   /* The two boxes take the same props; the textarea draws the draft through its mirror, and the
      rich one draws it itself, with `paint` over it. */
   const boxProps = {
@@ -1755,8 +1767,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     ),
   };
   const editor = (
-    <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
-      {formatAsYouType ? <ComposerRichInput ref={input as RefObject<ComposerRichHandle>} paint={paint} {...boxProps}>{null}</ComposerRichInput> : (
+    <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}
+      onFocus={() => { boxFocused.current = true; }}
+      onBlur={(e) => { if (e.target.isConnected && !e.currentTarget.contains(e.relatedTarget as Node | null)) boxFocused.current = false; }}>
+      {formatAsYouType ? <ComposerRichInput ref={input as RefObject<ComposerRichHandle>} paint={paint} chipsIn={chipsIn} chipLook={chipLook}
+        hotChip={hotChip?.start ?? null} {...boxProps}>{null}</ComposerRichInput> : (
       <ComposerTextarea ref={input} {...boxProps}>
         {painted.map((s, i) => {
           if (s.heard) {
