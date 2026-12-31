@@ -21,7 +21,7 @@ import { canSend, delegationBrief, type BriefPick } from "./brief";
 import { ModelChooser, OWN } from "./ModelChooser";
 import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
 import { SubagentViewer, useSubagent, useUnheldSubagents, whereLabel, type ShownSubagent } from "./SubagentViewer";
-import { STATE_LABEL, agentsTabEntries, childTitle, isLive, isTicking, placeInLine, reportSummary, rollup, sessionModelLabel, spentMs, subagentElapsed, subagentState } from "./subagent-state";
+import { STATE_LABEL, agentsTabEntries, childTitle, isLive, isTicking, placeInLine, reportSummary, rollup, sessionModelLabel, spentMs, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
 
 /** How many models the composer offers as one-click chips before the rest are a chooser away. */
 const CHIPS = 5;

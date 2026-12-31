@@ -78,6 +78,8 @@ describe("fenceLanguageName", () => {
     expect(fenceLanguageName("py")).toBe("Python");
     expect(fenceLanguageName("cpp")).toBe("C++");
     expect(fenceLanguageName("YAML")).toBe("YAML");
+    expect(fenceLanguageName("tex")).toBe("LaTeX");
+    expect(fenceLanguageName("latex")).toBe("LaTeX");
   });
   it("shows a word it does not know as written", () => {
     expect(fenceLanguageName("graphql")).toBe("graphql");

@@ -120,7 +120,7 @@ const LANGUAGE_NAMES: Record<CodeLanguage, string> = {
   rust: "Rust", go: "Go", c: "C", cpp: "C++", java: "Java", kotlin: "Kotlin", scala: "Scala", csharp: "C#",
   objectivec: "Objective-C", dart: "Dart", swift: "Swift", ruby: "Ruby", php: "PHP", perl: "Perl", lua: "Lua",
   r: "R", haskell: "Haskell", sql: "SQL", dockerfile: "Dockerfile", properties: "Properties", diff: "Diff",
-  protobuf: "Protocol Buffers", text: "Text",
+  protobuf: "Protocol Buffers", latex: "LaTeX", text: "Text",
 };
 
 /**
