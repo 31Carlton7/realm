@@ -30,6 +30,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 /** What makes a day a day of use, and which local day an event falls on — written once, because the
  *  calendar (`activeDays`) and the streak (`records`) have to agree about both. A streak that counted
  *  a day the grid beside it shows as empty would be a contradiction on one screen. */
+const VISIBLE_EVENTS = `(SELECT ev.* FROM session_events ev JOIN sessions s ON s.id = ev.session_id WHERE s.status != 'importing')`;
 const USED = "type = 'user_message'";
 const LOCAL_DAY = "date(ts / 1000, 'unixepoch', 'localtime')";
 /** An event's payload as JSON text for `json_extract`, whether it is stored plain or compressed (v56).
@@ -143,7 +144,7 @@ export class UsageService {
       SELECT ${LOCAL_DAY} AS day,
              COUNT(*) AS messages,
              COUNT(DISTINCT session_id) AS sessions
-        FROM session_events
+        FROM ${VISIBLE_EVENTS}
        WHERE ${USED} AND ts BETWEEN ? AND ?
        GROUP BY day
        ORDER BY day
@@ -204,7 +205,7 @@ export class UsageService {
   /** Sessions whose engine sends no usage at all, so that "lifetime tokens" can say what it leaves out. */
   private unmeasuredSessions(): number {
     let n = 0;
-    for (const r of this.d.db.prepare("SELECT agent_kind, COUNT(*) AS n FROM sessions GROUP BY agent_kind").all() as Row[]) {
+    for (const r of this.d.db.prepare("SELECT agent_kind, COUNT(*) AS n FROM sessions WHERE status != 'importing' GROUP BY agent_kind").all() as Row[]) {
       if (USAGE_REPORTING[str(r.agent_kind) as AgentKind]?.series === "none") n += num(r.n);
     }
     return n;
@@ -212,7 +213,7 @@ export class UsageService {
 
   /** The finished turn the agent worked longest on, across every session — see `turnDurations`. */
   private longestTurn(): UsageRecords["longestTurn"] {
-    const ids = (this.d.db.prepare("SELECT DISTINCT session_id AS id FROM session_events WHERE type = 'status'")
+    const ids = (this.d.db.prepare(`SELECT DISTINCT session_id AS id FROM ${VISIBLE_EVENTS} WHERE type = 'status'`)
       .all() as Row[]).map((r) => str(r.id));
     let best: { ms: number; endedAt: number; sessionId: string } | null = null;
     for (const [sessionId, statuses] of this.statusesFor(ids)) {
@@ -228,7 +229,7 @@ export class UsageService {
 
   /** Every local day with a sent message, ever — the streak's input, read exactly as `activeDays` reads. */
   private activeDayKeys(): string[] {
-    return (this.d.db.prepare(`SELECT DISTINCT ${LOCAL_DAY} AS day FROM session_events WHERE ${USED}`)
+    return (this.d.db.prepare(`SELECT DISTINCT ${LOCAL_DAY} AS day FROM ${VISIBLE_EVENTS} WHERE ${USED}`)
       .all() as Row[]).map((r) => str(r.day)).filter(Boolean);
   }
 
@@ -243,6 +244,7 @@ export class UsageService {
         FROM sessions s
         LEFT JOIN (SELECT session_id, COUNT(*) AS n FROM session_events WHERE ${USED} GROUP BY session_id) m
           ON m.session_id = s.id
+       WHERE s.status != 'importing'
     `).all() as Row[])
       .map((r) => ({
         agentKind: str(r.agent_kind) as AgentKind,
@@ -283,7 +285,7 @@ export class UsageService {
     const by = new Map<string, number>();
     for (const r of this.d.db.prepare(`
       SELECT COALESCE(json_extract(${PAYLOAD}, '$.input.skill'), json_extract(${PAYLOAD}, '$.input.command')) AS skill, COUNT(*) AS n
-        FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
+        FROM ${VISIBLE_EVENTS} ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
        WHERE type = 'tool_call' AND COALESCE(tn.tool, json_extract(${PAYLOAD}, '$.name')) = 'Skill'
        GROUP BY skill
     `).all() as Row[]) {
@@ -455,7 +457,7 @@ export class UsageService {
         FROM sessions s
         JOIN spaces sp ON sp.id = s.space_id
         LEFT JOIN environments e ON e.id = s.environment_id
-       WHERE (
+       WHERE s.status != 'importing' AND (
               (s.created_at BETWEEN ? AND ?)
               OR EXISTS (SELECT 1 FROM session_events ev WHERE ev.session_id = s.id AND ev.ts BETWEEN ? AND ?)
              )${scope}
@@ -531,7 +533,7 @@ export class UsageService {
     for (let i = 0; i < ids.length; i += 400) {
       const chunk = ids.slice(i, i + 400);
       for (const r of this.d.db.prepare(
-        `SELECT id, agent_kind, model FROM sessions WHERE id IN (${chunk.map(() => "?").join(",")})`,
+        `SELECT id, agent_kind, model FROM sessions WHERE status != 'importing' AND id IN (${chunk.map(() => "?").join(",")})`,
       ).all(...chunk) as Row[]) {
         meta.set(str(r.id), { agentKind: str(r.agent_kind) as AgentKind, model: r.model === null ? null : str(r.model) });
       }
@@ -602,7 +604,7 @@ export class UsageService {
 
     const counts = new Map<string, number>();
     for (const r of this.d.db.prepare(
-      `SELECT type, COUNT(*) AS n FROM session_events ev WHERE ${scope} GROUP BY type`,
+      `SELECT type, COUNT(*) AS n FROM ${VISIBLE_EVENTS} ev WHERE ${scope} GROUP BY type`,
     ).all(...args) as Row[]) counts.set(str(r.type), num(r.n));
 
     const topTools = this.topTools(scope, args, 8);
@@ -642,7 +644,7 @@ export class UsageService {
   private topTools(scope: string, args: readonly (string | number)[], limit: number): { name: string; calls: number }[] {
     return (this.d.db.prepare(`
       SELECT COALESCE(tn.tool, json_extract(${EV_PAYLOAD}, '$.name')) AS name, COUNT(*) AS n
-        FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq WHERE ${scope} AND ev.type = 'tool_call'
+        FROM ${VISIBLE_EVENTS} ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq WHERE ${scope} AND ev.type = 'tool_call'
        GROUP BY name ORDER BY n DESC, name ASC LIMIT ?
     `).all(...args, limit) as Row[]).map((r) => ({ name: str(r.name) || "(unnamed)", calls: num(r.n) }));
   }

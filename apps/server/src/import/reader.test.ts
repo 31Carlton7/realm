@@ -15,7 +15,8 @@ import { ProjectsStore } from "../store/projects";
 import { SessionEventsStore, SessionsStore } from "../store/sessions";
 import { SettingsStore } from "../store/settings";
 import { SpacesStore } from "../store/spaces";
-import { scanSession } from "./discover";
+import { scanSession, streamTranscriptBatches } from "./discover";
+import { streamImport } from "./reader";
 import { ImportService } from "./service";
 import type { ImportRoots } from "./sources";
 
@@ -36,7 +37,7 @@ vi.mock("node:worker_threads", async (importOriginal) => {
 // The read a scan makes of each file on this thread when it has no worker to make it on.
 vi.mock("./discover", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./discover")>();
-  return { ...actual, scanSession: vi.fn(actual.scanSession) };
+  return { ...actual, scanSession: vi.fn(actual.scanSession), streamTranscriptBatches: vi.fn(actual.streamTranscriptBatches) };
 });
 
 const write = (path: string, text: string): void => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, text); };
@@ -130,6 +131,49 @@ describe("the import scan's thread", () => {
     expect(status.sources.map((s) => [s.source, s.imported, s.unreadable])).toEqual([["claude", 7, 1], ["codex", 0, 0], ["cursor", 0, 0]]);
     expect(scanSession).not.toHaveBeenCalled();
   }, 30_000);
+
+  it("encodes a batch on the worker and stops it when the consumer cancels", async () => {
+    const path = join(tempDir("realm-reader-history-"), "history.jsonl");
+    write(path, claude("history", "/project", 5).replace("answer 0", "answer ".repeat(800)));
+    const abort = new AbortController();
+    vi.mocked(streamTranscriptBatches).mockClear();
+    threads.length = 0;
+
+    const stream = streamImport(built, {
+      sessions: [{ key: path, path, source: "claude", agentKind: "claude" }],
+      batchEvents: 2,
+      now: 0,
+    }, abort.signal);
+    try {
+      const first = await stream.next();
+      expect(first.value).toMatchObject({
+        index: 0,
+        chunk: { kind: "batch", first: true, events: [
+          { type: "user_message", payload: expect.any(String) },
+          { type: "assistant_text", payload: expect.any(Uint8Array) },
+        ] },
+      });
+      expect(streamTranscriptBatches).not.toHaveBeenCalled();
+      abort.abort();
+      await expect(stream.next()).rejects.toMatchObject({ name: "AbortError" });
+      expect(threads).toEqual([{ exited: true }]);
+    } finally {
+      await stream.return(undefined);
+    }
+  });
+
+  it.each([
+    ["throws", 'throw new Error("no disk");', "the session import failed: no disk"],
+    ["quits", "process.exit(3);", "the session import stopped (3)"],
+  ])("fails an import whose worker %s", async (name, body, message) => {
+    threads.length = 0;
+    const stream = streamImport(workerFile(name + ".js", body), {
+      sessions: [{ key: "history", path: "/unused", source: "claude", agentKind: "claude" }],
+      now: 0,
+    }, new AbortController().signal);
+    await expect(stream.next()).rejects.toThrow(message);
+    expect(threads).toEqual([{ exited: true }]);
+  });
 
   it("stops the thread when the server closes during a scan", async () => {
     threads.length = 0;

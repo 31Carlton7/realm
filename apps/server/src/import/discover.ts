@@ -3,13 +3,14 @@ import { closeSync, copyFileSync, existsSync, openSync, mkdtempSync, readFileSyn
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { ImportSourceSchema, type AgentKind, type ImportSource } from "@realm/contracts";
+import { ImportSourceSchema, type AgentKind, type ImportSource, type SessionEvent } from "@realm/contracts";
 import { parseFrontmatter } from "../skills/frontmatter";
-import { parseClaudeTranscript } from "./claude";
-import { parseCodexRollout } from "./codex";
-import { chainIds, parseCursorChain, parseCursorMeta } from "./cursor";
+import { prepareEvent, type PreparedEvent } from "../store/event-payload";
+import { claudeTranscriptEvents } from "./claude";
+import { codexRolloutEvents } from "./codex";
+import { chainIds, cursorChainEvents, parseCursorMeta } from "./cursor";
 import { decodeClaudeProjectSlug, isScratchPath, type ImportRoots } from "./sources";
-import { firstMessage, jsonlFileRows, type ParsedTranscript } from "./transcript";
+import { collectTranscript, jsonlFileRows, type InitialMeta, type ParsedTranscript, type TranscriptMeta, type TranscriptSummary } from "./transcript";
 
 /**
  * Finding what is on disk, and reading one of it.
@@ -90,9 +91,19 @@ export function findSessions(roots: ImportRoots, only?: ReadonlySet<ImportSource
 }
 
 /** What a scan keeps of a transcript: everything but its events, which can run to hundreds of megabytes. */
-export type TranscriptSummary = Omit<ParsedTranscript, "events"> & { firstMessage: string | null };
+export type { TranscriptSummary };
 /** One file of a scan. `summary` is null when it could not be read. */
 export type ScannedSession = { found: FoundSession; summary: TranscriptSummary | null };
+
+export const IMPORT_BATCH_EVENTS = 200;
+export const IMPORT_BATCH_BYTES = 512 * 1024;
+
+export type TranscriptChunk =
+  | { kind: "unreadable" }
+  | { kind: "complete"; meta: TranscriptMeta; events: PreparedEvent[] }
+  | { kind: "batch"; first: true; initial: InitialMeta; events: PreparedEvent[] }
+  | { kind: "batch"; first: false; events: PreparedEvent[] }
+  | { kind: "end"; meta: TranscriptMeta | null; events: PreparedEvent[] };
 
 /** One file read for a scan, or null for a Cursor directory that is only an empty shell. */
 export function scanSession(found: FoundSession, now: number): ScannedSession | null {
@@ -103,22 +114,72 @@ export function scanSession(found: FoundSession, now: number): ScannedSession | 
     const quick = cursorMetaCwd(found.path);
     if (quick && isScratchPath(quick) && !existsSync(join(found.path, "store.db"))) return null;
   }
-  const t = loadTranscript(found, now);
-  if (!t) return { found, summary: null };
-  const { events, ...summary } = t;
-  return { found, summary: { ...summary, firstMessage: firstMessage(events) } };
+  const gen = openTranscriptStream(found, now);
+  for (;;) {
+    const step = gen.next();
+    if (step.done) return { found, summary: step.value };
+  }
 }
 
 /** One transcript, whichever source it came from. Null when it cannot be read or holds no
  *  conversation at all (an empty session the CLI created and the user abandoned). */
 export function loadTranscript(found: FoundSession, now: number): ParsedTranscript | null {
-  if (found.source === "cursor") return loadCursor(found.path, now);
-  const parse = found.source === "claude" ? parseClaudeTranscript : parseCodexRollout;
+  return collectTranscript(openTranscriptStream(found, now));
+}
+
+/** Stream one transcript in bounded pre-encoded batches so neither thread holds a full large transcript at once. */
+export function* streamTranscriptBatches(
+  found: FoundSession,
+  now: number,
+  opts: { batchEvents?: number; batchBytes?: number } = {},
+): Generator<TranscriptChunk> {
+  const maxEvents = opts.batchEvents ?? IMPORT_BATCH_EVENTS;
+  const maxBytes = opts.batchBytes ?? IMPORT_BATCH_BYTES;
+  const initial: InitialMeta = { providerSessionId: "", cwd: "", model: null, startedAt: 0 };
+  const gen = openTranscriptStream(found, now, initial);
+  let batch: PreparedEvent[] = [];
+  let batchBytes = 0;
+  let emittedBatch = false;
+  try {
+    for (;;) {
+      const step = gen.next();
+      if (step.done) {
+        const summary = step.value;
+        if (!summary) {
+          yield emittedBatch ? { kind: "end", meta: null, events: [] } : { kind: "unreadable" };
+          return;
+        }
+        const { firstMessage: _, ...meta } = summary;
+        yield emittedBatch ? { kind: "end", meta, events: batch } : { kind: "complete", meta, events: batch };
+        return;
+      }
+      const prepared = prepareEvent(step.value);
+      batch.push(prepared);
+      batchBytes += typeof prepared.payload === "string" ? prepared.payload.length : prepared.payload.byteLength;
+      if (batch.length >= maxEvents || batchBytes >= maxBytes) {
+        if (!emittedBatch) {
+          yield { kind: "batch", first: true, initial: { ...initial }, events: batch };
+          emittedBatch = true;
+        } else {
+          yield { kind: "batch", first: false, events: batch };
+        }
+        batch = [];
+        batchBytes = 0;
+      }
+    }
+  } finally {
+    gen.return(null);
+  }
+}
+
+function* openTranscriptStream(found: FoundSession, now: number, initial?: InitialMeta): Generator<SessionEvent, TranscriptSummary | null> {
+  if (found.source === "cursor") return yield* openCursorStream(found.path, now, initial);
+  const stream = found.source === "claude" ? claudeTranscriptEvents : codexRolloutEvents;
   let fd: number;
   try { fd = openSync(found.path, "r"); } catch { return null; }
   // Read a line at a time (`jsonlFileRows`); a file that fails part-way is unreadable like one that
   // never opened.
-  try { return parse(jsonlFileRows(fd), now); } catch { return null; } finally { closeSync(fd); }
+  try { return yield* stream(jsonlFileRows(fd), now, initial); } catch { return null; } finally { closeSync(fd); }
 }
 
 function cursorFileVersion(path: string): string | null {
@@ -126,7 +187,7 @@ function cursorFileVersion(path: string): string | null {
   return stat ? `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}` : null;
 }
 
-function loadCursor(dir: string, now: number): ParsedTranscript | null {
+function* openCursorStream(dir: string, now: number, initial?: InitialMeta): Generator<SessionEvent, TranscriptSummary | null> {
   let db: DatabaseSync | null = null;
   let snapshot: string | null = null;
   try {
@@ -154,24 +215,23 @@ function loadCursor(dir: string, now: number): ParsedTranscript | null {
     const rootRow = db.prepare("SELECT data FROM blobs WHERE id = ?").get(meta.latestRootBlobId) as { data?: unknown } | undefined;
     if (!(rootRow?.data instanceof Uint8Array)) return null;
     const get = db.prepare("SELECT data FROM blobs WHERE id = ?");
-    const messages: unknown[] = [];
-    for (const id of chainIds(Buffer.from(rootRow.data))) {
-      const row = get.get(id) as { data?: unknown } | undefined;
-      if (!(row?.data instanceof Uint8Array)) continue;
-      // A chain entry that is not JSON is a blob shape this build does not know. Skipped, not
-      // guessed at — and never decrypted: `meta` carries a `blobEncryptionKey`, and reaching for it
-      // would be reverse-engineering a format Cursor has not published.
-      try { messages.push(JSON.parse(Buffer.from(row.data).toString("utf8"))); } catch { /* not a message */ }
+    const ids = chainIds(Buffer.from(rootRow.data));
+    function* messages(): Generator<unknown> {
+      for (const id of ids) {
+        const row = get.get(id) as { data?: unknown } | undefined;
+        if (!(row?.data instanceof Uint8Array)) continue;
+        try { yield JSON.parse(Buffer.from(row.data).toString("utf8")); } catch { /* not a message */ }
+      }
     }
-    const parsed = parseCursorChain(messages, meta, now);
+    const summary = yield* cursorChainEvents(messages(), meta, now, initial);
     // `meta.json` beside the store is Cursor's own record of the directory, and it beats the cwd
     // mined out of the injected preamble.
-    if (parsed && !parsed.cwd) {
+    if (summary && !summary.cwd) {
       const metaJson = readText(join(dir, "meta.json"));
-      if (metaJson) { try { const j: unknown = JSON.parse(metaJson); const c = (j as { cwd?: unknown }).cwd; if (typeof c === "string") parsed.cwd = c; } catch { /* keep empty */ } }
+      if (metaJson) { try { const j: unknown = JSON.parse(metaJson); const c = (j as { cwd?: unknown }).cwd; if (typeof c === "string") summary.cwd = c; } catch { /* keep empty */ } }
     }
     if (!snapshot && (version !== cursorFileVersion(path) || cursorFileVersion(`${path}-wal`) || existsSync(`${path}-journal`))) return null;
-    return parsed;
+    return summary;
   } catch { return null; }
   finally {
     try { db?.close(); } catch { /* already gone */ }

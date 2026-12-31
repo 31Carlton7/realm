@@ -25,6 +25,47 @@ export type ParsedTranscript = {
   model: string | null;
 };
 
+export type TranscriptMeta = Omit<ParsedTranscript, "events">;
+export type TranscriptSummary = TranscriptMeta & { firstMessage: string | null };
+export type InitialMeta = { providerSessionId: string; cwd: string; model: string | null; startedAt: number };
+
+/** Streaming equivalent of `fallbackTitle` + `firstMessage`, without retaining the event list. */
+export function titleTracker() {
+  let seenUser = false;
+  let openingMessage: string | null = null;
+  let userTitle: string | null = null;
+  let assistantTitle: string | null = null;
+  return {
+    observe(event: SessionEvent): void {
+      if (event.type === "user_message") {
+        if (!seenUser) {
+          seenUser = true;
+          const text = event.payload.text.trim();
+          openingMessage = text === "" ? null : text;
+        }
+        if (userTitle === null && !isHarnessPreamble(event.payload.text)) userTitle = event.payload.text;
+      } else if (event.type === "assistant_text") {
+        if (assistantTitle === null && !isHarnessPreamble(event.payload.text)) assistantTitle = event.payload.text;
+      }
+    },
+    fallbackTitle: (): string => userTitle ?? assistantTitle ?? "",
+    firstMessage: (): string | null => openingMessage,
+  };
+}
+
+export function collectTranscript(gen: Generator<SessionEvent, TranscriptSummary | null>): ParsedTranscript | null {
+  const events: SessionEvent[] = [];
+  for (;;) {
+    const step = gen.next();
+    if (step.done) {
+      if (!step.value) return null;
+      const { firstMessage: _, ...meta } = step.value;
+      return { ...meta, events };
+    }
+    events.push(step.value);
+  }
+}
+
 /**
  * Caps, applied by every parser.
  *

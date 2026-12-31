@@ -1,5 +1,5 @@
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
-import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, str, type ParsedTranscript } from "./transcript";
+import { EVENTS_MAX, arr, clipTool, clipToolInput, collectTranscript, rec, str, titleTracker, type InitialMeta, type ParsedTranscript, type TranscriptSummary } from "./transcript";
 
 /**
  * `~/.cursor/acp-sessions/<id>/store.db` (and `~/.cursor/chats/<hash>/<id>/store.db`) — a SQLite
@@ -79,11 +79,21 @@ export function chainIds(root: Buffer): string[] {
  * chain's own), the wall-clock is not, and nothing downstream needs it to be — Realm orders a
  * transcript by `seq`, and `ts` only ever renders a time next to a message.
  */
-export function parseCursorChain(messages: unknown[], meta: CursorMeta, now: number): ParsedTranscript | null {
-  const events: SessionEvent[] = [];
+export function* cursorChainEvents(
+  messages: Iterable<unknown>,
+  meta: CursorMeta,
+  now: number,
+  initial?: InitialMeta,
+): Generator<SessionEvent, TranscriptSummary | null> {
+  const titles = titleTracker();
   const base = meta.createdAt || now;
-  let messageCount = 0, cwd = "";
+  let messageCount = 0, eventCount = 0, cwd = "";
   let truncated = false;
+  if (initial) {
+    initial.providerSessionId = meta.agentId;
+    initial.startedAt = base;
+    initial.model = null;
+  }
 
   for (const raw of messages) {
     const m = rec(raw);
@@ -97,51 +107,63 @@ export function parseCursorChain(messages: unknown[], meta: CursorMeta, now: num
     // always block lists. So the string form is mined for the cwd and then dropped, exactly as the
     // Codex parser drops `response_item` speech in favour of `event_msg`.
     if (typeof content === "string") {
-      if (!cwd) cwd = workspacePath(content);
+      if (!cwd) { cwd = workspacePath(content); if (cwd && initial) initial.cwd = cwd; }
       continue;
     }
-    const ts = base + events.length;
+    const ts = base + eventCount;
     for (const rawBlock of arr(content)) {
       const b = rec(rawBlock);
       const kind = str(b.type);
+      let event: SessionEvent | null = null;
       if (kind === "text") {
         const t = str(b.text);
         if (t.trim() === "") continue;
-        if (role === "user") { events.push(sessionEvent("user_message", { text: stripTimestampTag(t), attachments: [] }, ts)); messageCount++; }
-        else { events.push(sessionEvent("assistant_text", { messageId: str(m.id) || `cursor-${events.length}`, text: t }, ts)); messageCount++; }
+        if (role === "user") { event = sessionEvent("user_message", { text: stripTimestampTag(t), attachments: [] }, ts); messageCount++; }
+        else { event = sessionEvent("assistant_text", { messageId: str(m.id) || `cursor-${eventCount}`, text: t }, ts); messageCount++; }
       } else if (kind === "tool-call") {
-        events.push(sessionEvent("tool_call", {
-          toolUseId: str(b.toolCallId) || `cursor-${events.length}`, name: str(b.toolName) || "tool",
+        event = sessionEvent("tool_call", {
+          toolUseId: str(b.toolCallId) || `cursor-${eventCount}`, name: str(b.toolName) || "tool",
           input: clipToolInput(b.args), parentToolUseId: null,
-        }, ts));
+        }, ts);
       } else if (kind === "tool-result") {
-        events.push(sessionEvent("tool_result", {
+        event = sessionEvent("tool_result", {
           toolUseId: str(b.toolCallId), content: clipTool(typeof b.result === "string" ? b.result : safeJson(b.result)), isError: false,
-        }, ts));
+        }, ts);
       } else if (kind === "image" && role === "user") {
-        events.push(sessionEvent("user_message", { text: "[image]", attachments: [] }, ts));
+        event = sessionEvent("user_message", { text: "[image]", attachments: [] }, ts);
       }
       // `redacted-reasoning` carries an opaque provider blob and no readable text — there is nothing
       // to import, and a `thinking` event holding base64 would be noise pretending to be thought.
+      if (event) {
+        titles.observe(event);
+        eventCount++;
+        yield event;
+      }
     }
-    if (events.length >= EVENTS_MAX) { truncated = true; break; }
+    if (eventCount >= EVENTS_MAX) { truncated = true; break; }
   }
 
-  if (events.length === 0) return null;
+  if (eventCount === 0) return null;
   if (truncated) {
-    events.push(sessionEvent("error", { message: `Realm imported the first ${EVENTS_MAX.toLocaleString("en-US")} events of this conversation; the rest is still in the source store.` }, base + events.length));
+    yield sessionEvent("error", { message: `Realm imported the first ${EVENTS_MAX.toLocaleString("en-US")} events of this conversation; the rest is still in the source store.` }, base + eventCount);
+    eventCount++;
   }
   return {
     providerSessionId: meta.agentId, cwd,
-    title: meta.name || fallbackTitle(events),
-    events, messages: messageCount,
+    title: meta.name || titles.fallbackTitle(),
+    messages: messageCount,
     startedAt: base,
-    updatedAt: base + events.length,
+    updatedAt: base + eventCount,
     // Cursor records nothing about who drove it. Realm's own ACP live checks are caught by the
     // scratch filter (they run in temp directories) and by the database dedup, not by a guess here.
     fromRealm: false,
     model: null,
+    firstMessage: titles.firstMessage(),
   };
+}
+
+export function parseCursorChain(messages: unknown[], meta: CursorMeta, now: number): ParsedTranscript | null {
+  return collectTranscript(cursorChainEvents(messages, meta, now));
 }
 
 /** `Workspace Path: <path>` out of the injected preamble — the only place the store names the
