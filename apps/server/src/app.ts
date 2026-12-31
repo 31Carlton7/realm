@@ -99,7 +99,7 @@ import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL, serverCacheDir, thisMacApp, zipMacApp } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox } from "./computers/setup";
+import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox, turnsRunning, type DaemonInfo } from "./computers/setup";
 import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
@@ -1092,6 +1092,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     standIn: (provider) => fakeCloud.has(provider),
     hosts: cloudHostService,
     setup: (hostId) => computerSetup.setup(hostId).state,
+    // A dial that fails starts realm serve again in a sandbox that lost it to a restart.
+    realmAnswers: (hostId) => callComputer(hostId, "system.info").then(() => true, () => false),
   });
   const computerSecrets = opts.computerSecrets ?? null;
   const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
@@ -1155,7 +1157,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     setup: (hostId) => computerSetup.setup(hostId).state,
     secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
     idleStop: async (hostId, minutes) => { await callComputer(hostId, "settings.set", idleStopSetting(minutes)); },
-    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    busy: (hostId) => busyThere(hostId),
     forget: async (hostId) => {
       await computerSecrets?.delete(sshKeyService(hostId));
       await hostTokens.delete(hostId);
@@ -1215,6 +1217,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       client.close();
     }
   };
+  // A sandbox has no tunnel: it is asked through its preview, which starts realm serve again if a restart lost it.
+  const busyThere = async (hostId: string) => (isSandbox(hostId)
+    ? turnsRunning(await callComputer<DaemonInfo>(hostId, "daemon.info"))
+    : busyThrough(tunnels, hostId, await hostToken(hostId)));
   const macApp = thisMacApp();
   const setupRunner = new SetupRunner({
     store: computerSetup,
@@ -1267,7 +1273,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
       return { version, protocol };
     },
-    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    busy: (hostId) => busyThere(hostId),
     idleStop: async (hostId) => {
       const minutes = computerEdits.idleStop(hostId);
       if (minutes !== undefined) await callComputer(hostId, "settings.set", idleStopSetting(minutes));

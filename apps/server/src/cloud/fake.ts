@@ -5,8 +5,8 @@ import type { CloudProvider, CreatedHost, FoundHost, MadeThing } from "./provide
 type FakeMachine = { name: string; spec: CloudHostSpec; state: CloudHostState; endpoint: CloudHostEndpoint };
 
 /** What can go wrong at a fake provider, for a test or a live check: a create that makes the machine
- *  and then throws, and a delete that fails or never answers. */
-export type FakeTrouble = { createThrows?: boolean; destroy?: "fails" | "hangs" };
+ *  and then throws, a change it refuses, and a delete that fails or never answers. */
+export type FakeTrouble = { createThrows?: boolean; update?: "fails"; destroy?: "fails" | "hangs" };
 
 /**
  * A provider that makes nothing and bills nothing: machines are entries in a map. It takes the id of
@@ -76,7 +76,14 @@ export class FakeCloudProvider implements CloudProvider {
 
   async update(ref: string, spec: CloudHostSpec): Promise<void> {
     this.calls.push(`update ${ref}`);
+    if (this.trouble.update === "fails") throw new CtlError("CLOUD_PROVIDER_FAILED", `${this.id} refused the change to ${ref}`);
     this.machine(ref).spec = spec;
+  }
+
+  async growDisk(ref: string, spec: CloudHostSpec): Promise<void> {
+    this.calls.push(`grow ${ref} ${spec.diskGb}`);
+    const m = this.machine(ref);
+    m.spec = { ...m.spec, diskGb: spec.diskGb };
   }
 
   async start(ref: string): Promise<void> {
@@ -144,11 +151,14 @@ export function fakeCloudProviders(env: NodeJS.ProcessEnv): Set<string> {
 /**
  * A fake for `id` as REALM_FAKE_CLOUD stands it in, with the trouble `spec` names for it: a comma list
  * of `<provider>:<trouble>`, where trouble is `orphan` (a machine Realm made and has no row for),
- * `create-throws` (it makes the machine, then throws) or `remove-fails` (its delete errors).
+ * `create-throws` (it makes the machine, then throws), `update-fails` (it refuses every change but a
+ * disk's growth) or `remove-fails` (its delete errors).
  */
 export function fakeProvider(id: string, spec = ""): FakeCloudProvider {
   const wanted = new Set(spec.split(",").map((t) => t.trim()).filter((t) => t.startsWith(`${id}:`)).map((t) => t.slice(id.length + 1)));
-  const fake = new FakeCloudProvider(id, { trouble: { createThrows: wanted.has("create-throws"), ...(wanted.has("remove-fails") ? { destroy: "fails" } : {}) } });
+  const fake = new FakeCloudProvider(id, { trouble: {
+    createThrows: wanted.has("create-throws"), ...(wanted.has("update-fails") ? { update: "fails" } : {}), ...(wanted.has("remove-fails") ? { destroy: "fails" } : {}),
+  } });
   if (wanted.has("orphan")) fake.leave("realm-left-behind", DEFAULT_CLOUD_HOST_SPECS[id as keyof typeof DEFAULT_CLOUD_HOST_SPECS] ?? DEFAULT_CLOUD_HOST_SPECS.gcp);
   return fake;
 }

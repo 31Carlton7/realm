@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BlaxelSandboxOptionsSchema, CloudHostEndpointSchema, CloudHostSpecSchema, DEFAULT_CLOUD_HOST_SPECS, StoredCloudHostSpecSchema, blaxelEstimate } from "./cloud";
+import { BlaxelSandboxOptionsSchema, CloudHostEndpointSchema, CloudHostSpecSchema, DEFAULT_CLOUD_HOST_SPECS, StoredCloudHostSpecSchema, blaxelEstimate, isRealmVariable } from "./cloud";
 
 describe("cloud contracts", () => {
+  it("takes Realm's logging variable in any letter case or padding as Realm's, and nothing else", () => {
+    for (const name of ["SANDBOX_DISABLE_PROCESS_LOGGING", "sandbox_disable_process_logging", " Sandbox_Disable_Process_Logging "]) expect(isRealmVariable(name)).toBe(true);
+    for (const name of ["SANDBOX_DISABLE_PROCESS_LOGGING_2", "PROCESS_LOGGING", ""]) expect(isRealmVariable(name)).toBe(false);
+  });
+
   it("defaults a spec to on-demand capacity and refuses an endpoint shape no provider uses", () => {
     expect(CloudHostSpecSchema.parse({ provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30 }).spot).toBe(false);
     expect(CloudHostEndpointSchema.safeParse({ kind: "ssh", host: "x" }).success).toBe(false);

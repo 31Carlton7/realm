@@ -316,23 +316,83 @@ describe("CloudHostService", () => {
     expect(changed.spec.blaxel!.envs).toEqual([{ name: "TOKEN", secret: true }]);
   });
 
-  it("refuses to change what a sandbox only takes at create, and asks Blaxel nothing", async () => {
+  it("refuses to change what a sandbox only takes at create, or to shrink its volume, and asks Blaxel nothing", async () => {
     const blaxel = new FakeCloudProvider("blaxel");
     const { hosts } = setup(undefined, blaxel);
     const made = await hosts.add("blaxel", null, SANDBOX);
     const o = made.spec.blaxel!;
-    const changes: [CloudHostSpec, string][] = [
-      [{ ...made.spec, region: "eu-lon-1" }, "region"],
-      [{ ...made.spec, region: "ap-tyo-1" }, "region"],
-      [{ ...made.spec, diskGb: 80 }, "volume"],
-      [{ ...made.spec, blaxel: { ...o, image: "blaxel/node:latest" } }, "image"],
-      [{ ...made.spec, blaxel: { ...o, ports: [] } }, "ports"],
-      [{ ...made.spec, blaxel: { ...o, envs: [{ name: "OTHER", secret: false }] } }, "variables"],
-      [{ ...made.spec, blaxel: { ...o, standbyGraceSeconds: 5 } }, "standby grace"],
-      [{ ...made.spec, blaxel: { ...o, terminationGraceSeconds: 5 } }, "termination grace"],
+    const changes: [CloudHostSpec, RegExp][] = [
+      [{ ...made.spec, region: "eu-lon-1" }, /sandbox's region can only be chosen when it is made/],
+      [{ ...made.spec, region: "ap-tyo-1" }, /sandbox's region can only be chosen when it is made/],
+      [{ ...made.spec, blaxel: { ...o, ports: [] } }, /sandbox's ports can only be chosen when it is made/],
+      [{ ...made.spec, blaxel: { ...o, standbyGraceSeconds: 5 } }, /sandbox's standby grace can only be chosen when it is made/],
+      [{ ...made.spec, blaxel: { ...o, terminationGraceSeconds: 5 } }, /sandbox's termination grace can only be chosen when it is made/],
+      [{ ...made.spec, diskGb: 40 }, /volume can grow but never shrink: it has 50 GB/],
+      [{ ...made.spec, diskGb: 60.5 }, /volume can grow but never shrink/],
     ];
-    for (const [next, what] of changes) {
-      await expect(hosts.update(made.id, next)).rejects.toThrow(new RegExp(`sandbox's ${what} can only be chosen when it is made`));
+    for (const [next, why] of changes) await expect(hosts.update(made.id, next)).rejects.toThrow(why);
+    expect(blaxel.calls.filter((c) => /^(update|grow) /.test(c))).toEqual([]);
+  });
+
+  it("grows a sandbox's volume first, then sends the rest in one change, and keeps both", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SANDBOX);
+    const changed = await hosts.update(made.id, { ...made.spec, diskGb: 80, size: "16384", blaxel: { ...made.spec.blaxel!, image: "blaxel/node:latest" } });
+    expect(blaxel.calls.filter((c) => /^(update|grow) /.test(c))).toEqual([`grow ${made.providerRef} 80`, `update ${made.providerRef}`]);
+    expect(changed.spec).toMatchObject({ diskGb: 80, size: "16384", blaxel: { image: "blaxel/node:latest" } });
+  });
+
+  it("grows only the volume when nothing else changed, with no change sent to the sandbox", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SANDBOX);
+    expect((await hosts.update(made.id, { ...made.spec, diskGb: 60 })).spec.diskGb).toBe(60);
+    expect(blaxel.calls.filter((c) => /^(update|grow) /.test(c))).toEqual([`grow ${made.providerRef} 60`]);
+  });
+
+  it("keeps the grown volume on the row when the rest is refused, and says what changed and what did not", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SANDBOX);
+    blaxel.trouble = { update: "fails" };
+    const next = { ...made.spec, diskGb: 80, size: "16384", blaxel: { ...made.spec.blaxel!, maxAge: "7d" } };
+    await expect(hosts.update(made.id, next)).rejects.toThrow("Its volume grew to 80 GB. Its memory and expiry did not change. blaxel refused the change");
+    expect(hosts.get(made.id)!.spec).toMatchObject({ diskGb: 80, size: SANDBOX.size, blaxel: { maxAge: null } });
+  });
+
+  it("changes nothing, and says so, when the volume will not grow", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SANDBOX);
+    blaxel.growDisk = async () => { throw new CtlError("CLOUD_PROVIDER_FAILED", "Blaxel refused PUT /volumes/x: 500"); };
+    await expect(hosts.update(made.id, { ...made.spec, diskGb: 80, size: "16384" }))
+      .rejects.toMatchObject({ code: "CLOUD_PROVIDER_FAILED", message: "Its volume and memory did not change. Blaxel refused PUT /volumes/x: 500" });
+    expect(hosts.get(made.id)!.spec).toMatchObject({ diskGb: 50, size: SANDBOX.size });
+    expect(blaxel.calls.filter((c) => c.startsWith("update"))).toEqual([]);
+  });
+
+  it("changes a sandbox's variables, and keeps their names on the row and never a value", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SANDBOX);
+    const envs = [{ name: "TOKEN", secret: true }, { name: "NEW", value: "v4lue", secret: false }];
+    const changed = await hosts.update(made.id, { ...made.spec, blaxel: { ...made.spec.blaxel!, envs } });
+    expect(blaxel.machines.get(made.providerRef!)!.spec.blaxel!.envs).toEqual([{ name: "TOKEN", secret: true }, { name: "NEW", value: "v4lue", secret: false }]);
+    expect(changed.spec.blaxel!.envs).toEqual([{ name: "TOKEN", secret: true }, { name: "NEW", secret: false }]);
+    expect(JSON.stringify(hosts.get(made.id))).not.toContain("v4lue");
+  });
+
+  it("refuses a variable with no value to keep, one made secret or not without a new value, and any change to Realm's logging variable", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SANDBOX);
+    const withEnvs = (envs: { name: string; value?: string; secret: boolean }[]) => ({ ...made.spec, blaxel: { ...made.spec.blaxel!, envs } });
+    await expect(hosts.update(made.id, withEnvs([{ name: "OTHER", secret: false }]))).rejects.toThrow("OTHER needs a value");
+    await expect(hosts.update(made.id, withEnvs([{ name: "TOKEN", secret: false }]))).rejects.toThrow("Give TOKEN a new value to change whether it is secret");
+    for (const name of ["SANDBOX_DISABLE_PROCESS_LOGGING", "sandbox_disable_process_logging", "Sandbox_Disable_Process_Logging"]) {
+      await expect(hosts.update(made.id, withEnvs([{ name, value: "false", secret: false }]))).rejects.toThrow(/Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself/);
+      await expect(hosts.update(made.id, withEnvs([{ name, secret: false }]))).rejects.toThrow(/Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself/);
     }
     expect(blaxel.calls.filter((c) => c.startsWith("update"))).toEqual([]);
   });

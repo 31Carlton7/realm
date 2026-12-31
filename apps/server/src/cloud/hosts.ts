@@ -1,9 +1,13 @@
-import { DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, newId, type CloudHost, type CloudHostSpec, type CloudHostState } from "@realm/contracts";
+import {
+  BLAXEL_LOGGING_VARIABLE, DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, isRealmVariable, newId,
+  type CloudHost, type CloudHostSpec, type CloudHostState,
+} from "@realm/contracts";
 import { refuseUnlisted } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
-import type { CloudProviders, FoundHost } from "./provider";
+import { variablesChanged } from "./blaxel";
+import type { CloudProvider, CloudProviders, FoundHost } from "./provider";
 
 /** Setting Realm up on a machine: `key` makes the computer's own key and answers its public line, for
  *  one Realm logs in to over SSH, and `made` starts setup once the provider has made the machine. */
@@ -122,8 +126,8 @@ export class CloudHostService {
     }
   }
 
-  /** Changes a made machine where its provider allows it: a Blaxel sandbox's memory, display name,
-   *  labels and expiry, or a VM's machine type. Everything else is fixed at create, and a change to any
+  /** Changes a made machine where its provider allows it: what a Blaxel sandbox lets change
+   *  (`BLAXEL_DRIVER`), or a VM's machine type. Everything else is fixed at create, and a change to any
    *  of that is refused before the provider is asked. */
   async update(id: string, spec: CloudHostSpec): Promise<CloudHost> {
     const host = this.store.get(id);
@@ -134,9 +138,10 @@ export class CloudHostService {
     if (spec.provider !== host.provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot change a ${host.provider} machine`);
     const driver = this.providers.driver(host.provider);
     if (driver) refuseUnlisted(driver, host.spec, spec);
-    const kept = host.provider === "blaxel" ? sandboxChange(host.spec, spec) : machineTypeChange(host.spec, spec);
+    if (host.provider === "blaxel") return this.updateSandbox(host, host.providerRef, p, spec);
+    const kept = machineTypeChange(host.spec, spec);
     try {
-      await p.update(host.providerRef, kept);
+      await p.update(host.providerRef, kept, host.spec);
     } catch (e) {
       // Any step can fail after the machine took the new size, or Google can take it after a call
       // timed out, so the row gets what the provider says the machine is now, never what was asked for.
@@ -149,6 +154,35 @@ export class CloudHostService {
     }
     this.store.setSpec(id, kept);
     return this.store.get(id)!;
+  }
+
+  /**
+   * A sandbox's change in two calls: its volume grown first, then the rest in one PUT, variables
+   * included. When a call fails, the row keeps what Blaxel took, and the error names what changed and
+   * what did not.
+   */
+  private async updateSandbox(host: CloudHost, ref: string, p: CloudProvider, spec: CloudHostSpec): Promise<CloudHost> {
+    const next = sandboxChange(host.spec, spec);
+    const grows = next.diskGb > host.spec.diskGb;
+    const rest = sandboxParts(host.spec, next);
+    if (grows) {
+      if (!p.growDisk) throw new CtlError("CLOUD_SPEC_FIXED", `${host.name}'s volume cannot grow`);
+      try {
+        await p.growDisk(ref, next);
+      } catch (e) {
+        throw partSaved(e, null, ["volume", ...rest]);
+      }
+      this.store.setSpec(host.id, { ...host.spec, diskGb: next.diskGb });
+    }
+    if (rest.length > 0) {
+      try {
+        await p.update!(ref, next, host.spec);
+      } catch (e) {
+        throw partSaved(e, grows ? `Its volume grew to ${next.diskGb} GB.` : null, rest);
+      }
+    }
+    this.store.setSpec(host.id, withoutEnvValues(next));
+    return this.store.get(host.id)!;
   }
 
   /** Whether the machine itself answers, for the Restarting state after a sandbox's memory changes. A
@@ -265,17 +299,54 @@ function withoutEnvValues(spec: CloudHostSpec): CloudHostSpec {
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** A sandbox's change as Blaxel takes it, with the variables it was made with, or a CtlError naming
- *  what can only be chosen at create. */
+/**
+ * A sandbox's change as Blaxel takes it, or a CtlError naming what cannot change. A variable listed
+ * without a value keeps the one Blaxel has; a new one needs a value, and so does making one secret
+ * or not. Realm's logging variable is never the person's to add, change or remove.
+ */
 function sandboxChange(was: CloudHostSpec, spec: CloudHostSpec): CloudHostSpec {
   const before = BlaxelSandboxOptionsSchema.parse(was.blaxel ?? {});
-  const next = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
-  const unchanged = { region: spec.region === was.region, volume: spec.diskGb === was.diskGb, image: next.image === before.image,
-    ports: sameJson(next.ports, before.ports), variables: sameJson(next.envs.map((e) => e.name), before.envs.map((e) => e.name)),
+  const parsed = BlaxelSandboxOptionsSchema.safeParse(spec.blaxel ?? {});
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]!;
+    throw new CtlError("USAGE", `${String(issue.path[0] ?? "The sandbox")}: ${issue.message}`);
+  }
+  const next = parsed.data;
+  const unchanged = { region: spec.region === was.region, ports: sameJson(next.ports, before.ports),
     "standby grace": next.standbyGraceSeconds === before.standbyGraceSeconds, "termination grace": next.terminationGraceSeconds === before.terminationGraceSeconds };
   const changed = Object.entries(unchanged).filter(([, same]) => !same).map(([what]) => what);
   if (changed.length > 0) throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's ${changed.join(", ")} can only be chosen when it is made`);
-  return { ...spec, blaxel: { ...next, envs: before.envs } };
+  if (!Number.isInteger(spec.diskGb) || spec.diskGb < was.diskGb) {
+    throw new CtlError("CLOUD_SPEC_FIXED", `A sandbox's volume can grow but never shrink: it has ${was.diskGb} GB`);
+  }
+  for (const e of next.envs) {
+    const had = before.envs.find((b) => b.name === e.name);
+    if (isRealmVariable(e.name) && (e.value !== undefined || had?.secret !== e.secret)) {
+      throw new CtlError("CLOUD_SPEC_FIXED", `Realm sets ${BLAXEL_LOGGING_VARIABLE} itself, so Blaxel keeps no log of what runs there`);
+    }
+    if (e.value === undefined && !had) throw new CtlError("USAGE", `${e.name} needs a value`);
+    if (e.value === undefined && had?.secret !== e.secret) throw new CtlError("USAGE", `Give ${e.name} a new value to change whether it is secret`);
+  }
+  return { ...spec, blaxel: next };
+}
+
+/** What a sandbox's PUT changes, in the words an error says them in. */
+function sandboxParts(was: CloudHostSpec, next: CloudHostSpec): string[] {
+  const a = BlaxelSandboxOptionsSchema.parse(was.blaxel ?? {});
+  const b = BlaxelSandboxOptionsSchema.parse(next.blaxel ?? {});
+  const parts: [string, boolean][] = [
+    ["memory", was.size !== next.size], ["image", a.image !== b.image], ["variables", variablesChanged(b, a)],
+    ["name in Blaxel", a.displayName !== b.displayName], ["labels", !sameJson(a.labels, b.labels)],
+    ["expiry", a.maxAge !== b.maxAge || a.idleDelete !== b.idleDelete || a.deleteAt !== b.deleteAt],
+  ];
+  return parts.filter(([, changed]) => changed).map(([what]) => what);
+}
+
+/** A failed save, said as what changed (`done`, a sentence or null) and the parts that did not. */
+function partSaved(e: unknown, done: string | null, unchanged: string[]): CtlError {
+  const reason = e instanceof Error ? e.message : String(e);
+  const list = unchanged.length > 1 ? `${unchanged.slice(0, -1).join(", ")} and ${unchanged.at(-1)}` : unchanged[0];
+  return new CtlError(e instanceof CtlError ? e.code : "CLOUD_PROVIDER_FAILED", `${done ? `${done} ` : ""}Its ${list} did not change. ${reason}`);
 }
 
 /** A VM's change: its machine type and nothing else. Its region, disk and spot stay as made. */

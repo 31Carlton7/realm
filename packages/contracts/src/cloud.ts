@@ -65,6 +65,14 @@ export const BLAXEL_REGIONS = ["us-pdx-1", "us-was-1", "eu-lon-1", "eu-fra-1"] a
 /** Sandbox memory sizes in MB that Realm offers. Blaxel's docs give 8 GB 4 CPUs and 16 GB 6 CPUs, and no count for the other sizes. */
 export const BLAXEL_MEMORY_MB = [2048, 4096, 8192, 16384, 32768] as const;
 
+const DOCUMENTED_CPUS: Record<number, number> = { 8192: 4, 16384: 6 };
+
+/** "8 GB, 4 CPUs": a memory size as Realm says it everywhere, with the CPU count where Blaxel's docs give one. */
+export const blaxelMemoryWord = (mb: number) => {
+  const cpus = DOCUMENTED_CPUS[mb];
+  return `${mb / 1024} GB${cpus ? `, ${cpus} CPUs` : ""}`;
+};
+
 /** Blaxel's public sandbox images (docs.blaxel.ai/Sandboxes/Templates). Any other image the workspace
  *  can pull, one built with `bl deploy` included, is typed in instead. */
 export const BLAXEL_IMAGES = [
@@ -75,6 +83,16 @@ export const BLAXEL_IMAGES = [
   "blaxel/xfce-vnc:latest", "blaxel/cua-xfce:latest", "blaxel/jupyter-notebook:latest",
   "blaxel/jupyter-server:latest", "blaxel/benchmark:latest",
 ] as const;
+
+/** The variable Realm sets on every sandbox, so Blaxel keeps no log of what runs there: setup prints
+ *  Realm's access token (docs.blaxel.ai/Sandboxes/Processes). A person's variable of that name, in
+ *  any letter case, is never sent, and no edit can change or remove Realm's. */
+export const BLAXEL_LOGGING_VARIABLE = "SANDBOX_DISABLE_PROCESS_LOGGING";
+export const isRealmVariable = (name: string) => name.trim().toUpperCase() === BLAXEL_LOGGING_VARIABLE;
+
+/** What the sheets offer for a sandbox's two expiry durations. Any other duration Blaxel takes is kept. */
+export const BLAXEL_MAX_AGE_CHOICES = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]] as const;
+export const BLAXEL_IDLE_CHOICES = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"]] as const;
 
 /** Ports a sandbox cannot declare: 80, 443 and 8080 are Blaxel's own, and realm serve listens on 8787. */
 export const BLAXEL_RESERVED_PORTS = [80, 443, 8080, 8787] as const;

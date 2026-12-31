@@ -1,5 +1,6 @@
 import {
-  BLAXEL_IMAGES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate,
+  BLAXEL_IDLE_CHOICES, BLAXEL_IMAGES, BLAXEL_LOGGING_VARIABLE, BLAXEL_MAX_AGE_CHOICES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS,
+  BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelMemoryWord, isRealmVariable,
   type BlaxelSandboxOptions, type CloudHost, type CloudHostSpec,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
@@ -8,16 +9,6 @@ import { Sheet } from "../../components/Sheet";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
-/** CPU counts Blaxel's docs give for a memory size (docs.blaxel.ai/Sandboxes/Overview). The other sizes are shown by memory alone. */
-const DOCUMENTED_CPUS: Record<number, number> = { 8192: 4, 16384: 6 };
-
-const memoryWord = (mb: number) => {
-  const cpus = DOCUMENTED_CPUS[mb];
-  return `${mb / 1024} GB${cpus ? `, ${cpus} CPUs` : ""}`;
-};
-
-const MAX_AGE = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]] as const;
-const IDLE = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"]] as const;
 const OTHER_IMAGE = "other";
 
 type Port = { target: string; protocol: BlaxelSandboxOptions["ports"][number]["protocol"] };
@@ -55,6 +46,7 @@ export function specOf(base: CloudHostSpec, d: Draft): { spec: CloudHostSpec } |
     if (!key || value === undefined || extra !== undefined) return { problem: "Write labels as name=value, separated by commas." };
     labels[key] = value;
   }
+  if (d.envs.some((e) => isRealmVariable(e.name))) return { problem: `Realm sets ${BLAXEL_LOGGING_VARIABLE} itself, so Blaxel keeps no log of what runs there.` };
   const volumeGb = Number(d.volumeGb);
   if (!Number.isInteger(volumeGb) || volumeGb < 1) return { problem: "The volume is a whole number of GB." };
   const parsed = BlaxelSandboxOptionsSchema.safeParse({
@@ -119,8 +111,8 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
 
   const expiry = (
     <>
-      <DurationSelect label="Delete after" value={d.maxAge} presets={MAX_AGE} onChange={(maxAge) => set({ maxAge })} />
-      <DurationSelect label="Delete when idle for" value={d.idleDelete} presets={IDLE} onChange={(idleDelete) => set({ idleDelete })} />
+      <DurationSelect label="Delete after" value={d.maxAge} presets={BLAXEL_MAX_AGE_CHOICES} onChange={(maxAge) => set({ maxAge })} />
+      <DurationSelect label="Delete when idle for" value={d.idleDelete} presets={BLAXEL_IDLE_CHOICES} onChange={(idleDelete) => set({ idleDelete })} />
       <label className="field"><span>Delete on</span>
         <input type="date" aria-label="Delete on" value={d.deleteOn} onChange={(e) => set({ deleteOn: e.target.value })} /></label>
       {expiring && <p className="blaxel-note">Blaxel deletes the sandbox when the first of these comes due. Its volume stays until you remove the machine here.</p>}
@@ -139,8 +131,8 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
   const memory = (
     <label className="field"><span>{made ? "Memory · Restarts the sandbox" : "Memory"}</span>
       <select aria-label="Memory" value={d.memory} onChange={(e) => set({ memory: e.target.value })}>
-        {!(BLAXEL_MEMORY_MB as readonly number[]).includes(Number(d.memory)) && <option value={d.memory}>{memoryWord(Number(d.memory))}</option>}
-        {BLAXEL_MEMORY_MB.map((mb) => <option key={mb} value={String(mb)}>{memoryWord(mb)}</option>)}
+        {!(BLAXEL_MEMORY_MB as readonly number[]).includes(Number(d.memory)) && <option value={d.memory}>{blaxelMemoryWord(Number(d.memory))}</option>}
+        {BLAXEL_MEMORY_MB.map((mb) => <option key={mb} value={String(mb)}>{blaxelMemoryWord(mb)}</option>)}
       </select>
     </label>
   );

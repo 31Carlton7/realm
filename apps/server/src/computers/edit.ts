@@ -1,4 +1,4 @@
-import { BlaxelSandboxOptionsSchema, realmRuns, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, CloudHostSpecSchema, isRealmVariable, realmRuns, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
 import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
@@ -55,13 +55,12 @@ export class ComputerEdits {
     }
     const computer = this.d.store.computer(id) ?? was;
     const price = made && computer.spec ? this.provider(computer).estimate(computer.spec) : null;
-    const { provider: _, blaxel: __, idleStopSet: ___, ...options } = computer.spec ?? { provider: "", blaxel: undefined };
     return {
       id,
       name: computer.name,
       driver,
       account: computer.account,
-      options: computer.spec ? { ...options, idleStopMinutes: ownIdleStop(computer.spec) } : options,
+      options: computer.spec ? optionsOf(computer.spec) : {},
       status,
       since: status === "running" ? this.d.store.runningSince(id) : status === "stopped" ? computer.lastStateAt : null,
       setup: this.d.setup(id),
@@ -109,19 +108,20 @@ export class ComputerEdits {
     if (edit.labels !== undefined && !driver.options.some((o) => o.type === "labels" && o.mutable !== "no")) {
       throw new CtlError("CLOUD_SPEC_FIXED", `${driver.name} keeps no labels on ${computer.name}`);
     }
-    const options = Object.entries(edit.options ?? {});
-    for (const [key] of options) {
+    const now = computer.spec ? optionsOf(computer.spec) : {};
+    const options = Object.entries(edit.options ?? {}).map(([key, value]): [string, unknown] => {
       const option = driver.options.find((o) => o.key === key);
-      if (!option || option.mutable === "no" || !computer.spec || !(key in computer.spec)) {
+      if (!option || option.mutable === "no" || !computer.spec || !(key in now)) {
         throw new CtlError("CLOUD_SPEC_FIXED", `${option?.label ?? key} can only be chosen when ${computer.name} is made`);
       }
-    }
-    if (computer.spec) refuseUnlisted(driver, computer.spec, Object.fromEntries(options));
+      return [key, option.type === "size" && typeof value === "string" ? Number(value) : value];
+    });
+    refuseUnlisted(driver, now, Object.fromEntries(options));
     const restarting = options.flatMap(([key, value]) => {
       const option = driver.options.find((o) => o.key === key)!;
-      return option.mutable === "restart" && String(value) !== String(computer.spec![key as keyof CloudHostSpec]) ? [option] : [];
+      return option.mutable === "restart" && differs(value, now[key]) ? [option] : [];
     });
-    if (restarting[0] && driver.capabilities.stop) await this.refuseMidTurn(computer, restarting[0].label);
+    if (restarting[0]) await this.refuseMidTurn(computer, driver, restarting[0].label);
     // The computer stops itself, so its minutes go to Realm there, never to the provider. First, so a
     // computer that cannot hear them changes nothing.
     let was = computer.spec;
@@ -136,11 +136,18 @@ export class ComputerEdits {
       was = { ...was, idleStopMinutes: minutes, idleStopSet: true };
       this.d.store.setSpec(id, was);
     }
-    // Then the provider, so a change it refuses leaves the name and labels as they were. A sandbox
-    // keeps its labels on the provider too, so they go with the change.
+    // Then the provider, so a change it refuses leaves the name and labels as they were. A sandbox's
+    // own options, and its labels, which it keeps on the provider too, go back into `spec.blaxel`.
     if (was) {
-      const spec = { ...was, ...Object.fromEntries(options.filter(([key]) => key !== "idleStopMinutes")) };
-      if (edit.labels !== undefined && spec.provider === "blaxel") spec.blaxel = { ...BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {}), labels: edit.labels };
+      const changes = options.filter(([key]) => key !== "idleStopMinutes");
+      const own = changes.filter(([key]) => key in CloudHostSpecSchema.shape);
+      const sandbox = changes.filter(([key]) => !(key in CloudHostSpecSchema.shape));
+      const spec: CloudHostSpec = { ...was, ...Object.fromEntries(own) };
+      if (spec.provider === "blaxel" && (sandbox.length > 0 || edit.labels !== undefined)) {
+        spec.blaxel = {
+          ...BlaxelSandboxOptionsSchema.parse(was.blaxel ?? {}), ...Object.fromEntries(sandbox), ...(edit.labels !== undefined && { labels: edit.labels }),
+        } as CloudHostSpec["blaxel"];
+      }
       if (JSON.stringify(spec) !== JSON.stringify(was)) await this.d.hosts.update(id, spec);
     }
     if (edit.name !== undefined) this.d.store.rename(id, edit.name);
@@ -156,18 +163,21 @@ export class ComputerEdits {
     await this.d.forget(id);
   }
 
-  /** A change that stops a running computer waits for no turn there, so none is cut off. A computer
-   *  whose Realm cannot be asked could be running one, so it is refused too: stopped first, it can change. */
-  private async refuseMidTurn(computer: Computer, what: string): Promise<void> {
+  /** A change that stops or restarts a running computer waits for no turn there, so none is cut off. A
+   *  computer whose Realm cannot be asked could be running one, so it is refused too: one Realm stops
+   *  can change once stopped, and a sandbox once its Realm answers again. */
+  private async refuseMidTurn(computer: Computer, driver: DriverMeta, what: string): Promise<void> {
     if (computer.providerRef === null || !realmRuns(this.d.setup(computer.id))) return;
     if (await this.provider(computer).state(computer.providerRef) !== "running") return;
+    const change = `change its ${what.toLowerCase()}`;
     let busy: boolean;
     try {
       busy = await this.d.busy(computer.id);
     } catch {
-      throw new CtlError("HOST_UNREACHABLE", `Realm on ${computer.name} did not answer, so it cannot tell whether a turn is running there. Stop ${computer.name}, then change its ${what.toLowerCase()}.`);
+      throw new CtlError("HOST_UNREACHABLE", `Realm on ${computer.name} did not answer, so it cannot tell whether a turn is running there. ${driver.capabilities.stop
+        ? `Stop ${computer.name}, then ${change}.` : `Try again once it answers, or ${change} while ${computer.name} is on standby.`}`);
     }
-    if (busy) throw new CtlError("HOST_BUSY", `A turn is running on ${computer.name}. Changing its ${what.toLowerCase()} stops it, so save again once the turn ends.`);
+    if (busy) throw new CtlError("HOST_BUSY", `A turn is running on ${computer.name}. Changing its ${what.toLowerCase()} ${driver.capabilities.stop ? "stops" : "restarts"} it, so save again once the turn ends.`);
   }
 
   /** What it would cost an hour at each size Edit offers, for the price line under a new choice. */
@@ -241,6 +251,23 @@ export class ComputerEdits {
   private now(): number {
     return (this.d.clock ?? Date.now)();
   }
+}
+
+/** A computer's options as Edit reads them, by `DriverOption.key`: its spec's own fields, and a
+ *  sandbox's Blaxel options beside them. A sandbox's labels are the row's, and Realm's own variable
+ *  is not the person's to see or change. */
+function optionsOf(spec: CloudHostSpec): Record<string, unknown> {
+  const { provider: _, blaxel, idleStopSet: __, ...own } = spec;
+  const options = { ...own, idleStopMinutes: ownIdleStop(spec) };
+  if (spec.provider !== "blaxel") return options;
+  const { labels: ___, envs, ...sandbox } = BlaxelSandboxOptionsSchema.parse(blaxel ?? {});
+  return { ...options, ...sandbox, envs: envs.filter((e) => !isRealmVariable(e.name)).map(({ name, secret }) => ({ name, secret })) };
+}
+
+/** Whether an edited value is not the one a computer has: a variable list by its JSON, a number or
+ *  word by how it reads. */
+function differs(value: unknown, now: unknown): boolean {
+  return typeof value === "object" && value !== null ? JSON.stringify(value) !== JSON.stringify(now) : String(value) !== String(now);
 }
 
 /** Stop when idle's minutes, null for never. A computer made before 3.2 has 30 stored that nobody
