@@ -6215,14 +6215,7 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(bodiesFor(".prompter-stack-head").join(" ")).toContain("white-space: nowrap");
     expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
     expect(narrow).toMatch(/\.prompter-stack-seg \.seg-opt \{[^}]*padding: 0 var\(--sp-1-5\)/);
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
-    // The folded line's count and its word are two items on a one-row line, so a word that does not fit
-    // wraps out of sight whole instead of ending in "8…".
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*flex-wrap: wrap[^}]*height: var\(--t-small-line\)[^}]*overflow: hidden/);
-    expect(narrow).not.toMatch(/\.prompter-stack-agents b \{[^}]*text-overflow/);
-    // Wrapped out of sight, the word kept its width in the count's box: "8", a gap, then "· 1 needs you".
-    // THE MUTANT: `visibility: hidden` for `display: none`, and the gap is back.
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents\[data-word-hidden\] \.prompter-stack-agent-word \{\s*display: none/);
+
   });
 
   it("folds the open sheet from the whole head, the tabs apart, and leaves the line the same gap all round", () => {
@@ -6273,11 +6266,8 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(bodiesFor(".prompter-stack-body").join(" ")).toMatch(/overflow(-y)?: auto/);
   });
 
-  it("keeps \"needs you\" whole on a narrow folded line by dropping the time and the marks first", () => {
-    // THE MUTANTS: the time or the marks kept at 440px, and the yellow part squeezed to an ellipsis beside it.
-    const narrow = css.slice(css.indexOf("@container (max-width: 440px)"));
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-time \{ display: none; \}/);
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-part > :is\(svg, \.spinner\) \{ display: none; \}/);
+  it("keeps the needs-you count from shrinking in the pill", () => {
+    expect(bodiesFor(".prompter-queue-pill .prompter-stack-you").join(" ")).toContain("flex: none");
   });
 
   it("only fades under Reduce motion: the stack, its sheet and a row's mark", () => {
@@ -6288,7 +6278,7 @@ describe("what stacks over the prompter, and its drop state", () => {
     const animations = [...reduce!.matchAll(/animation:\s*([\w-]+)/g)].map((m) => m[1]);
     expect(animations.length).toBeGreaterThanOrEqual(3);
     for (const name of animations) expect(name).toMatch(/^rl-fade-(in|out)$/);
-    for (const sel of ['.prompter-stack[data-leaving]', ".prompter-stack-body", ".stack-agent-mark"]) expect(reduce).toContain(sel);
+    for (const sel of ['.prompter-stack:not([data-open])', ".prompter-stack-body", ".stack-agent-mark"]) expect(reduce).toContain(sel);
   });
 
   it("marks a drop with a hairline and no glow: no blurred or spread shadow, no thick ring", () => {

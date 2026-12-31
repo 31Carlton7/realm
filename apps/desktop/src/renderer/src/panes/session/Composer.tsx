@@ -1874,20 +1874,29 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       )}
       {!compact && goal}
       {!compact && <TodoStrip todos={todos} />}
-      {(showWork || showReview || rowAgents.length > 0) && (
+      {compact && rowAgents.length > 0 && (
         <div className="composer-overstrip">
-          {showWork && <WorkingPill since={workingSince} />}
-          {showReview && <WhatChanged changes={changes} onOpen={onOpenDiff} />}
           <ActiveAgents sessionId={session.id} agents={rowAgents} onMessage={mentions ? addressAgent : undefined} />
         </div>
-      )}
-      {!compact && <LimitRow limits={planLimits} />}
-      {!compact && pendingMove && (
-        <ComposerQueue kind={kind} queued={NO_QUEUED} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove} />
       )}
       {!compact && (
         <PrompterStack sessionId={session.id} queued={queued} running={running} groups={agentsBeside ? NO_GROUPS : waitingGroups}
           subagents={waitSubagents} onOpenSubagent={onOpenSubagent}
+          status={(showWork || showReview || rowAgents.length > 0) && (
+            <>
+              {showWork && <WorkingPill since={workingSince} />}
+              {showReview && <WhatChanged changes={changes} onOpen={onOpenDiff} />}
+              <ActiveAgents sessionId={session.id} agents={rowAgents} onMessage={mentions ? addressAgent : undefined} />
+            </>
+          )}
+          beforeTray={
+            <>
+              <LimitRow limits={planLimits} />
+              {pendingMove && (
+                <ComposerQueue kind={kind} queued={NO_QUEUED} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove} />
+              )}
+            </>
+          }
           queue={<ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS}
             run={queueRun} variant="stack" />} />
       )}

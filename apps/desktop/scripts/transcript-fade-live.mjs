@@ -293,7 +293,7 @@ try {
       await scrollTo("end");
       await sleep(600);
       await shot(look, "tray-folded");
-      await ev(`(() => { const t = ${TRAY}; if (t && !t.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
+      await ev(`(() => { const t = ${TRAY}; if (t && !t.hasAttribute('data-open')) t.parentElement.querySelector('.prompter-queue-pill')?.click(); return true; })()`);
       await until(() => ev(`!!${TRAY}?.hasAttribute('data-open')`), 5_000, "the tray open").catch(() => {});
       await sleep(700);
       await scrollTo("end");
