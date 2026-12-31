@@ -20,6 +20,13 @@ describe("windowChrome", () => {
     expect(o.backgroundColor).toBe("#17181a");
   });
 
+  it("off the material, stands on the theme's kept ground from the window's first frame", () => {
+    // THE MUTANT: the fixed dark ground, which a light theme shows as a dark flash at every launch.
+    expect(windowChrome(platformCapabilities("linux"), false, "#fafafa").backgroundColor).toBe("#fafafa");
+    // Over the material the window stays clear whatever is kept, because the panes show the material.
+    expect(windowChrome(platformCapabilities("darwin"), true, "#14161a").backgroundColor).toBe("#00000000");
+  });
+
   it("draws the controls' glyphs in the appearance's ink", () => {
     expect(titleBarOverlay(false).symbolColor).toBe("#1f2024");
     expect(titleBarOverlay(true).symbolColor).toBe("#e6e7ea");

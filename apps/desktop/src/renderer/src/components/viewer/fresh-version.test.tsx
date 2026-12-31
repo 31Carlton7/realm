@@ -44,6 +44,17 @@ describe("which version is shown", () => {
     expect(hasNewer(f)).toBe(true);
   });
 
+  it("withdraws a pending refresh when the changed file is deleted", () => {
+    const original = at(10, 1, "a");
+    const pending = took(took(FRESH_START, original), at(12, 2, "b"));
+    expect(hasNewer(pending)).toBe(true);
+
+    const deleted = took(pending, null);
+    expect(hasNewer(deleted)).toBe(false);
+    expect(deleted.shown).toEqual(original);
+    expect(refreshed(deleted).shown).toEqual(original);
+  });
+
   it("keeps what it shows when the file goes, and offers nothing", () => {
     const f = took(took(FRESH_START, at(10, 1, "a")), null);
     expect(f.shown).toEqual(at(10, 1, "a"));

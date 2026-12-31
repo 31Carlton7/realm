@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useEffect, useRef, useState } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useRef, useState } from "react";
 
 vi.mock("../rpc/client", () => ({
   rpc: () => ({
@@ -19,7 +19,7 @@ import { FindBar } from "./FindBar";
 import { finderFor } from "./finders";
 import { findRanges } from "./text-find";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const model = (blocks: Block[], extra: Partial<TranscriptModel> = {}): TranscriptModel => ({
   blocks, pendingPermissions: [], usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 },
@@ -39,7 +39,8 @@ function turns(from: number, to: number, hit: { seq: number; text: string }): Bl
 
 /**
  * A session whose store holds its last 300 turns, with 150 more still on the server; the transcript
- * draws its newest 400 blocks.
+ * draws its newest 400 blocks. `unread`: a session opened for the first time, which draws nothing
+ * until `readLog` is called.
  */
 async function mount(hit: { seq: number; text: string }, face: "chat" | "terminal" = "chat", unread = false) {
   const store = createAppStore(fakeApi({
@@ -47,13 +48,16 @@ async function mount(hit: { seq: number; text: string }, face: "chat" | "termina
     items: { s1: [item("i1", "s1", { kind: "session" as const, refId: "sess1", title: "Agent" })] },
   }));
   await store.getState().boot();
+  // Fake time from here, so how far the bar gets depends on the steps taken and not on how fast the
+  // machine draws 900 messages: on a slow runner each draw ate enough of a wall-clock wait to fail it.
+  vi.useFakeTimers();
   const older = turns(0, 149, hit), newer = turns(150, 449, hit);
   let reads = 0;
+  let readLog = () => {};
   function Pane() {
     const pane = useRef<HTMLDivElement>(null);
     const [t, setT] = useState(() => model(unread ? [] : newer, unread ? {} : { earlier: { from: 300, settledAt: null } }));
-    // A session opened for the first time draws nothing until its log is read.
-    useEffect(() => { if (unread) setTimeout(() => setT(model(newer, { earlier: { from: 300, settledAt: null } })), 50); }, []);
+    readLog = () => setT(model(newer, { earlier: { from: 300, settledAt: null } }));
     const onEarlier = async () => {
       reads++;
       await Promise.resolve();
@@ -67,19 +71,24 @@ async function mount(hit: { seq: number; text: string }, face: "chat" | "termina
     );
   }
   render(<StoreContext.Provider value={store}><Pane /></StoreContext.Provider>);
-  return { reads: () => reads };
+  return { reads: () => reads, readLog: () => act(() => readLog()) };
+}
+
+/** Six seconds of the bar's waits (it finds again 120 ms after each redraw), more than reading back
+ *  to the hit takes. */
+async function settle() {
+  for (let i = 0; i < 30; i++) await act(() => vi.advanceTimersByTimeAsync(200));
 }
 
 /** The bar's count is on the match inside the element holding `text`. */
 async function expectOn(text: string) {
-  await waitFor(() => {
-    const row = screen.getByText(text);
-    const col = document.querySelector(".transcript-col")!;
-    const ranges = findRanges(col, "alpha");
-    const at = ranges.findIndex((r) => row.contains(r.startContainer));
-    expect(at).toBeGreaterThanOrEqual(0);
-    expect(document.querySelector(".find-count")!.textContent).toBe(`${at + 1} of ${ranges.length}${document.querySelector(".transcript-earlier") ? "+" : ""}`);
-  }, { timeout: 8000 });
+  await settle();
+  const row = screen.getByText(text);
+  const col = document.querySelector(".transcript-col")!;
+  const ranges = findRanges(col, "alpha");
+  const at = ranges.findIndex((r) => row.contains(r.startContainer));
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(document.querySelector(".find-count")!.textContent).toBe(`${at + 1} of ${ranges.length}${document.querySelector(".transcript-earlier") ? "+" : ""}`);
 }
 
 describe("a hit picked from All sessions", () => {
@@ -103,15 +112,25 @@ describe("a hit picked from All sessions", () => {
     Element.prototype.scrollIntoView = () => {};
     await mount({ seq: 401, text: "alpha the old answer" });
     act(() => finderFor("i1")!.open({ query: "alpha", scope: "all" }));
+    await settle();
     // THE MUTANT: going back to This session without the hit's seq, on the newest match drawn.
-    fireEvent.click(await screen.findByRole("option", { name: /Agent/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Agent/ }));
     await expectOn("alpha the old answer");
   }, 15_000);
 
-  it("waits for a session opened for the first time to read its log", async () => {
-    await mount({ seq: 40, text: "alpha the old prompt" }, "chat", true);
+  // A session opened for the first time draws nothing until its log is read, and the read can land
+  // on either side of the bar opening on it.
+  it.each(["before the bar opens", "just after it opens", "after the bar has looked"] as const)("waits for a session opened for the first time to read its log: read %s", async (when) => {
+    const { readLog } = await mount({ seq: 40, text: "alpha the old prompt" }, "chat", true);
+    if (when === "before the bar opens") readLog();
     // THE MUTANT: giving up on the hit while nothing is drawn yet.
     act(() => finderFor("i1")!.open({ query: "alpha", scope: "session", seq: 40 }));
+    if (when === "just after it opens") readLog();
+    if (when === "after the bar has looked") {
+      await settle();
+      expect(document.querySelector(".find-count")!.textContent).toBe("No matches");
+      readLog();
+    }
     await expectOn("alpha the old prompt");
   }, 15_000);
 });

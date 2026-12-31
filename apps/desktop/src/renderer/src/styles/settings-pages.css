@@ -93,6 +93,11 @@ button.sp-set:hover, .sp-set.hover { background: var(--hover); }
 .sp-stat .k { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
 .sp-stat .v { font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: -0.01em; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .sp-stat .v small { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); margin-left: 2px; }
+.sp-water { margin-top: 12px; padding: 10px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp-water summary { width: fit-content; }
+.sp-water p { margin: 6px 0 0; max-width: 62ch; }
+.sp-water a { color: var(--accent-ink); font-weight: var(--t-weight-medium); text-decoration: none; }
+.sp-water a:hover { text-decoration: underline; }
 
 /* Keys (04) and Passwords (22): keycaps, the empty row, and the drop button that is a real <select>. */
 .sp-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);

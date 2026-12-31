@@ -360,6 +360,21 @@ describe("AcpAdapter", () => {
     await handle.dispose();
   });
 
+  it("counts a turn's tokens off the prompt result, once, only for an agent whose counts were checked", async () => {
+    const { handle, evs } = await booted({}, { promptUsage: true });
+    await turn(handle, evs, "USAGE");
+    expect(of(evs, "usage").map((e) => e.payload)).toEqual([
+      { costUsd: 0, inputTokens: 2302, outputTokens: 20, numTurns: 1, cacheReadTokens: 17549, cacheWriteTokens: 0 },
+    ]);
+    expect(types(evs).indexOf("usage")).toBeLessThan(types(evs).lastIndexOf("status"));
+    await handle.dispose();
+
+    const other = await booted();
+    await turn(other.handle, other.evs, "USAGE");
+    expect(of(other.evs, "usage")).toEqual([]);
+    await other.handle.dispose();
+  });
+
   it("settles a stopped turn as interrupted and a finished one as a plain idle", async () => {
     // The session service keeps messages queued before Stop parked only on an interrupted idle; a
     // plain one would drain them.

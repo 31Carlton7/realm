@@ -32,7 +32,7 @@ const contentOf = (r: Reading): string => r.digest ?? `${r.size}:${r.mtimeMs}`;
  *  A file that has gone keeps the version already shown. */
 export function took(f: Fresh, r: Reading | null): Fresh {
   if (f.shown === null) return { shown: r, latest: r, dismissed: null };
-  return r === null ? f : { ...f, latest: r };
+  return { ...f, latest: r };
 }
 
 /** Whether "Refresh for latest" is up: the disk holds other content than the stage, and the person
@@ -45,6 +45,7 @@ export function hasNewer(f: Fresh): boolean {
 
 /** The pill pressed: the newest version goes on the stage. */
 export function refreshed(f: Fresh): Fresh {
+  if (!f.latest) return f;
   return { shown: f.latest, latest: f.latest, dismissed: null };
 }
 
@@ -113,7 +114,7 @@ export function useFreshFile(path: string, beat: number, disk: ReadDisk = BRIDGE
     busy.current = true;
     try {
       const r = await readFile(path, latest.current, disk).catch(() => latest.current);
-      latest.current = r ?? latest.current;
+      latest.current = r;
       setState((s) => (s.path === path ? { path, fresh: took(s.fresh, r), read: true } : s));
     } finally { busy.current = false; }
   }, [path, disk]);

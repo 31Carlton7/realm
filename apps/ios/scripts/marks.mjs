@@ -4,7 +4,7 @@
 //   node apps/ios/scripts/marks.mjs            # write the image sets and Marks.swift
 //   node apps/ios/scripts/marks.mjs --check    # exit 1 if what is on disk has drifted
 //
-// - The Realm mark, flat and shaded: resources/icon-src/mark.mjs, the source of every drawing of it.
+// - The Realm mark, as a template and as the logo in its blue: resources/icon-src/mark.mjs, the source of every drawing of it.
 // - Each agent's mark: AGENT_META's icon (packages/contracts/src/presets.ts), drawn from the vendor's
 //   vector in packages/ui/src/brand-icons.ts, or from the Hugeicons pack for the two agents with no
 //   vendor vector (Hermes' caduceus, the scripted agent's bot).
@@ -299,12 +299,12 @@ export function hugeiconExports(names, source = readFileSync(ICON_TSX, "utf8")) 
 
 /** Everything the script reads, loaded once. */
 export async function sources() {
-  const { flatMarkSvg, markSvg } = await import(pathToFileURL(join(repoRoot, "resources/icon-src/mark.mjs")).href);
+  const { flatMarkSvg, PLANES } = await import(pathToFileURL(join(repoRoot, "resources/icon-src/mark.mjs")).href);
   const { brandMarks } = await import(pathToFileURL(join(repoRoot, "packages/ui/src/brand-icons.ts")).href);
   const { AGENT_META, SPACE_ICONS } = await import(pathToFileURL(join(repoRoot, "packages/contracts/src/presets.ts")).href);
   const pack = await import(pathToFileURL(packIndex()).href);
   const { icons } = await import(pathToFileURL(ICON_TSX).href);
-  return { flatMarkSvg, markSvg, brandMarks, AGENT_META, SPACE_ICONS, pack, icons, iconTsx: readFileSync(ICON_TSX, "utf8") };
+  return { flatMarkSvg, PLANES, brandMarks, AGENT_META, SPACE_ICONS, pack, icons, iconTsx: readFileSync(ICON_TSX, "utf8") };
 }
 
 /** The free pack, under the names Icon.tsx imports (packages/ui/src/hugeicons.ts), even where the Pro
@@ -321,11 +321,11 @@ export function build(s) {
   const put = (path, contents) => files.set(join(CATALOG, path), contents);
   put("Contents.json", folder(false));
 
-  // The mark: flat for a glyph beside text, shaded where it stands on its own.
+  // The mark: a template for a glyph beside text, and the logo in its own blue where it stands on its own.
   put("RealmMark.imageset/Contents.json", imageSet("realm-mark.svg", true));
   put("RealmMark.imageset/realm-mark.svg", s.flatMarkSvg("#000000"));
-  put("RealmMarkShaded.imageset/Contents.json", imageSet("realm-mark-shaded.svg", false));
-  put("RealmMarkShaded.imageset/realm-mark-shaded.svg", s.markSvg());
+  put("RealmLogo.imageset/Contents.json", imageSet("realm-logo.svg", false));
+  put("RealmLogo.imageset/realm-logo.svg", s.flatMarkSvg(s.PLANES.left));
 
   // Agents: one image per distinct icon AGENT_META names.
   const agentIcons = [...new Set(Object.values(s.AGENT_META).map((m) => m.icon))].sort();

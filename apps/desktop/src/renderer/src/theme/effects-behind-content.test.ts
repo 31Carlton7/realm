@@ -69,6 +69,7 @@ const SURFACE_LAYERS = [
   '.sb-subagent-row:not([aria-current="true"])::before',
   ".page-row:not([data-selected])::before",
   ".active-agent .active-agent-badge::before",
+  ".prompter-stack-pill::before",
 ];
 
 const zToken = (name: string): number => Number(TOKENS.dark.get(name));

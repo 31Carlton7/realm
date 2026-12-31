@@ -6,6 +6,8 @@ import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { DrawnBlock, useUiBlock, type BlockState } from "../session/rich/UiBlock";
 import { codeHighlight } from "./code-highlight";
+import { fenceLanguageName } from "./code-languages";
+import { FenceMark } from "../../components/file-icon";
 import { openFence } from "./markdown-model";
 
 /**
@@ -59,12 +61,15 @@ function CodeNodeView({ node }: ReactNodeViewProps) {
   return (
     <NodeViewWrapper className="md-code">
       <div className="md-code-head" contentEditable={false}>
-        <span className="md-code-lang">{language}</span>
-        <button type="button" className="md-copy tool-copy" aria-label="Copy code" title="Copy"
-          data-copied={copied || undefined} onClick={copy}>
-          <Icon name="copy" size={12} className="copy-icon" />
-          <Icon name="check" size={12} className="copied-icon" />
-        </button>
+        <div className="md-code-bar">
+          {language && <><FenceMark fence={language} /><span className="md-code-lang">{fenceLanguageName(language)}</span></>}
+          <button type="button" className="md-copy tool-copy" aria-label="Copy code" data-copied={copied || undefined} onClick={copy}>
+            <Icon name="copy" size={14} className="copy-icon" />
+            <Icon name="check" size={14} className="copied-icon" />
+            <span className="md-copy-word copy-word">Copy</span>
+            <span className="md-copy-word copied-word">Copied</span>
+          </button>
+        </div>
       </div>
       <pre><NodeViewContent<"code"> as="code" className={language ? `language-${language}` : undefined} /></pre>
     </NodeViewWrapper>

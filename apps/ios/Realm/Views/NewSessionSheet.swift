@@ -137,7 +137,7 @@ struct NewSessionSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if text.isEmpty, attachments.isEmpty {
                             VStack(spacing: Spacing.eight) {
-                                Image("RealmMarkShaded")
+                                Image("RealmLogo")
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 56, height: 56)

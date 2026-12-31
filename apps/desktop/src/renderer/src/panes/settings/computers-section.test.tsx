@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_CLOUD_HOST_SPECS, PAGE_REF_IDS, type CloudStatus, type ComputerState, type Host, type HostKeyCheck } from "@realm/contracts";
 import { EditComputerSheet } from "../../components/EditComputerSheet";
 import { SettingsPage } from "./SettingsPage";
@@ -121,6 +121,20 @@ describe("Settings ▸ Devices ▸ Computers", () => {
     fireEvent.click(within(screen.getByRole("menu", { name: "Actions for sandbox-7" })).getByRole("menuitem", { name: "Remove" }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Remove sandbox-7?" })).getByRole("button", { name: "Remove sandbox-7" }));
     await waitFor(() => expect(api.calls).toContain("computerRemove:h3"));
+  });
+
+  it("says on its row that a sandbox is restarting after an Edit, and when it never answered", async () => {
+    const sandbox = host({ id: "h3", kind: "blaxel", driver: { name: "Blaxel", logo: "blaxel" }, name: "sandbox-7", region: "us-pdx-1", state: "running" });
+    const { store } = await devices({ hosts: [sandbox] });
+    const state = () => computers().getByRole("listitem", { name: "sandbox-7" }).querySelector(".account-state");
+    act(() => store.setState({ cloudRestarts: { h3: "restarting" } }));
+    expect(state()).toHaveTextContent("Restarting");
+    expect(state()).not.toHaveAttribute("data-tone");
+    act(() => store.setState({ cloudRestarts: { h3: "unreachable" } }));
+    expect(state()).toHaveTextContent("Didn't answer after restarting");
+    expect(state()).toHaveAttribute("data-tone", "warning");
+    act(() => store.setState({ cloudRestarts: {} }));
+    expect(state()).toBeNull();
   });
 
   it("lists an AWS machine by the driver it carries while Add leaves AWS out", async () => {

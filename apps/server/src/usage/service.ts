@@ -661,6 +661,10 @@ export class UsageService {
     const byKey = new Map(rows.map((r) => [r.key, r]));
     const lookup: PriceLookup = (model, agentKind) => {
       if (!model) return null; // the harness's own default: no id, so nothing to price against
+      // Antigravity's Gemini 4 models had no one published Google price when checked (Dec 29 2026: none
+      // on ai.google.dev/gemini-api/docs/pricing, conflicting rows on Vertex's page), and a catalog
+      // price for a model of the same name would be someone else's. Its tokens show without a cost.
+      if (agentKind === "acp:antigravity") return null;
       const card = agentKind === "codex" ? codexRateCardPrice(model) : null;
       if (card) return card;
       const hit = byKey.get(canonicalModelKey(model));
