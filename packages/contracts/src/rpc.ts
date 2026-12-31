@@ -71,6 +71,19 @@ import { MAX_TAB_REFS, TAB_KINDS, TabCardSchema, TabRefSchema } from "./tab-cont
 
 const TreeShaSchema = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/);
 
+/** An agent's mark on a page of a PDF (`docs_mark`), held by the renderer only: never written into the
+ *  file or the database, gone when the tab closes or the app restarts. Pages count from 0; `box` is in
+ *  fractions of the page from its top-left. `by` is the session that made it. */
+export const PdfAgentMarkSchema = z.object({
+  id: z.string(), by: z.string().optional(), page: z.number().int().nonnegative(),
+  quote: z.string().optional(), note: z.string().optional(),
+  box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).optional(),
+});
+export type PdfAgentMark = z.infer<typeof PdfAgentMarkSchema>;
+/** What an agent asked a PDF to do as it opened: go to a page, and take a mark there. */
+export const PdfShowSchema = z.object({ page: z.number().int().nonnegative().optional(), mark: PdfAgentMarkSchema.optional() });
+export type PdfShow = z.infer<typeof PdfShowSchema>;
+
 export const RpcRequestSchema = z.object({ id: z.string(), method: z.string(), params: z.unknown() });
 export const RpcErrorSchema = z.object({ code: z.string(), message: z.string() });
 export const RpcResponseSchema = z.discriminatedUnion("ok", [
@@ -2872,7 +2885,9 @@ export const Events = {
    *  store puts the item on screen if the space is active. Carries the item so the store need not
    *  re-list. `openedBy` is the session whose agent asked, which is the session whose side pane the
    *  tab belongs in; absent when a person opened the file. */
-  "documents.openRequested": z.object({ spaceId: IdSchema, environmentId: IdSchema, documentsId: IdSchema, itemId: IdSchema, path: z.string(), openedBy: IdSchema.optional() }),
+  "documents.openRequested": z.object({ spaceId: IdSchema, environmentId: IdSchema, documentsId: IdSchema, itemId: IdSchema, path: z.string(), openedBy: IdSchema.optional(), pdf: PdfShowSchema.optional() }),
+  /** An agent's `docs_mark` clear: the marks session `by` made on an open PDF go; the tab stays as it is. */
+  "documents.pdfMarksCleared": z.object({ documentsId: IdSchema, path: z.string(), by: z.string() }),
   /** `runId` and `seq` are what make this the app's one delta stream a client can catch up on. Every
    *  other broadcast carries whole current state and is repaired by a refetch; terminal output is a
    *  delta, so a client that missed some has no way back without a cursor. `runId` changes whenever a
