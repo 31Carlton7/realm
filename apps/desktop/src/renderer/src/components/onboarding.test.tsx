@@ -512,7 +512,9 @@ describe("first-run onboarding", () => {
     const buttons = within(asks).getAllByRole("button");
     expect(buttons).toHaveLength(3);
     const id = store.getState().onboardingSessionId!;
+    buttons[2]!.focus();
     fireEvent.click(buttons[2]!);
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
     expect(store.getState().drafts[id]).toBe(buttons[2]!.textContent);
     expect(buttons[2]).toHaveAttribute("aria-pressed", "true");
     expect(api.calls.some((call) => call.startsWith("sendMessage:"))).toBe(false);

@@ -64,10 +64,10 @@ describe("the prompter's input", () => {
   });
 });
 
-describe("the @ list opens from the input's box", () => {
+describe("the session prompter", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("is placed against the box the input names", async () => {
+  async function mountSession() {
     const api = fakeApi({
       sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })],
       items: { s1: [item("i9", "s1", { kind: "session", refId: "se1", title: "s" })] },
@@ -83,6 +83,21 @@ describe("the @ list opens from the input's box", () => {
     );
     await waitFor(() => expect(store.getState().spaceSkills.s1).toBeTruthy());
     await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
+    return store;
+  }
+
+  it("takes focus at the end of the draft when an agent view fills it", async () => {
+    const store = await mountSession();
+    const box = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+    box.blur();
+    act(() => store.getState().fillFromView("se1", "Find the morning train"));
+    expect(box).toHaveFocus();
+    expect(box.value).toBe("Find the morning train");
+    expect([box.selectionStart, box.selectionEnd]).toEqual([box.value.length, box.value.length]);
+  });
+
+  it("places the @ list against the box the input names", async () => {
+    await mountSession();
     // The textarea alone stands somewhere; everything round it reads as nowhere (jsdom's zero box).
     vi.spyOn(HTMLTextAreaElement.prototype, "getBoundingClientRect").mockReturnValue(
       { x: 120, y: 400, left: 120, top: 400, right: 520, bottom: 440, width: 400, height: 40, toJSON: () => ({}) } as DOMRect);

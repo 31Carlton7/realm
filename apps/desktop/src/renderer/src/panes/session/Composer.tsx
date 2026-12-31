@@ -1090,8 +1090,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   useEffect(() => {
     if (viewFill === filled.current) return;
     filled.current = viewFill;
-    const el = ta.current;
-    if (el) { el.focus(); el.setSelectionRange(draft.length, draft.length); }
+    const field = input.current;
+    if (field) { field.focus(); field.select(draft.length, draft.length); }
     setCaret(draft.length);
     setSelEnd(draft.length);
   }, [viewFill, draft]);
@@ -2062,7 +2062,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           <div className="composer-understrip" data-place={prompterLayout === "one-row-below" ? "ground" : undefined}>
             <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
           </div>
-          {!onboardingInstall && <FirstAsks draft={draft} onPick={(ask) => { onDraftChange(ask); ta.current?.focus(); }} />}
+          {!onboardingInstall && <FirstAsks draft={draft} onPick={(ask) => { onDraftChange(ask); input.current?.focus(); }} />}
         </>
       ) : !compact && (
       <div className="composer-understrip">
