@@ -1056,6 +1056,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     const col = colRef.current, scroller = ref.current;
     if (!col || !scroller) return;
     seenWidth.current = scroller.clientWidth;
+    const followInset = () => {
+      if (visibleRef.current && atBottom.current && restore.current === null && !stopLanding.current) stick(scroller);
+    };
+    scroller.addEventListener("transcript-inset-change", followInset);
     const ro = new ResizeObserver(() => {
       const el = ref.current; if (!el) return;
       const widthMoved = el.clientWidth !== seenWidth.current;
@@ -1073,7 +1077,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     });
     ro.observe(col);
     ro.observe(scroller);
-    return () => ro.disconnect();
+    return () => {
+      scroller.removeEventListener("transcript-inset-change", followInset);
+      ro.disconnect();
+    };
   }, []);
   useLayoutEffect(() => {
     widthSkip.current = skipRowsWhileWidthMoves(ref.current!, colRef.current!, wrap.current, () => atBottom.current);

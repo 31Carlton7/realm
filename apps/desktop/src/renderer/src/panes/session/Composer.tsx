@@ -1642,9 +1642,20 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const reserveTranscriptSpace = () => {
       const nextWrap = pane.querySelector<HTMLElement>(":scope > .transcript-wrap");
       if (nextWrap !== wrap) { clear(wrap); wrap = nextWrap; }
-      wrap?.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
-      wrap?.style.setProperty("--composer-stack-height", `${card?.offsetTop ?? 0}px`);
-      const col = wrap?.querySelector(":scope > .transcript > .transcript-col") ?? null;
+      const scroller = wrap?.querySelector(":scope > .transcript") ?? null;
+      if (wrap) {
+        const dockHeight = `${dock.offsetHeight}px`;
+        const stackHeight = `${card?.offsetTop ?? 0}px`;
+        if (wrap.style.getPropertyValue("--composer-dock-height") !== dockHeight
+          || wrap.style.getPropertyValue("--composer-stack-height") !== stackHeight) {
+          wrap.style.setProperty("--composer-dock-height", dockHeight);
+          wrap.style.setProperty("--composer-stack-height", stackHeight);
+          // The scroller's own resize observation can arrive on a later frame. Let it follow this
+          // inset before paint so the transcript and the moving tray stay together.
+          scroller?.dispatchEvent(new Event("transcript-inset-change"));
+        }
+      }
+      const col = scroller?.querySelector(":scope > .transcript-col") ?? null;
       if (col !== column) {
         if (column) observer.unobserve(column);
         if (col) observer.observe(col);
