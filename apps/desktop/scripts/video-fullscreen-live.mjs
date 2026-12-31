@@ -79,13 +79,14 @@ try {
       paths: [...node.querySelectorAll("svg path")].map((path) => path.getAttribute("d")),
     };
   })()`);
-  async function press(selector) {
-    const { x, y } = await page.eval(`(() => {
+  async function press(selector, scroll = false) {
+    const { x, y } = await until(() => page.eval(`(() => {
       const node = document.querySelector(${quoted(selector)});
-      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      if (!node) return null;
+      if (${scroll}) node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       const rect = node.getBoundingClientRect();
       return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-    })()`);
+    })()`), 5_000, selector);
     await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
     await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
@@ -95,28 +96,33 @@ try {
     await until(() => page.eval(`document.querySelector(${quoted(player + " video")})?.readyState >= 1`), 25_000, `${name} video`);
     const enter = button(player, "Full screen");
     const exit = button(player, "Exit full screen");
+    const inFullscreen = () => page.eval(`document.fullscreenElement?.matches(${quoted(player)}) === true`);
     for (const theme of ["dark", "light"]) {
       await page.eval(`(${getState})().setThemePref(${quoted(theme)})`);
       await until(() => page.eval(`document.documentElement.dataset.mode === ${quoted(theme)}`), 5_000, theme);
-      assert.equal((await readButton(enter)).tooltip, "Full screen (f)");
-      await press(enter);
-      await until(() => page.eval(`document.fullscreenElement?.matches(${quoted(player)})`), 8_000, "real DOM full screen");
-      const control = await until(() => readButton(exit), 5_000, "the exit control after fullscreenchange");
+      // The DOM updates before macOS finishes moving the window between Spaces.
+      await sleep(1_400);
+      assert.equal((await until(() => readButton(enter), 5_000, "the enter control")).tooltip, "Full screen (f)");
+      await press(enter, true);
+      const control = await until(async () => (await inFullscreen()) && readButton(exit), 8_000, "the exit control after fullscreenchange");
       assert.equal(control.tooltip, "Exit full screen (f)");
       assert(control.paths.length > 0);
       await sleep(550);
+      assert(await inFullscreen(), `${name} ${theme} left fullscreen before capture`);
       const strip = await page.eval(`(() => {
         const rect = document.querySelector(${quoted(player + " .video-controls")}).getBoundingClientRect();
         const y = Math.floor(rect.top) - 16;
         return { x: 0, y, width: innerWidth, height: innerHeight - y };
       })()`);
       await app.screenshot(path.join(out, `${name}-${theme}.png`), strip);
+      assert(await inFullscreen(), `${name} ${theme} left fullscreen during capture`);
       await press(exit);
       await until(() => page.eval("document.fullscreenElement === null"), 8_000, "exit via the button");
       assert.equal((await until(() => readButton(enter), 5_000, "the enter control after fullscreenchange")).label, "Full screen");
       facts.checks.push({ name, theme, ...control, entered: true, exited: true });
       console.log(`${name} ${theme}: entered and exited full screen`);
     }
+    await sleep(1_400);
   }
   await exercise("inline", "inline");
   await call("documents.openPath", { spaceId: fake.spaceId, environmentId: fake.environmentId, path: fixture, openedBy: fake.id });
