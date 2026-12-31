@@ -1358,7 +1358,11 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   app's mark, a command's own mark from the `/` list), drawn over the token's opening sigil, and the
   pill is a shadow outside the glyphs, so the painted run keeps every character's width. In the log,
   in your message, a teammate's or a reply, the same thing is the chip at rest and never a card: its
-  mark and name in the tone, a weight up from the words round it, no fill (the owner, 12-05). One that
+  mark and name in the tone, a weight up from the words round it, no fill (the owner, 12-05). Its mark
+  stands one spacing step from its name, the same on every kind and on a session link; a mark nearly
+  touching the name read as jammed (12-29). A teammate's mark is that teammate's own icon, the Lead's
+  star included, never the generic team glyph, and it is drawn as one picture per teammate however
+  many times a chat names it. One that
   opens something (a skill's page, a file, a session, a sub-agent) underlines its name under the
   pointer or the keyboard, and that line grows in on the hover rung rather than arriving, because he
   asked for it quick but not instant; a token with nothing to open has no underline and no hand. Links in
@@ -1870,6 +1874,12 @@ state change.
   Your own message's bubble keeps its shape in both faces: dark lays it on the raised fill, a step
   over the canvas and thinned with the pane as the prompter is, and light lays it on the hover step, because Codex light's raised fill and canvas
   are the same white and the bubble measured 1.01:1 against it.
+  What is in it is drawn as a reply's prose is: a quote, a list, bold, code with its head and Copy,
+  and a link to an app as its token (the owner, 12-29: a quote he sent read as raw `>` and `**`). It
+  once stayed plain text with its markers showing, to keep the words in the record as typed; the
+  record keeps them still, because Copy, Quote and what the agent is sent are the text as typed, and
+  only the drawing changed. The person's own line breaks hold, and a tag they typed is the characters
+  they typed, since neither was meant to vanish.
 - Running, waiting, stopped, and failed states must be readable without color alone.
 - A delegated task keeps the same role glyph while it runs and when its report lands. A running
   progress track shows completed checklist steps when the agent reports them. Without a checklist,

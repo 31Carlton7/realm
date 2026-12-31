@@ -1332,6 +1332,25 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".ch-mention").join(" ")).toContain("--chip-ink: var(--skill-ink, var(--accent-ink))");
   });
 
+  it("a token's mark stands one spacing step from its name, a teammate's own icon and a session link's alike", () => {
+    /* The owner, 12-29: the mark sat "very, very close" to the name. One step from the spacing scale for
+       every mark, so a session link, a skill and a teammate read alike. THE mutants: a written number
+       back on the mark, or a teammate's sigil left at the width of its `@`, which is the jammed gap. */
+    expect(bodiesFor(".msg-token-mark").join(" ")).toContain("margin-right: var(--sp-1-5)");
+    const sigil = bodiesFor(".msg-token-sigil").join(" ");
+    expect(sigil).toContain("width: 14px");
+    expect(sigil).toContain("margin-right: var(--sp-1-5)");
+    // The mark is the teammate's own picture, not the generic glyph masked in the token's ink.
+    const mark = bodiesFor(".msg-token-sigil::before").join(" ");
+    expect(mark).toContain("background: var(--teammate-mark) center / 14px no-repeat");
+    expect(mark).not.toContain("mask");
+  });
+
+  it("your own message lays out as markdown, not as the pre-wrapped text it once was", () => {
+    // marked writes a newline between blocks; kept, every quote and list would open with a blank line.
+    expect(bodiesFor(".msg-user.md").join(" ")).toContain("white-space: normal");
+  });
+
   it("a token that opens something underlines its name on the hover and exit rungs, and one that opens nothing does not", () => {
     /* The underline grows in rather than arriving (the owner, 12-05: "very quick and snappy, not
        instant"), and leaves faster than it came, as every exit does. It is keyed to a token that is a
@@ -2037,9 +2056,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The session's text column, measured by the docked prompter (Composer.tsx) so the card is its
       // width; the dock reads it with its old `100% - 48px` as the fallback.
       "--transcript-col-w",
-      // The `team` glyph a teammate's token in a reply is masked with (teammate-mentions.ts), written on
-      // the root from the glyph `Icon` draws, because a Pro build draws a different one.
-      "--msg-token-team",
+      // A teammate's own icon, the mark of its token in a reply or a message (teammate-mentions.ts),
+      // written on a rule per teammate because each teammate's picture is its own.
+      "--teammate-mark",
       // The Running tray's size (RunningTray.tsx): the person's width and list height, held to the
       // range in script, the sidebar's width less its inset while docked, measured off the column, the
       // room left above a prompter, and the docked tray's height the sidebar's list scrolls clear of.

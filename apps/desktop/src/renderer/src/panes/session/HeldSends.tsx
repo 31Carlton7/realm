@@ -1,13 +1,14 @@
 import type { SessionHeld } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useState } from "react";
+import { Markdown } from "./Markdown";
 
 /** The messages sent to a session's computer that have not reached it, as the person's own bubbles
  *  at the end of the transcript, each saying it waits. */
 export function HeldSends({ sends }: { sends: SessionHeld["sends"] }) {
   return sends.map((s) => (
     <div key={s.id} className="msg-user-row msg-held" data-held="">
-      {s.text && <div className="msg-user">{s.text}</div>}
+      {s.text && <Markdown className="msg-user" text={s.text} typed />}
       <div className="msg-user-meta"><span className="msg-held-note">Waiting to send</span></div>
     </div>
   ));
