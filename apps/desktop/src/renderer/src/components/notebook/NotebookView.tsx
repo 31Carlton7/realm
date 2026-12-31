@@ -1,6 +1,6 @@
 import { Icon } from "@realm/ui";
 import type { KernelState } from "@realm/contracts";
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { StoreApi } from "zustand";
 import { EmptyState } from "../EmptyState";
 import { Spinner } from "../Spinner";
@@ -16,6 +16,10 @@ import { useRichLibs } from "../../panes/session/rich/rich-libs";
 import { ansiToSpans, type AnsiColor, type AnsiSpan } from "./ansi";
 import { isNotebookProblem, parseNotebook, readOutputs, type NbCell, type NbOutput } from "./nbformat";
 import { notebookHtml, notebookLatex, notebookMarkdown, svgDataUrl, type PictureRoot } from "./notebook-html";
+import { editCells } from "./nbwrite";
+
+/** The documents pane's code editor, loaded the first time a cell is edited: the viewer never edits. */
+const CodeEditor = lazy(() => import("../../panes/documents/CodeEditor").then((m) => ({ default: m.CodeEditor })));
 
 /** Past this many lines an output folds in place, under a "Show all". */
 const FOLD_LINES = 40;
@@ -51,11 +55,17 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocal
  *
  * `path` is the file, absolute when it is known: a markdown cell's relative pictures are drawn from its
  * folder and nowhere else. `onShowSource` is the way out of a notebook that does not parse.
+ *
+ * With `onChange`, a code cell's source edits where it is read: a click in it opens the documents
+ * pane's code editor in its place, and each change comes back as the notebook's whole new text, with
+ * only that cell's source rewritten (nbwrite.ts). Only nbformat 4 is written; an older notebook stays
+ * read-only.
  */
-export function NotebookView({ text, path, onShowSource, scrollKey = null }: {
+export function NotebookView({ text, path, onShowSource, scrollKey = null, onChange }: {
   text: string;
   path: string | null;
   onShowSource?: () => void;
+  onChange?: (text: string) => void;
   /** Where the reader was, kept across a remount (`scroll-memory.ts`). */
   scrollKey?: string | null;
 }) {
@@ -71,6 +81,8 @@ export function NotebookView({ text, path, onShowSource, scrollKey = null }: {
   const near = useNearWatch(scroll, showsPage);
   const vars = useTerminalVars();
   const runner = useRunner(path, isNotebookProblem(parsed) ? [] : parsed.cells);
+  const editor = useCellEditor(text, !isNotebookProblem(parsed) && parsed.nbformat === 4 ? onChange : undefined,
+    isNotebookProblem(parsed) ? null : parsed.language);
 
   if (isNotebookProblem(parsed)) {
     return (
@@ -108,11 +120,13 @@ export function NotebookView({ text, path, onShowSource, scrollKey = null }: {
           </div>
         )}
         <RunnerContext.Provider value={runner}>
-          <NearContext.Provider value={near}>
-            {parsed.cells.map((cell, i) => (
-              <Cell key={cell.id} cell={cell} first={i === 0} startsNear={i < FIRST_CELLS} language={parsed.language} folder={folder} />
-            ))}
-          </NearContext.Provider>
+          <EditorContext.Provider value={editor}>
+            <NearContext.Provider value={near}>
+              {parsed.cells.map((cell, i) => (
+                <Cell key={cell.id} cell={cell} index={i} startsNear={i < FIRST_CELLS} language={parsed.language} folder={folder} />
+              ))}
+            </NearContext.Provider>
+          </EditorContext.Provider>
         </RunnerContext.Provider>
       </article>
       {tableTools}
@@ -136,7 +150,7 @@ type Runner = {
 
 const RunnerContext = createContext<Runner | null>(null);
 const NO_RUN: NotebookRun = { kernel: null, starting: false, setup: null, waiting: [], error: null, cells: {} };
-const NO_STORE = { subscribe: () => () => {}, getState: () => null } as unknown as StoreApi<AppState>;
+export const NO_STORE = { subscribe: () => () => {}, getState: () => null } as unknown as StoreApi<AppState>;
 
 /**
  * What runs this notebook's cells, or null where nothing can: a page drawn with no store (a test), or a
@@ -233,6 +247,37 @@ function SetupCard({ runner }: { runner: Runner }) {
       </div>
     </div>
   );
+}
+
+/* ── Editing a cell ──────────────────────────────────────────────────────── */
+
+type CellEditor = {
+  /** The cell whose code editor is open, one at a time, as in Jupyter's edit mode. */
+  editing: { id: string; at: number | "end" } | null;
+  edit(id: string, at: number | "end"): void;
+  stop(): void;
+  setSource(id: string, source: string): void;
+  /** The extension the cells' language is highlighted by. */
+  ext: string;
+};
+
+const EditorContext = createContext<CellEditor | null>(null);
+
+function useCellEditor(text: string, onChange: ((text: string) => void) | undefined, language: string | null): CellEditor | null {
+  const [editing, setEditing] = useState<CellEditor["editing"]>(null);
+  const latest = useRef({ text, onChange });
+  latest.current = { text, onChange };
+  const setSource = useCallback((id: string, source: string) => {
+    const { text: now, onChange: emit } = latest.current;
+    const next = editCells(now, new Map([[id, { source }]]));
+    if (next !== null && next !== now) emit?.(next);
+  }, []);
+  const ext = (language && LANGUAGE_EXT[language.toLowerCase()]) ?? "txt";
+  return useMemo(() => (onChange ? {
+    editing, setSource, ext,
+    edit: (id: string, at: number | "end") => setEditing({ id, at }),
+    stop: () => setEditing(null),
+  } : null), [onChange, editing, setSource, ext]);
 }
 
 /* ── Near the viewport ──────────────────────────────────────────────────── */
@@ -337,9 +382,10 @@ function Lines({ lines }: { lines: AnsiSpan[][] }) {
 
 /* ── Cells ──────────────────────────────────────────────────────────────── */
 
-function Cell({ cell, first, startsNear, language, folder }: {
-  cell: NbCell; first: boolean; startsNear: boolean; language: string | null; folder: PictureRoot;
+function Cell({ cell, index, startsNear, language, folder }: {
+  cell: NbCell; index: number; startsNear: boolean; language: string | null; folder: PictureRoot;
 }) {
+  const first = index === 0;
   const box = useRef<HTMLElement>(null);
   const near = useNear(box, startsNear);
   /* The first cell's paint, for the page's load to be measured by (notebook-viewer-live.mjs). Element
@@ -353,17 +399,37 @@ function Cell({ cell, first, startsNear, language, folder }: {
   const runner = useContext(RunnerContext);
   const runs = runner !== null && cell.kind === "code";
   const live = runs ? runner.run.cells[cell.id] : undefined;
-  /* ⇧↵ runs the cell and goes on to the next code cell, as in Jupyter. */
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (!runs || e.key !== "Enter" || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
-    e.preventDefault();
-    runner.runCells([cell]);
-    const cells = [...(box.current?.parentElement?.querySelectorAll<HTMLElement>(".nb-cell[data-kind=\"code\"]") ?? [])];
-    cells[cells.indexOf(box.current!) + 1]?.focus();
+  const editor = useContext(EditorContext);
+  const edits = editor !== null && cell.kind === "code";
+  const editing = edits && editor.editing?.id === cell.id;
+  /* Taken on the way down, before the cell's code editor sees it: ⇧↵ runs the cell rather than
+     breaking its line, and goes on to the next code cell, as in Jupyter. Escape leaves the editor for
+     the cell, and ↵ on the cell opens it. */
+  const onKeyDownCapture = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (runs && e.key === "Enter" && e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      runner.runCells([cell]);
+      const cells = [...(box.current?.parentElement?.querySelectorAll<HTMLElement>(".nb-cell[data-kind=\"code\"]") ?? [])];
+      cells[cells.indexOf(box.current!) + 1]?.focus();
+    } else if (editing && e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      editor.stop();
+      box.current?.focus();
+    } else if (edits && !editing && e.key === "Enter" && !e.shiftKey && e.target === box.current) {
+      e.preventDefault();
+      editor.edit(cell.id, "end");
+    }
+  };
+  /* Leaving the cell leaves its editor: what was typed is already in the notebook's text. */
+  const onBlur = (e: FocusEvent<HTMLElement>) => {
+    if (editing && !box.current?.contains(e.relatedTarget as Node | null)) editor.stop();
   };
   return (
     <section ref={box} className="nb-cell" data-kind={cell.kind} data-cell={cell.id}
-      tabIndex={runs ? -1 : undefined} onKeyDown={runs ? onKeyDown : undefined}>
+      tabIndex={runs || edits ? -1 : undefined} onKeyDownCapture={runs || edits ? onKeyDownCapture : undefined} onBlur={editing ? onBlur : undefined}>
       <div className="nb-gutter">
         <span className="nb-count" aria-hidden={cell.kind !== "code" || undefined}>
           {cell.kind === "code" ? `[${countOf(cell.count, live)}]` : ""}
@@ -377,7 +443,7 @@ function Cell({ cell, first, startsNear, language, folder }: {
       <div className="nb-body">
         {cell.kind === "markdown" ? <MarkdownBody source={cell.source} attachments={cell.attachments} folder={folder} near={near} />
           : cell.kind === "raw" ? <pre className="nb-raw">{cell.source}</pre>
-          : <CodeBody cell={cell} live={live} language={language} near={near} />}
+          : <CodeBody cell={cell} index={index} live={live} language={language} near={near} />}
       </div>
     </section>
   );
@@ -410,8 +476,15 @@ function HiddenFold({ what, children }: { what: string; children: ReactNode }) {
   );
 }
 
-function CodeBody({ cell, live, language, near }: { cell: Extract<NbCell, { kind: "code" }>; live: CellRun | undefined; language: string | null; near: boolean }) {
-  const source = <Source code={cell.source} language={language} near={near} />;
+function CodeBody({ cell, index, live, language, near }: {
+  cell: Extract<NbCell, { kind: "code" }>; index: number; live: CellRun | undefined; language: string | null; near: boolean;
+}) {
+  const editor = useContext(EditorContext);
+  const at = editor?.editing?.id === cell.id ? editor.editing.at : null;
+  const source = editor && at
+    ? <SourceEditor code={cell.source} language={language} near={near} editor={editor} id={cell.id} index={index} at={at} />
+    : <Source code={cell.source} language={language} near={near}
+        onEdit={editor ? (point) => editor.edit(cell.id, point) : undefined} />;
   // Once the cell has run here, what the kernel sent replaces what the file holds.
   const shown = useMemo(() => (live ? readOutputs(live.outputs.map((o) => o.output)) : cell.outputs), [live, cell.outputs]);
   const outputs = shown.length > 0 && (
@@ -429,7 +502,11 @@ function CodeBody({ cell, live, language, near }: { cell: Extract<NbCell, { kind
 
 /** The document's fenced panel: the code highlighted by the notebook's language once it is near, the
  *  copy control in its head under the pointer, no line numbers and no wrap. */
-function Source({ code, language, near }: { code: string; language: string | null; near: boolean }) {
+function Source({ code, language, near, onEdit }: {
+  code: string; language: string | null; near: boolean;
+  /** A click in the code opens its editor there; a drag that selects some of it does not. */
+  onEdit?: (at: number | "end") => void;
+}) {
   const libs = useRichLibs();
   const html = useMemo(() => (near ? highlightToHtml(code, language) : null), [near, code, language, libs]);
   const [copied, setCopied] = useState(false);
@@ -452,12 +529,41 @@ function Source({ code, language, near }: { code: string; language: string | nul
             </button>
           </div>
         </div>
-        <pre>{html === null
+        <pre onClick={onEdit ? (e: MouseEvent) => { if (window.getSelection()?.isCollapsed !== false) onEdit(offsetAt(e.currentTarget, e.clientX, e.clientY)); } : undefined}
+          data-editable={onEdit ? true : undefined}>{html === null
           ? <code className="hljs">{code}</code>
           : <code className={language ? `hljs language-${language.toLowerCase().replace(/[^\w+-]/g, "")}` : "hljs"} dangerouslySetInnerHTML={{ __html: html }} />}
         </pre>
       </div>
     </div>
+  );
+}
+
+/** How far into the code a click fell, as the character the caret goes before: read off the code as
+ *  drawn, which is already laid out, where the editor that replaces it is not. */
+function offsetAt(pre: Element, x: number, y: number): number | "end" {
+  const at = document.caretPositionFromPoint?.(x, y);
+  if (!at || !pre.contains(at.offsetNode)) return "end";
+  const before = document.createRange();
+  before.setStart(pre, 0);
+  before.setEnd(at.offsetNode, at.offset);
+  return before.toString().length;
+}
+
+/** A cell's source in the documents pane's code editor, in the same fenced panel: no line numbers, the
+ *  notebook's language, the caret where the click was. Until the editor has loaded, the code as read. */
+function SourceEditor({ code, language, near, editor, id, index, at }: {
+  code: string; language: string | null; near: boolean; editor: CellEditor; id: string; index: number; at: number | "end";
+}) {
+  return (
+    <Suspense fallback={<Source code={code} language={language} near={near} />}>
+      <div className="md">
+        <div className="md-code nb-source" data-editing>
+          <CodeEditor path={`cell.${editor.ext}`} label={`Edit cell ${index + 1}`} text={code} lineNumbers={false} focusAt={at}
+            onChange={(source) => editor.setSource(id, source)} />
+        </div>
+      </div>
+    </Suspense>
   );
 }
 
