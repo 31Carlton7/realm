@@ -244,7 +244,7 @@ import { UsageService } from "./usage/service";
 import { CloudSpendService } from "./cloud-spend/service";
 import { ForkService } from "./sessions/fork";
 import { FailoverService } from "./sessions/failover";
-import { ImportService } from "./import/service";
+import { ImportService, recoverSessionImports } from "./import/service";
 import { defaultRoots } from "./import/sources";
 import { RpcServer } from "./rpc/server";
 import type { ServerOwner } from "./rpc/cli-methods";
@@ -1110,6 +1110,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // remove outside of — so it is given the home rather than deriving one.
   const worktrees = new WorktreeService(opts.home);
   const sessionsStore = new SessionsStore(db);
+  recoverSessionImports(db, sessionsStore);
   const settings = new SettingsStore(db);
   const gcloudCli = opts.gcloud ?? gcloud;
   const gcp = new GcpProvider(gcloudCli, () => { const p = settings.get(GCP_PROJECT_KEY); return typeof p === "string" ? p : null; });

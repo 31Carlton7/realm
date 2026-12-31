@@ -271,7 +271,7 @@ export class LibraryFilesStore {
       SELECT name FROM library_files WHERE profile_id = ? AND path = ?
       UNION ALL
       SELECT a.name FROM artifacts a JOIN sessions s ON s.id = a.session_id JOIN spaces sp ON sp.id = s.space_id
-        WHERE sp.profile_id = ? AND a.path = ?
+        WHERE sp.profile_id = ? AND a.path = ? AND s.status != 'importing'
       LIMIT 1`).get(profileId, path, profileId, path) as { name: string } | undefined;
     if (listed) return { name: listed.name, digest };
     const same = this.db.prepare("SELECT id, name, path FROM library_files WHERE profile_id = ? AND digest = ?").all(profileId, digest) as { id: string; name: string; path: string }[];

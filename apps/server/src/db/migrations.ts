@@ -140,6 +140,17 @@ export const libraryViewsMigration = `
  *  column exists; the SQL differs from the original only so the two keys stay apart. */
 const sessionForkedFromSeqRepairMigration = "ALTER TABLE sessions ADD COLUMN forked_from_seq INTEGER; -- repair";
 
+const sessionImportEnvironmentMigration = `
+  DROP TRIGGER IF EXISTS sessions_environment_required_insert;
+  DROP TRIGGER IF EXISTS sessions_environment_required_update;
+  CREATE TRIGGER sessions_environment_required_insert BEFORE INSERT ON sessions
+    WHEN NEW.environment_id IS NULL AND NEW.status != 'importing'
+    BEGIN SELECT RAISE(ABORT, 'sessions.environment_id is required'); END;
+  CREATE TRIGGER sessions_environment_required_update BEFORE UPDATE OF environment_id, status ON sessions
+    WHEN NEW.environment_id IS NULL AND NEW.status != 'importing'
+    BEGIN SELECT RAISE(ABORT, 'sessions.environment_id is required'); END;
+`;
+
 export const migrations: string[] = [
   // v1
   `
@@ -1687,6 +1698,13 @@ export const migrations: string[] = [
   agentViewsMigration,
   sessionForkedFromSeqRepairMigration,
   libraryViewsMigration,
+  `
+  CREATE TABLE IF NOT EXISTS session_import_spaces (
+    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
+    updated_at INTEGER NOT NULL
+  );
+  `,
+  sessionImportEnvironmentMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1719,6 +1737,7 @@ export const migrationAdds = new Map<string, [string, string]>([
  *  database that lacks one. `openDatabase` records it as applied without running it: SQL alone cannot
  *  skip a statement that names a missing column. */
 export const migrationReads = new Map<string, [string, string][]>([
+  [sessionImportEnvironmentMigration, [["sessions", "environment_id"], ["sessions", "status"]]],
   [goalModeMigration, [["sessions", "permission_mode"], ["session_goals", "status"]]],
   [sessionHostMigration, [["sessions", "id"]]],
   [dropDictationCleanUpMigration, [["settings", "value_json"]]],

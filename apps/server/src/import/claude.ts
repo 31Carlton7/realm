@@ -1,5 +1,5 @@
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
-import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, str, toMs, type ParsedTranscript } from "./transcript";
+import { EVENTS_MAX, arr, clipTool, clipToolInput, collectTranscript, rec, str, titleTracker, toMs, type InitialMeta, type ParsedTranscript, type TranscriptSummary } from "./transcript";
 
 /**
  * `~/.claude/projects/<encoded-cwd>/<sessionId>.jsonl` — the Claude CLI's own transcript, one JSON
@@ -15,11 +15,15 @@ import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, str, toMs
  * The two title lines ARE read, because they are the CLI's own answer to "what is this conversation",
  * and a hand-set title beats anything derived from the first message.
  */
-export function parseClaudeTranscript(rows: Iterable<Record<string, unknown>>, now: number): ParsedTranscript | null {
-  const events: SessionEvent[] = [];
+export function* claudeTranscriptEvents(
+  rows: Iterable<Record<string, unknown>>,
+  now: number,
+  initial?: InitialMeta,
+): Generator<SessionEvent, TranscriptSummary | null> {
+  const titles = titleTracker();
   let sessionId = "", cwd = "", model: string | null = null;
   let aiTitle = "", customTitle = "";
-  let startedAt = 0, updatedAt = 0, messages = 0;
+  let startedAt = 0, updatedAt = 0, messages = 0, eventCount = 0;
   let truncated = false;
 
   for (const row of rows) {
@@ -27,8 +31,8 @@ export function parseClaudeTranscript(rows: Iterable<Record<string, unknown>>, n
     // Identity is repeated on nearly every line; the first line to carry it wins, and later lines
     // cannot move it. A resumed session keeps its original id and cwd, which is what makes the id a
     // stable dedup key across re-scans.
-    if (!sessionId) sessionId = str(row.sessionId);
-    if (!cwd) cwd = str(row.cwd);
+    if (!sessionId) { sessionId = str(row.sessionId); if (sessionId && initial) initial.providerSessionId = sessionId; }
+    if (!cwd) { cwd = str(row.cwd); if (cwd && initial) initial.cwd = cwd; }
     if (type === "ai-title") { aiTitle = str(row.aiTitle) || aiTitle; continue; }
     if (type === "custom-title") { customTitle = str(row.customTitle) || customTitle; continue; }
     if (type !== "user" && type !== "assistant") continue;
@@ -39,10 +43,10 @@ export function parseClaudeTranscript(rows: Iterable<Record<string, unknown>>, n
 
     const msg = rec(row.message);
     const ts = toMs(row.timestamp, updatedAt || now);
-    if (!startedAt) startedAt = ts;
+    if (!startedAt) { startedAt = ts; if (initial) initial.startedAt = startedAt; }
     updatedAt = Math.max(updatedAt, ts);
-    if (!model) { const m = str(msg.model); if (m) model = m; }
-    const messageId = str(msg.id) || str(row.uuid) || `import-${events.length}`;
+    if (!model) { const m = str(msg.model); if (m) { model = m; if (initial) initial.model = model; } }
+    const messageId = str(msg.id) || str(row.uuid) || `import-${eventCount}`;
 
     const content = msg.content;
     // A bare string is the API's short form for a single text block, and the CLI still writes it for
@@ -52,45 +56,51 @@ export function parseClaudeTranscript(rows: Iterable<Record<string, unknown>>, n
     for (const raw of blocks) {
       const b = rec(raw);
       const kind = str(b.type);
+      let event: SessionEvent | null = null;
       if (kind === "text") {
         const t = str(b.text);
         if (t.trim() === "") continue;
-        if (type === "user") { events.push(sessionEvent("user_message", { text: t, attachments: [] }, ts)); messages++; }
-        else { events.push(sessionEvent("assistant_text", { messageId, text: t }, ts)); messages++; }
+        if (type === "user") { event = sessionEvent("user_message", { text: t, attachments: [] }, ts); messages++; }
+        else { event = sessionEvent("assistant_text", { messageId, text: t }, ts); messages++; }
       } else if (kind === "thinking") {
         const t = str(b.thinking) || str(b.text);
-        if (t.trim() !== "") events.push(sessionEvent("thinking", { messageId, text: t }, ts));
+        if (t.trim() !== "") event = sessionEvent("thinking", { messageId, text: t }, ts);
       } else if (kind === "tool_use") {
-        events.push(sessionEvent("tool_call", {
+        event = sessionEvent("tool_call", {
           toolUseId: str(b.id) || messageId, name: str(b.name) || "tool",
           input: clipToolInput(b.input), parentToolUseId: null,
-        }, ts));
+        }, ts);
       } else if (kind === "tool_result") {
-        events.push(sessionEvent("tool_result", {
+        event = sessionEvent("tool_result", {
           toolUseId: str(b.tool_use_id), content: clipTool(toolResultText(b.content)), isError: b.is_error === true,
-        }, ts));
+        }, ts);
       } else if (kind === "image") {
         // An image block has no text to carry and Realm's `user_message` attachments want a real
         // path, which the transcript does not keep (the bytes are inline base64). Recorded as a
         // one-line placeholder so the turn is not silently missing from the imported conversation.
-        events.push(sessionEvent(type === "user" ? "user_message" : "assistant_text",
-          type === "user" ? { text: "[image]", attachments: [] } : { messageId, text: "[image]" }, ts));
+        event = sessionEvent(type === "user" ? "user_message" : "assistant_text",
+          type === "user" ? { text: "[image]", attachments: [] } : { messageId, text: "[image]" }, ts);
+      }
+      if (event) {
+        titles.observe(event);
+        eventCount++;
+        yield event;
       }
     }
-    if (events.length >= EVENTS_MAX) { truncated = true; break; }
+    if (eventCount >= EVENTS_MAX) { truncated = true; break; }
   }
 
-  if (!sessionId || events.length === 0) return null;
+  if (!sessionId || eventCount === 0) return null;
   if (truncated) {
-    events.push(sessionEvent("error", {
+    yield sessionEvent("error", {
       message: `Realm imported the first ${EVENTS_MAX.toLocaleString("en-US")} events of this transcript; the rest is still in the source file.`,
-    }, updatedAt || now));
+    }, updatedAt || now);
   }
   return {
     providerSessionId: sessionId,
     cwd,
-    title: customTitle || aiTitle || fallbackTitle(events),
-    events, messages,
+    title: customTitle || aiTitle || titles.fallbackTitle(),
+    messages,
     startedAt: startedAt || now,
     updatedAt: updatedAt || startedAt || now,
     // The Claude CLI records `entrypoint` (`sdk-ts` when a program drove it) but not WHICH program,
@@ -99,7 +109,12 @@ export function parseClaudeTranscript(rows: Iterable<Record<string, unknown>>, n
     // `providerSessionId` is what actually keeps Realm's own sessions from being re-imported.
     fromRealm: false,
     model,
+    firstMessage: titles.firstMessage(),
   };
+}
+
+export function parseClaudeTranscript(rows: Iterable<Record<string, unknown>>, now: number): ParsedTranscript | null {
+  return collectTranscript(claudeTranscriptEvents(rows, now));
 }
 
 /** A `tool_result` block's content: a string, or the API's block-list form. Non-text blocks in that

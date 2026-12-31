@@ -164,7 +164,7 @@ export class SearchService {
       FROM search_index
       JOIN sessions s ON s.id = search_index.ref
       JOIN spaces sp ON sp.id = s.space_id
-      WHERE search_index MATCH ? AND search_index.kind = 'session' AND ${where}
+      WHERE search_index MATCH ? AND search_index.kind = 'session' AND s.status != 'importing' AND ${where}
       ORDER BY bm25(search_index) LIMIT ?`)
       .all(MARK_START, MARK_END, expr, id, limit * 4) as SessionRow[];
     const seen = new Set<string>();

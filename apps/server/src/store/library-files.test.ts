@@ -127,6 +127,17 @@ describe("adding files to the Library", () => {
     expect(rows(db)).toBe(2);
   });
 
+  it("adds a file even if an unpublished import indexed the same path", async () => {
+    const { db, profile, session, events, files, put } = fresh();
+    const path = put("draft.md", "output from history");
+    db.prepare("UPDATE sessions SET status = 'importing' WHERE id = ?").run(session.id);
+    events.append(session.id, write(path));
+    expect(db.prepare("SELECT path FROM artifacts WHERE session_id = ?").get(session.id)).toEqual({ path });
+    const result = await files.add({ profileId: profile.id, paths: [path] });
+    expect(result.added.map((entry) => entry.name)).toEqual(["draft.md"]);
+    expect(result.skipped).toEqual([]);
+  });
+
   it("puts a copy deleted from the folder by hand back, rather than calling it already there", async () => {
     const { db, profile, files, put } = fresh();
     const src = put("scan.pdf", "%PDF-1.7");

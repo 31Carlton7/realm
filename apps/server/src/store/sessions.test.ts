@@ -21,6 +21,32 @@ function fresh() {
 const input = (spaceId: string, environmentId: string) => ({ spaceId, projectId: null, agentKind: "fake" as const, model: null, effort: null, permissionMode: "default", environmentId, title: "New session" });
 
 describe("SessionsStore + SessionEventsStore", () => {
+  it("keeps unfinished imports out of the page and every level of the subagent tree", () => {
+    const { db, space, env } = fresh();
+    try {
+      const sessions = new SessionsStore(db);
+      const childOf = (sessionId: string) => sessions.create({
+        ...input(space.id, env.id), dispatchedBy: { kind: "agent_run", sessionId },
+      });
+      const root = sessions.create(input(space.id, env.id));
+      const child = childOf(root.id);
+      const nested = childOf(child.id);
+      const leaf = childOf(nested.id);
+      const staged = [childOf(root.id), childOf(child.id), childOf(nested.id)];
+      for (const row of staged) db.prepare("UPDATE sessions SET status = 'importing' WHERE id = ?").run(row.id);
+      const page = sessions.dispatchedPage(root.id, ["agent_run"], { limit: 1 });
+      expect(page.children.map((row) => row.id)).toEqual([child.id]);
+      expect(page.total).toBe(1);
+      expect(page.nextBefore).toBeNull();
+      for (const rows of [page.nested, sessions.dispatchedTree(child.id, ["agent_run"])]) {
+        expect(rows.get(child.id)?.map((row) => row.id)).toEqual([nested.id]);
+        expect(rows.get(nested.id)?.map((row) => row.id)).toEqual([leaf.id]);
+      }
+    } finally {
+      db.close();
+    }
+  });
+
   it("creates a session, appends events with increasing seq, lists after seq, updates status/lastEventSeq", () => {
     const { db, space, env } = fresh(); const s = new SessionsStore(db); const ev = new SessionEventsStore(db);
     const sess = s.create(input(space.id, env.id));
