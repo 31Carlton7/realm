@@ -237,6 +237,7 @@ async function runTurn(id, sessionId, prompt) {
   else if (text.includes("PERMIT2")) await Promise.all([permitTurn(sessionId, 0), permitTurn(sessionId, 1)]);
   else if (text.includes("PERMITEDIT")) await permitTurn(sessionId, 0, "edit");
   else if (text.includes("PERMITOTHER")) await permitTurn(sessionId, 0, "other");
+  else if (text.includes("PERMITREPORT")) { await permitTurn(sessionId, 0); message(sessionId, "FINAL: permitted"); }
   else if (text.includes("PERMIT")) await permitTurn(sessionId, 0);
   else if (text.includes("PLAN")) {
     // ACP's plan is a FULL replacement each time (§3.1), so the second send is a revision of the

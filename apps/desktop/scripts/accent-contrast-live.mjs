@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9282), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8842);
@@ -215,7 +216,7 @@ async function face(c, name) {
   // The session: permission card + prompter.
   await evalIn(c, `(() => { document.querySelector('.settings-page-pane') && window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
   await sleep(500);
-  await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); if (ta) __live.setInput(ta, "Draft only — never sent"); return true; })()`);
+  await evalIn(c, `${prompter().present()} && ${prompter().setDraft("Draft only — never sent")}`);
   await sleep(400);
   const session = await shot(c, `${name}-session`);
   const rows = [];

@@ -459,6 +459,10 @@ export type Api = TeammatesApi & {
   promoteSkill(spaceId: string, id: string): Promise<void>;
   /** `skills.demote` — pin a profile-scoped skill to `spaceId` alone. */
   demoteSkill(spaceId: string, id: string): Promise<void>;
+  /** `skills.updateBundled` — take Realm's newer version of an edited bundled skill. */
+  updateBundledSkill(id: string): Promise<void>;
+  /** `skills.keepEdited` — keep the edited copy and stop offering this version. */
+  keepEditedSkill(id: string): Promise<void>;
   /** `mcp.test` — a live connection attempt from realm-server; resolves reached/failed with a sentence.
    *  The rest of the MCP surface is declared with the gateway methods further down. */
   testMcpServer(id: string): Promise<McpTestResult>;
@@ -2986,6 +2990,9 @@ export type AppState = TeammatesSlice & {
   promoteSkill(spaceId: string, id: string): Promise<void>;
   /** Pin a profile-scoped skill to `spaceId` alone (W4's "Move to this space"), then re-read. */
   demoteSkill(spaceId: string, id: string): Promise<void>;
+  /** Take or decline Realm's newer version of an edited bundled skill, then re-read `spaceId`. */
+  updateBundledSkill(spaceId: string, id: string): Promise<void>;
+  keepEditedSkill(spaceId: string, id: string): Promise<void>;
   /** `mcp.test`, resolved to the caller: the result is per-click UI state, not store state. The rest of
    *  the MCP actions live with the gateway slice below (`refreshMcpServers` and friends). */
   testMcpServer(id: string): Promise<McpTestResult>;
@@ -8656,6 +8663,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       async demoteSkill(spaceId, id) {
         await api.demoteSkill(spaceId, id);
+        await get().refreshSkills(spaceId);
+      },
+      async updateBundledSkill(spaceId, id) {
+        await api.updateBundledSkill(id);
+        await get().refreshSkills(spaceId);
+      },
+      async keepEditedSkill(spaceId, id) {
+        await api.keepEditedSkill(id);
         await get().refreshSkills(spaceId);
       },
       testMcpServer: (id) => api.testMcpServer(id),

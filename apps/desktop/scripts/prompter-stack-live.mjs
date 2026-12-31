@@ -1,6 +1,6 @@
 /**
  * Live check and captures for what stacks over the prompter: the queued messages and the sub-agents
- * the session waits on, folded to one line that opens into two tabs.
+ * the session waits on, in a tray with a pill disclosure.
  *
  *   pnpm build && node apps/desktop/scripts/prompter-stack-live.mjs
  *
@@ -16,8 +16,8 @@
  * Each width also measures the line and the open head against the stack's edges and the card under it,
  * presses them with the real pointer and the keyboard, and shoots both under the pointer (`box-*` rows and
  * shots). LIVE_FILM=header records the head being clicked open and shut with a drawn pointer instead.
- * Each width also presses the folded line's chevron twice with the pointer still, which must send nothing
- * and fold the box, then moves the pointer and presses the same row button, which must work. Return on a
+ * Each width also presses the pill's chevron twice with the pointer still, which must send nothing,
+ * then moves the pointer and presses a row button, which must work. Return on a
  * row's button must work too, straight after a click opened the box.
  * On CI, where only LIVE_PARTS reaches the check, three more parts stand for these: "box" runs the box
  * alone, "filmheader" films the head, and "before" tags the run before.
@@ -35,7 +35,7 @@ import os from "node:os";
 import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { openFakeSession, setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-prompter-stack-live");
 const PARTS = (process.env.LIVE_PARTS ?? "wide,420").split(",").map((p) => p.trim()).filter(Boolean);
@@ -171,12 +171,12 @@ async function seed({ queued = 0, restored = 0, others = 0, agents = [] }, id = 
   await sleep(700);
 }
 
-const stackState = () => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); if (!s) return null;
-  const line = s.querySelector(".prompter-stack-line");
+const stackState = () => ev(`(() => { const s = document.querySelector(".prompter-stack"); if (!s) return null;
+  const line = document.querySelector(".prompter-stack-pill");
   return { open: s.hasAttribute("data-open"), tab: s.dataset.tab, line: line?.textContent ?? null, tabs: [...s.querySelectorAll('[role="tab"]')].map((t) => t.textContent),
     selected: s.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? null, height: Math.round(s.getBoundingClientRect().height) }; })()`);
 async function unfold() {
-  await ev(`(() => { [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0)?.click(); return true; })()`);
+  await ev(`(() => { [...document.querySelectorAll(".prompter-stack-pill")].find((e) => e.getBoundingClientRect().width > 0)?.click(); return true; })()`);
   await sleep(700);
 }
 /* Before this fix a Fold button in the head shut the sheet; since, the line does, open as folded. */
@@ -192,7 +192,7 @@ async function pickTab(name) {
 
 /* Every row's own fill, the line between rows, and the needs-you ink against the stack's fill. */
 const measureRows = () => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); if (!s) return null;
-  const rows = [...s.querySelectorAll(".stack-agent:not([hidden]), .composer-queue-item")].filter((r) => r.getBoundingClientRect().height > 0);
+  const rows = [...s.querySelectorAll(".stack-agent:not([hidden]), .composer-queue-item")].filter((r) => !r.closest("[inert]") && r.getBoundingClientRect().height > 0);
   const fills = rows.map((r) => { const body = r.querySelector(".queue-item-body") ?? r; return [getComputedStyle(r).backgroundColor, getComputedStyle(body).backgroundColor]; })
     .flat().filter((c) => c !== "rgba(0, 0, 0, 0)" && c !== "transparent");
   const lines = rows.map((r) => getComputedStyle(r).borderTopWidth + " " + getComputedStyle(r).borderTopStyle);
@@ -216,12 +216,12 @@ async function narrow(px) {
 
 /* Every piece of text in the stack's line or head is one line inside the stack's box, and the fold control is
    inside it too. `where` is the line or the open head. */
-const oneLine = (where) => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); const box = s?.querySelector(${js(where)});
+const oneLine = (where) => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); const box = document.querySelector(${js(where)});
   if (!box || box.getBoundingClientRect().height === 0) return null; const r = box.getBoundingClientRect(); const out = [];
   const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) { if (!n.nodeValue.trim()) continue; const range = document.createRange(); range.selectNodeContents(n);
     const tops = new Set([...range.getClientRects()].filter((c) => c.width > 0).map((c) => Math.round(c.top))); if (tops.size > 1) out.push(n.nodeValue.trim()); }
-  const fold = [...s.querySelectorAll(".prompter-stack-fold, .prompter-stack-end")].find((e) => e.getBoundingClientRect().width > 0); const f = fold?.getBoundingClientRect();
+  const fold = box.matches(".prompter-stack-pill") ? box.lastElementChild : s?.querySelector(".prompter-stack-end"); const f = fold?.getBoundingClientRect();
   return { text: box.textContent, height: Math.round(r.height), wrapped: out, over: box.scrollWidth > box.clientWidth + 1, overPx: box.scrollWidth - box.clientWidth,
     foldInside: !!f && f.width > 0 && f.right <= r.right + 1 && f.left >= r.left - 1 }; })()`);
 
@@ -249,7 +249,7 @@ async function shootMix(t, width, mix) {
   }
   await crop(`${tag}-folded`);
   if (width !== "wide") {
-    const l = await oneLine(".prompter-stack-line");
+    const l = await oneLine(".prompter-stack-pill");
     row(`${tag} folded: "${l?.text}" is one line, inside its box, chevron inside`, l && l.wrapped.length === 0 && !l.over && l.foldInside, l);
   }
   if (BEFORE) {
@@ -334,7 +334,7 @@ const edges = () => ev(`(() => { const s = ${STACK}; if (!s) return null; const 
   const card = s.nextElementSibling.getBoundingClientRect(); const open = s.hasAttribute("data-open");
   const hl = [...s.querySelectorAll(".prompter-stack-line, .prompter-stack-head")].find((e) => e.getBoundingClientRect().height > 0 && (open ? true : e.matches(".prompter-stack-line")));
   const h = hl.getBoundingClientRect(); const r1 = (v) => Math.round(v * 10) / 10;
-  const rows = [...s.querySelectorAll(".composer-queue-item, .stack-agent")].filter((e) => e.getBoundingClientRect().height > 0);
+  const rows = [...s.querySelectorAll(".composer-queue-item, .stack-agent")].filter((e) => !e.closest("[inert]") && e.getBoundingClientRect().height > 0);
   const last = rows.at(-1)?.getBoundingClientRect(); const strip = s.previousElementSibling?.getBoundingClientRect();
   return { open, by: hl.className, top: r1(h.top - sr.top), left: r1(h.left - sr.left), right: r1(sr.right - h.right), bottom: r1(card.top - h.bottom),
     underLast: last ? r1(card.top - last.bottom) : null, height: r1(h.height), width: r1(h.width), radius: getComputedStyle(hl).borderTopLeftRadius,
@@ -350,9 +350,10 @@ const headPoints = () => ev(`(() => { const s = ${STACK}; const head = s.querySe
 const at = (p) => ev(`(() => { const e = document.elementFromPoint(${p.x}, ${p.y}); const b = e?.closest("button");
   return { el: e ? e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.split(" ").join(".") : "") : null,
     button: b ? (b.getAttribute("aria-label") ?? b.textContent.trim()).slice(0, 40) : null, cls: b?.className ?? null }; })()`);
-const lineState = () => ev(`(() => { const s = ${STACK}; const l = s.querySelector(".prompter-stack-line");
-  return { open: s.hasAttribute("data-open"), hover: !!l?.matches(":hover"), fill: l ? getComputedStyle(l).backgroundColor : null, focused: document.activeElement === l,
-    expanded: l?.getAttribute("aria-expanded") ?? null, title: l?.getAttribute("title") ?? null, tab: s.dataset.tab, nested: !!s.querySelector("button button") }; })()`);
+const lineState = () => ev(`(() => { const s = document.querySelector(".prompter-stack"); const l = s.querySelector(".prompter-stack-line"); const pill = document.querySelector(".prompter-stack-pill");
+  const toggle = s.hasAttribute("data-open") ? l : pill;
+  return { open: s.hasAttribute("data-open"), hover: !!l?.matches(":hover"), fill: l ? getComputedStyle(l).backgroundColor : null, focused: document.activeElement === toggle,
+    expanded: toggle?.getAttribute("aria-expanded") ?? null, title: l?.getAttribute("title") ?? null, tab: s.dataset.tab, nested: !!s.querySelector("button button") }; })()`);
 async function moveTo(p) { await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y }); await sleep(350); }
 async function press(p) {
   await moveTo(p);
@@ -369,14 +370,14 @@ async function key(k, code, vk, text) {
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
   await sleep(700);
 }
-const lineCentre = () => ev(`(() => { const r = ${STACK}.querySelector(".prompter-stack-line").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+const lineCentre = () => ev(`(() => { const r = document.querySelector(".prompter-stack-pill").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
 
 /* Forced :hover rather than the pointer, which a capture clears (live-screenshot-drops-hover); cleared
    with the node id that set it. */
 let cssOn = false;
 async function shootHover(selector, name) {
   if (!cssOn) { await page.send("DOM.enable"); await page.send("CSS.enable"); cssOn = true; }
-  await ev(`(() => { document.querySelector("[data-shot]")?.removeAttribute("data-shot"); const e = [...${STACK}.querySelectorAll(${js(selector)})].find((x) => x.getBoundingClientRect().width > 0); e?.setAttribute("data-shot", ""); return !!e; })()`);
+  await ev(`(() => { document.querySelector("[data-shot]")?.removeAttribute("data-shot"); const e = [...document.querySelectorAll(${js(selector)})].find((x) => x.getBoundingClientRect().width > 0); e?.setAttribute("data-shot", ""); return !!e; })()`);
   const { root } = await page.send("DOM.getDocument", { depth: 0 });
   const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-shot]" });
   if (!nodeId) return;
@@ -391,22 +392,21 @@ async function shootHover(selector, name) {
    row's height leaves no button there (three queued at 420px), a button in view is pressed instead. The
    two store actions those buttons call are swapped for a list, so nothing is sent for real. */
 const ROW_BUTTON = ".queue-send, .stack-agent-open";
-const underChevron = [];
 async function secondPress(tag, mix) {
   await ev(`(() => { const st = ${STORE}; const { releaseQueuedPrompt, openAgentsTab } = st.getState(); window.__pressed = []; window.__real = { releaseQueuedPrompt, openAgentsTab };
     st.setState({ releaseQueuedPrompt: async (_, id) => { window.__pressed.push("send " + id); }, openAgentsTab: async (_, o) => { window.__pressed.push("open " + o?.childId); } }); return true; })()`);
   const pressed = () => ev(`window.__pressed`);
-  const chevron = await ev(`(() => { const r = ${STACK}.querySelector(".prompter-stack-end svg").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  const chevron = await ev(`(() => { const r = document.querySelector(".prompter-stack-pill").lastElementChild.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
   await press(chevron);
   const opened = await lineState();
   const under = await at(chevron);
   const onButton = /queue-send|stack-agent-open/.test(under.cls ?? "");
-  underChevron.push(onButton);
-  row(`${tag}: a press on the chevron opens the box (under the pointer: ${under.button ?? "no button"})`, opened.open && (onButton || !under.button), { opened, under });
+  row(`${tag}: a press on the chevron opens the box (under the pointer: ${under.button ?? "no button"})`, opened.open, { opened, under });
   await pressStill(chevron);
   const second = await lineState();
   const held = await pressed();
-  row(`${tag}: a second press with the pointer still does nothing to the row and folds the box`, !second.open && second.focused && held.length === 0, { second, held });
+  row(`${tag}: a second press with the pointer still activates no row`, held.length === 0 && (!onButton || !second.open), { second, held });
+  await fold();
   await pressStill(chevron);
   const again = await lineState();
   const target = onButton ? chevron : await ev(`(() => { const b = [...${STACK}.querySelectorAll(${js(ROW_BUTTON)})].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0)
@@ -417,7 +417,7 @@ async function secondPress(tag, mix) {
   row(`${tag}: once the pointer has moved, the first press on a row's button works`, again.open && works.length === 1 && works[0].startsWith(mix.queued && !mix.agents ? "send q" : "open "), { again, works });
   await fold();
   await press(chevron);
-  const focused = await ev(`(() => { window.__pressed = []; const b = [...${STACK}.querySelectorAll(${js(ROW_BUTTON)})].find((e) => e.getBoundingClientRect().width > 0); b?.focus({ preventScroll: true }); return !!b && document.activeElement === b; })()`);
+  const focused = await ev(`(() => { window.__pressed = []; const b = [...${STACK}.querySelectorAll(${js(ROW_BUTTON)})].find((e) => !e.closest("[inert]") && e.getBoundingClientRect().width > 0); b?.focus({ preventScroll: true }); return !!b && document.activeElement === b; })()`);
   await key("Enter", "Enter", 13, "\r");
   const keyed = await lineState();
   const sent = await pressed();
@@ -433,26 +433,17 @@ async function shootBox(t, width, mix) {
   await ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ sessionStatus: { ...s.sessionStatus, [${js(lead)}]: "running" } }); return true; })()`);
   await fold();
   await moveTo({ x: 5, y: 5 });
-  const closed = await edges();
-  const spot = await lineCentre();
-  console.log(`EDGES ${tag} closed ${JSON.stringify(closed)}`);
-  await shootHover(".prompter-stack-line", `${tag}-closed-hover`);
+  const closed = await oneLine(".prompter-stack-pill");
+  await shootHover(".prompter-stack-pill", `${tag}-closed-hover`);
   await unfold();
   const open = await edges();
   console.log(`EDGES ${tag} open ${JSON.stringify(open)}`);
-  // Where a second press at the folded line's spot lands with the sheet open, and at its chevron.
-  const second = await at(spot);
-  const lineRight = await ev(`(() => { const r = ${STACK}.getBoundingClientRect(); return r.right - 6 - 16; })()`);
-  const secondChevron = await at({ x: Math.round(lineRight), y: spot.y });
-  console.log(`MOVE ${tag} the head rose ${Math.round((open.headTop - closed.headTop) * 10) / 10}px; a second press at the line's middle lands on ${JSON.stringify(second)}, at its chevron on ${JSON.stringify(secondChevron)}`);
   await shootHover(BEFORE ? ".prompter-stack-fold" : ".prompter-stack-line", `${tag}-open-hover`);
   const idle = () => ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ sessionStatus: { ...s.sessionStatus, [${js(lead)}]: "idle" } }); return true; })()`);
   if (BEFORE) { await fold(); await idle(); return; }
   const six = (v) => Math.abs(v - 6) <= 0.5;
-  row(`${tag} folded: the highlight is 6px from the stack's top and sides and from the card`, closed && six(closed.top) && six(closed.left) && six(closed.right) && six(closed.bottom), closed);
-  row(`${tag} open: the head's highlight is 6px from the top and sides`, open && six(open.top) && six(open.left) && six(open.right) && /prompter-stack-line/.test(open.by), open);
-  row(`${tag} open: the head is the folded line's size and corner`, open && open.height === closed.height && open.width === closed.width && open.radius === closed.radius, { open, closed });
-  row(`${tag}: the strip above stands off the stack as it did (${closed?.stripGap}px)`, closed && (closed.stripGap === null || Math.abs(closed.stripGap - 6) <= 0.5), closed);
+  row(`${tag} folded: the pill fits`, closed && !closed.over && closed.foldInside, closed);
+  row(`${tag} open: the head's highlight is 6px from the top and sides`, open && six(open.top) && six(open.left) && six(open.right), open);
   // The pointer: the head's free run lights the line and folds it, a tab lights alone and only switches.
   // A tab's list is its own height and the stack grows up from the card, so the head moves with each
   // switch: every press is aimed afresh.
@@ -483,14 +474,14 @@ async function shootBox(t, width, mix) {
   const shut = await lineState();
   row(`${tag}: pressing the head's free run folds the sheet`, !shut.open && shut.expanded === "false", shut);
   await moveTo({ x: 5, y: 5 });
-  // The keyboard: the line takes focus, Return opens and Space folds, and focus never leaves it.
+  // The keyboard moves from the compact pill to the head and back.
   await fold();
-  await ev(`(() => { ${STACK}.querySelector(".prompter-stack-line").focus(); return true; })()`);
+  await ev(`(() => { document.querySelector(".prompter-stack-pill").focus(); return true; })()`);
   await key("Enter", "Enter", 13, "\r");
   const kOpen = await lineState();
   await key(" ", "Space", 32, " ");
   const kShut = await lineState();
-  row(`${tag}: Return opens and Space folds, focus on the one button throughout`, kOpen.open && kOpen.focused && kOpen.expanded === "true" && !kShut.open && kShut.focused && kShut.expanded === "false", { kOpen, kShut });
+  row(`${tag}: Return opens and focuses the head, Space folds and returns focus to the pill`, kOpen.open && kOpen.focused && kOpen.expanded === "true" && !kShut.open && kShut.focused && kShut.expanded === "false", { kOpen, kShut });
   await ev(`(() => { document.activeElement?.blur(); return true; })()`);
   await fold();
   await secondPress(tag, BOX_MIXES[mix]);
@@ -509,12 +500,12 @@ async function filmHeader() {
     Object.assign(c.style, { position: "fixed", left: "0", top: "0", zIndex: 2147483647, pointerEvents: "none", translate: "-3px -2px" });
     document.body.append(c); addEventListener("mousemove", (e) => { c.style.left = e.clientX + "px"; c.style.top = e.clientY + "px"; }, true); return true; })()`);
   const glide = async (from, to) => { for (let i = 1; i <= 12; i++) { await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from.x + ((to.x - from.x) * i) / 12, y: from.y + ((to.y - from.y) * i) / 12 }); await sleep(30); } };
-  const box = await ev(`(() => { const r = ${STACK}.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; })()`);
-  await page.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
+  const box = await ev(`(() => { const r = document.querySelector(".composer-dock").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; })()`);
+  await page.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
   let p = { x: box.x + box.w * 0.6, y: box.y - 120 };
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y }); await sleep(500);
   for (let round = 0; round < 2; round++) {
-    const c = await lineCentre(); const target = { x: box.x + box.w * (round ? 0.75 : 0.45), y: c.y };
+    const c = await lineCentre(); const target = c;
     await glide(p, target); p = target; await sleep(500);
     await press(p); await sleep(600);
     const head = await headPoints(); await glide(p, head.free); p = head.free; await sleep(500);
@@ -678,7 +669,7 @@ async function openFold(t) {
   await sleep(400);
   await startSampling();
   await clickAt(await lineCentre()); await sleep(900);
-  await clickAt(await lineCentre()); await sleep(900);
+  await clickAt((await headPoints()).free); await sleep(900);
   const s = await stopSampling();
   const tops = s.map((x) => x.top), rows = s.map((x) => x.row), scrolls = s.map((x) => x.scroll);
   const m = { frames: s.length, trayTravel: spread(tops), trayStep: r1(biggestStep(tops)), chatTravel: spread(rows), chatStep: r1(biggestStep(rows)), scroll: spread(scrolls),
@@ -723,7 +714,7 @@ async function filmTabs(t) {
     document.body.append(c); addEventListener("mousemove", (e) => { c.style.left = e.clientX + "px"; c.style.top = e.clientY + "px"; }, true); return true; })()`);
   const queued = await tabPoint("Queued"), agents = await tabPoint("Sub-agents");
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: agents.x, y: agents.y });
-  await page.send("Page.startScreencast", { format: "jpeg", quality: 90, everyNthFrame: 1 });
+  await page.send("Page.startScreencast", { format: "jpeg", quality: 90, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
   await sleep(600);
   for (const p of [queued, agents, queued, agents]) { await clickAt(p); await sleep(900); }
   for (const p of [queued, agents, queued, agents]) { await clickAt(p); await sleep(160); }
@@ -771,24 +762,18 @@ try {
   for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
   fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
   fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
-  await page.send("Page.reload", {});
-  await until(() => ev(`!!document.querySelector('.app')`), 30_000, "the app after the reload");
+  await ev(`(async () => { await ${STORE}.getState().refreshCustomThemes(); return true; })()`);
   await emulate();
   await ev(`window.realm.motion.set("off")`);
   await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
 
-  const [space] = await api.call("spaces.list", {});
-  await api.call("agents.probe", { force: false });
   const title = "Stack";
-  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title, permissionMode: "default" });
+  const session = await openFakeSession(page, api.call, title);
   lead = session.id;
-  await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(title)}))`), 20_000, "the session's row");
-  await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})).click(); return true; })()`);
-  await sleep(800);
   await api.call("sessions.send", { id: lead, text: "Build the stack.", attachments: [], mentions: [] });
   await sleep(2500);
   if (WIDTHS.some((w) => w.startsWith("peek"))) {
-    peeked = (await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: "Peeked", permissionMode: "default" })).session.id;
+    peeked = (await openFakeSession(page, api.call, "Peeked")).id;
     await api.call("sessions.send", { id: peeked, text: "Wait on the sub-agent.", attachments: [], mentions: [] });
     await sleep(2500);
     await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)}))?.click(); return true; })()`);
@@ -806,33 +791,13 @@ try {
       if (width !== "wide" && !BEFORE && !FILM_HEAD && !BOX_ONLY) {
         await seed(MIXES.many);
         await fold();
-        const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); const r = s?.querySelector(".prompter-stack-roll");
-          return s ? { over: s.scrollWidth > s.clientWidth + 1, you: r?.textContent ?? null, cut: !!r && r.scrollWidth > r.clientWidth + 1 } : null; })()`);
-        row(`${t} ${width}: the folded line fits its width`, clip && !clip.over, clip);
-        row(`${t} ${width}: "needs you" is whole on the folded line`, clip && !clip.cut && /needs you/.test(clip.you ?? ""), clip);
-        // The agent word is whole on the count's row or not drawn at all, and the roll starts within one gap of
-        // the last word drawn: never "8", an empty run where the word wrapped away, then "· 1 needs you".
-        for (const mix of ["many", "both"]) {
-          // A request the stack has not seen opens it, so fold it back to the line it measures.
-          await seed(MIXES[mix]);
-          await fold();
-          const gap = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0);
-            const part = s?.querySelector(".prompter-stack-agents"); const count = part?.querySelector(".prompter-stack-agent-count");
-            const word = part?.querySelector(".prompter-stack-agent-word"); const roll = part?.querySelector(".prompter-stack-roll");
-            if (!count || !word || !roll) return null;
-            const c = count.getBoundingClientRect(), w = word.getBoundingClientRect(), b = word.parentElement.getBoundingClientRect();
-            const shown = getComputedStyle(word).display !== "none";
-            const whole = shown && Math.abs(w.top - c.top) < 1 && w.right <= b.right + 1;
-            const end = shown ? w.right : c.right;
-            return { text: s.textContent, shown, whole, room: Math.round(roll.getBoundingClientRect().left - end), gap: parseFloat(getComputedStyle(part).columnGap) }; })()`);
-          row(`${t} ${width} ${mix}: "${gap?.text}" has the agent word whole or gone, and no gap before the roll (${gap?.room}px, gap ${gap?.gap}px)`,
-            gap && (gap.whole || !gap.shown) && gap.room <= gap.gap + 1, gap);
-        }
+        const clip = await oneLine(".prompter-stack-pill");
+        row(`${t} ${width}: the needs-you pill fits`, clip && !clip.over && /needs you/.test(clip.text), clip);
+
       }
     }
     await narrow(0);
   }
-  if (underChevron.length > 0) row("a second press on the chevron landed on a row's button in most boxes", underChevron.filter(Boolean).length > underChevron.length / 2, underChevron);
   if (FILM && !BEFORE) {
     await theme("rosepine");
     await film();

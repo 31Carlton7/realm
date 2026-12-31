@@ -349,7 +349,7 @@ try {
   await until(() => ev(`!!document.querySelector('.session-pane .composer-send[data-state="stop"]')`), 20_000, "the long turn running");
   await api.call("sessions.send", { id: busy, text: "Then fold these into the plan.", attachments: SHOTS.map((p) => ({ path: p, mime: "image/png" })), mentions: [], delivery: "queue" });
   await until(() => ev(`!!document.querySelector('.session-pane .prompter-stack')`), 10_000, "the queued message");
-  await ev(`(() => { document.querySelector('.session-pane .prompter-stack-line')?.click(); return true; })()`);
+  await ev(`(() => { document.querySelector('.session-pane .prompter-stack-pill')?.click(); return true; })()`);
   await sleep(4000);
   const queueRow = await behind(".session-pane .composer-queue-item .queue-files");
   row("a queued message's squares behind +N asked for no picture", queueRow.behind > 0 && queueRow.behindWithPicture === 0 && queueRow.shownWithPicture === queueRow.shown, queueRow);

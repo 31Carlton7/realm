@@ -334,10 +334,11 @@ export class AcpAdapter implements AgentAdapter {
     let modelDefault: string | null = null;
     /** `modes.currentModeId` at boot — `acpBuildMode`'s fallback when the agent has no `agent` id. */
     let bootModeId: string | null = null;
-    /** Full access, answered on Realm's side. ACP has no mode for it — mode ids are the agent's own —
-     *  so the lever Realm has is the permission request itself: under `bypassPermissions` each one is
-     *  allowed as it arrives and never becomes a card. Nothing in Realm offers an ACP session this
-     *  mode (`AGENT_SUPPORTS_PERMISSION_MODES`); a scheduled task's or a team role's run is what gets it. */
+    /** Full access, answered on Realm's side (`AGENT_SUPPORTS_FULL_ACCESS`). ACP has no mode for it
+     *  (mode ids are the agent's own), so the lever Realm has is the permission request itself: under
+     *  `bypassPermissions` each one is allowed as it arrives and never becomes a card. The session
+     *  picker still omits permission modes (`AGENT_SUPPORTS_PERMISSION_MODES`); a scheduled task, a
+     *  team role, or a Full-access lead's sub-agent is what gets it. */
     let fullAccess = opts.permissionMode === "bypassPermissions";
     /** Whether the next prompt carries `systemContext` (see `acpContextBlock`). Armed once per handle —
      *  one handle is one agent process — so the first prompt of a process carries it, a restart's new
