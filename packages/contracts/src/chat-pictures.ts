@@ -17,3 +17,16 @@ export const CHAT_PICTURES_COPY = {
   detail: "Thumbnails shows the pictures a reply names in one row. Cards lists them with their name and size.",
   options: { thumbnails: "Thumbnails", cards: "Cards" },
 } as const;
+
+/**
+ * Whether a tool call that reads a picture, a video or a PDF shows it small under its line (Settings ▸
+ * Appearance ▸ Sessions). On unless a person turned it off, so only a stored `false` reads as off.
+ */
+export const TOOL_THUMBNAILS_KEY = "sessions.toolThumbnails";
+export const TOOL_THUMBNAILS_DEFAULT = true;
+export const toolThumbnails = (raw: unknown): boolean => raw !== false;
+
+export const TOOL_THUMBNAILS_COPY = {
+  label: "Pictures in tool calls",
+  detail: "A picture, video or PDF an agent reads shows small under its line.",
+} as const;

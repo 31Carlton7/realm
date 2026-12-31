@@ -10,7 +10,8 @@ import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
 import { AwsProvider } from "./aws";
-import { AZURE_NOT_BUILT, AzureProvider, START_GRACE_MS, azIn, withoutSecrets, type Az, type AzureRows } from "./azure";
+import { azureEstimate } from "./azure-prices";
+import { AzureProvider, GROUP_DELETE_WAIT_MS, START_GRACE_MS, azIn, withoutSecrets, type Az, type AzureRows } from "./azure";
 import { BlaxelProvider } from "./blaxel";
 import { GcpProvider } from "./gcp";
 import { CloudHostService } from "./hosts";
@@ -98,6 +99,11 @@ function world(w: World = {}) {
     if (said.startsWith("vm get-instance-view")) {
       if (!made.has("vm create")) throw notFound("vm");
       return { instanceView: { statuses: [{ code: "ProvisioningState/succeeded" }, { code: `PowerState/${w.power ?? "running"}` }] } };
+    }
+    if (said.startsWith("resource list ")) {
+      if (!made.has("group create")) throw notFound("group");
+      return STEPS.slice(1).filter((step) => made.has(step) && step !== "network nsg rule create" && step !== "disk update")
+        .map((step) => ({ id: `/subscriptions/${SUBSCRIPTION}/resourceGroups/realm-x/${step.replace(/ /g, "-")}`, name: step, type: step, tags: { "made-by": "realm" } }));
     }
     if (w.reply) return w.reply(args);
     throw new Error(`unexpected az ${said}`);
@@ -391,11 +397,425 @@ describe("Azure state", () => {
     expect(store.get("h1")).not.toBeNull();
   });
 
-  it("still refuses to remove, and says only that", async () => {
-    const { p, calls } = provider();
-    await expect(p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_AZURE_NOT_BUILT", message: AZURE_NOT_BUILT });
-    expect(AZURE_NOT_BUILT).toBe("Realm cannot remove Azure machines yet.");
-    expect(calls).toEqual([]);
+});
+
+
+const OURS = { "made-by": "realm" };
+/** Azure often answers ids with the group's name in capitals, so ids are compared without case. */
+const idOf = (type: string, name: string) => `/subscriptions/${SUBSCRIPTION}/resourceGroups/REALM-X/providers/${type}/${name}`;
+const DISK_ID = idOf("Microsoft.Compute/disks", "realm-x-disk");
+const NIC_ID = idOf("Microsoft.Network/networkInterfaces", "realm-x-nic");
+type Thing = { id: string; name: string; type: string; tags: Record<string, string> | null };
+const thing = (type: string, name: string, tags: Record<string, string> | null = OURS): Thing => ({ id: idOf(type, name), name, type, tags });
+const VM_THING = thing("Microsoft.Compute/virtualMachines", "realm-x", { ...OURS, "realm-host": "realm-x" });
+/** What a create leaves in the group, the VM's extension as Azure lists it: a row of its own, untagged. */
+const realmThings = (): Thing[] => [
+  VM_THING,
+  { id: `${VM_THING.id}/extensions/AzureMonitorLinuxAgent`, name: "realm-x/AzureMonitorLinuxAgent", type: "microsoft.compute/virtualmachines/extensions", tags: null },
+  thing("Microsoft.Compute/disks", "realm-x-disk"),
+  thing("Microsoft.Network/networkInterfaces", "realm-x-nic"),
+  thing("Microsoft.Network/publicIPAddresses", "realm-x-ip"),
+  thing("Microsoft.Network/networkSecurityGroups", "realm-x-nsg"),
+  thing("Microsoft.Network/virtualNetworks", "realm-x-vnet"),
+];
+const THEIR_DISK = thing("Microsoft.Compute/disks", "their-data", { owner: "someone" });
+
+type GroupWorld = {
+  tags?: Record<string, string> | null; things?: Thing[]; vm?: Record<string, unknown>;
+  /** Polls of the group after its delete before Azure says it is gone; Infinity never. */
+  pollsToGo?: number; groupDelete?: () => never; list?: () => unknown; keep?: string[];
+  /** Fails every read of the group once its delete was asked. */
+  readAfterDelete?: () => never;
+};
+
+/**
+ * Azure as Remove and Made by Realm see one resource group, `realm-x`. Deletes take things out of it,
+ * a VM's delete also taking what its delete options say. Any argv without the chosen subscription, or
+ * that it does not expect, throws.
+ */
+function azureGroup(w: GroupWorld = {}) {
+  let things = [...(w.things ?? realmThings())];
+  let exists = true, deleteAsked = false, polls = 0;
+  const deletes: string[][] = [];
+  const vm = () => ({
+    tags: VM_THING.tags, location: "eastus", hardwareProfile: { vmSize: "Standard_D4ps_v6" },
+    storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id: DISK_ID.toLowerCase() }, deleteOption: "Delete" }, dataDisks: [] },
+    networkProfile: { networkInterfaces: [{ id: NIC_ID, deleteOption: "Delete" }] }, ...w.vm,
+  });
+  const has = (name: string) => things.some((t) => t.name === name);
+  const take = (id: string) => { things = things.filter((t) => !(t.id.toLowerCase() === id.toLowerCase() || t.id.toLowerCase().startsWith(`${id.toLowerCase()}/`))); };
+  const more = (args: string[]) => {
+    const said = args.join(" ");
+    if (args[args.indexOf("--subscription") + 1] !== SUBSCRIPTION) throw new Error(`az without the chosen subscription: ${said}`);
+    const name = args[args.indexOf("--name") + 1]!;
+    if (said.startsWith("group show --name realm-x ")) {
+      if (deleteAsked && w.readAfterDelete) w.readAfterDelete();
+      if (deleteAsked && ++polls > (w.pollsToGo ?? 0)) {
+        exists = false;
+        things = [];
+      }
+      if (!exists) throw notFound("group");
+      return { name: "realm-x", properties: { provisioningState: deleteAsked ? "Deleting" : "Succeeded" }, tags: w.tags === undefined ? { ...OURS, "realm-host": "realm-x" } : w.tags };
+    }
+    if (said.startsWith("resource list --resource-group realm-x ")) {
+      if (w.list) return w.list();
+      if (!exists) throw notFound("group");
+      return things.map((t) => ({ ...t, location: "eastus" }));
+    }
+    if (said.startsWith("vm show --resource-group realm-x --name realm-x ")) {
+      if (!has("realm-x")) throw notFound("vm");
+      return vm();
+    }
+    if (said.startsWith("vm get-instance-view --resource-group realm-x --name realm-x ")) {
+      if (!has("realm-x")) throw notFound("vm");
+      return { instanceView: { statuses: [{ code: "PowerState/running" }] } };
+    }
+    if (said.startsWith("group delete --name realm-x ")) {
+      deletes.push(args);
+      if (w.groupDelete) w.groupDelete();
+      deleteAsked = true;
+      return null;
+    }
+    const kind = ["vm delete", "network nic delete", "disk delete", "network public-ip delete", "network nsg delete", "network vnet delete"].find((k) => said.startsWith(`${k} `));
+    if (kind && args.includes("--resource-group") && args[args.indexOf("--resource-group") + 1] === "realm-x") {
+      deletes.push(args);
+      if (w.groupDelete) w.groupDelete();
+      const gone = things.find((t) => t.name === name);
+      if (!gone) throw new CtlError("CLOUD_PROVIDER_FAILED", `(ResourceNotFound) ${name} was not found.`);
+      if (w.keep?.includes(name)) return null;
+      take(gone.id);
+      if (kind === "vm delete") {
+        const v = vm();
+        const osDisk = v.storageProfile.osDisk as { managedDisk: { id: string }; deleteOption?: string };
+        const attached = [...osDisk.deleteOption === "Detach" ? [] : [osDisk.managedDisk.id], ...v.networkProfile.networkInterfaces.filter((n) => n.deleteOption === "Delete").map((n) => n.id),
+          ...(v.storageProfile.dataDisks as { managedDisk: { id: string }; deleteOption?: string }[]).filter((d) => d.deleteOption === "Delete").map((d) => d.managedDisk.id)];
+        for (const id of attached) take(id);
+      }
+      return null;
+    }
+    throw new Error(`unexpected az ${said}`);
+  };
+  let now = 1_000_000;
+  const slept: number[] = [];
+  const az = fakeAz({ more });
+  const p = new AzureProvider(az.run, () => SUBSCRIPTION, null, () => now, async (ms) => { slept.push(ms); now += ms; });
+  return { p, calls: az.calls, deletes, slept, things: () => things, run: az.run };
+}
+
+const deleted = (deletes: string[][]) => deletes.map((d) => d.slice(0, d.indexOf("--name") + 2).join(" "));
+
+describe("Azure remove", () => {
+  it("deletes a group that holds only Realm's things in one call, without waiting on it, then reads it back until Azure says it is gone", async () => {
+    const g = azureGroup({ pollsToGo: 2 });
+    await g.p.destroy(REF);
+    expect(g.deletes).toEqual([["group", "delete", "--name", "realm-x", "--subscription", SUBSCRIPTION, "--yes", "--no-wait"]]);
+    expect(g.calls.flat()).not.toContain("--force-deletion-types");
+    expect(g.slept).toEqual([15_000, 15_000]);
+    expect(g.calls.filter((c) => c.join(" ").startsWith("group show")).length).toBe(4);
+  });
+
+  it("says Remove may not have finished when Azure is still deleting the group as the wait runs out", async () => {
+    const g = azureGroup({ pollsToGo: Infinity });
+    await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: "Azure was still deleting realm-x after 10 minutes" });
+    expect(g.slept.reduce((a, b) => a + b, 0)).toBe(GROUP_DELETE_WAIT_MS);
+    expect(GROUP_DELETE_WAIT_MS).toBeLessThan(12 * 60_000);
+  });
+
+  it("counts the group gone only when Azure says it is not found, never when a read fails or az is signed out", async () => {
+    for (const fail of [
+      () => { throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to Azure. Run az login."); },
+      () => { throw new CtlError("CLOUD_PROVIDER_FAILED", "HTTPSConnectionPool(host='management.azure.com', port=443): Max retries exceeded"); },
+    ]) {
+      const g = azureGroup({ readAfterDelete: fail });
+      await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED" });
+    }
+    const signedOut = azureGroup({ readAfterDelete: () => { throw new CtlError("CLOUD_SIGNED_OUT", "Run az login."); } });
+    await expect(signedOut.p.destroy(REF)).rejects.toThrow(/Run az login/);
+  });
+
+  it("does nothing more for a group Azure already says is gone", async () => {
+    const g = azureGroup({ pollsToGo: 0 });
+    await g.p.destroy(REF);
+    await g.p.destroy(REF);
+    expect(g.deletes).toHaveLength(1);
+  });
+
+  it("refuses a group without Realm's made-by tag, or made for another machine, and deletes nothing", async () => {
+    for (const tags of [null, { "realm-host": "realm-x" } as Record<string, string>, { "made-by": "someone", "realm-host": "realm-x" }, OURS, { ...OURS, "realm-host": "realm-y" }]) {
+      const g = azureGroup({ tags });
+      await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: expect.stringMatching(/Realm leaves it alone/) });
+      expect(g.deletes).toEqual([]);
+    }
+  });
+
+  it("reads tag names without case, as Azure does", async () => {
+    const g = azureGroup({ tags: { "Made-By": "realm", "Realm-Host": "realm-x" } });
+    await g.p.destroy(REF);
+    expect(deleted(g.deletes)).toEqual(["group delete --name realm-x"]);
+  });
+
+  it("refuses a group that is not one Realm names after its machine, before asking Azure anything", async () => {
+    for (const ref of [
+      `/subscriptions/${SUBSCRIPTION}/resourceGroups/production/providers/Microsoft.Compute/virtualMachines/production`,
+      `/subscriptions/${SUBSCRIPTION}/resourceGroups/realm-x/providers/Microsoft.Compute/virtualMachines/realm-y`,
+    ]) {
+      const g = azureGroup();
+      await expect(g.p.destroy(ref)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: expect.stringMatching(/Realm leaves it alone/) });
+      expect(g.calls).toEqual([]);
+    }
+  });
+
+  it("deletes nothing when the VM itself has lost Realm's tag", async () => {
+    const things = realmThings().map((t) => (t.name === "realm-x" ? { ...t, tags: null } : t));
+    const g = azureGroup({ things, vm: { tags: null } });
+    await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: "The virtual machine realm-x does not carry Realm's made-by tag, so Realm leaves it alone" });
+    expect(g.deletes).toEqual([]);
+  });
+
+  it("treats an answer that is not a list as an error, never as a group with nothing of anyone else's", async () => {
+    for (const answer of [null, {}, { value: [] }]) {
+      const g = azureGroup({ list: () => answer });
+      await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: "Azure did not list what realm-x holds" });
+      expect(g.deletes).toEqual([]);
+    }
+  });
+
+  it("counts a VM's untagged extension and its untagged OS disk as Realm's", async () => {
+    const untaggedDisk = realmThings().map((t) => (t.name === "realm-x-disk" ? { ...t, tags: null } : t));
+    const g = azureGroup({ things: untaggedDisk });
+    await g.p.destroy(REF);
+    expect(deleted(g.deletes)).toEqual(["group delete --name realm-x"]);
+  });
+
+  it("never deletes a group holding something Realm did not make, and deletes Realm's things in it one by one", async () => {
+    const theirIp = thing("Microsoft.Network/publicIPAddresses", "their-ip", { env: "prod" });
+    const g = azureGroup({ things: [...realmThings(), THEIR_DISK, theirIp] });
+    await g.p.destroy(REF);
+    expect(deleted(g.deletes)).toEqual([
+      "vm delete --name realm-x", "network nic delete --name realm-x-nic", "disk delete --name realm-x-disk",
+      "network public-ip delete --name realm-x-ip", "network nsg delete --name realm-x-nsg", "network vnet delete --name realm-x-vnet",
+    ]);
+    expect(g.deletes.every((d) => d.includes("--subscription") && d.includes("realm-x"))).toBe(true);
+    expect(g.calls.flat().join(" ")).not.toMatch(/their-/);
+    expect(g.things()).toEqual([THEIR_DISK, theirIp]);
+    expect(await g.p.state(REF)).toBeNull();
+  });
+
+  it("deletes a NIC or disk of Realm's the VM's delete left behind", async () => {
+    const g = azureGroup({ things: [...realmThings(), THEIR_DISK], vm: { networkProfile: { networkInterfaces: [{ id: NIC_ID, deleteOption: "Detach" }] } } });
+    await g.p.destroy(REF);
+    expect(deleted(g.deletes)).toContain("network nic delete --name realm-x-nic");
+    expect(g.things()).toEqual([THEIR_DISK]);
+  });
+
+  it("throws naming a thing of Realm's still there after its delete, and keeps the machine failed", async () => {
+    const g = azureGroup({ things: [...realmThings(), THEIR_DISK], keep: ["realm-x-nsg"] });
+    await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: "Azure still has realm-x-nsg in realm-x" });
+    expect(await g.p.state(REF)).toBe("failed");
+  });
+
+  it("never deletes the VM when its delete would take a disk or NIC Realm did not make", async () => {
+    const theirNic = thing("Microsoft.Network/networkInterfaces", "their-nic", null);
+    const g = azureGroup({
+      things: [...realmThings(), theirNic],
+      vm: { networkProfile: { networkInterfaces: [{ id: NIC_ID, deleteOption: "Delete" }, { id: theirNic.id, deleteOption: "Delete" }] } },
+    });
+    await expect(g.p.destroy(REF)).rejects.toThrow(/would also delete .*their-nic, which Realm did not make/);
+    expect(g.deletes).toEqual([]);
+    const elsewhere = `/subscriptions/${SUBSCRIPTION}/resourceGroups/shared/providers/Microsoft.Compute/disks/data`;
+    const disk = azureGroup({ vm: { storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id: DISK_ID } }, dataDisks: [{ managedDisk: { id: elsewhere }, deleteOption: "Delete" }] } } });
+    await expect(disk.p.destroy(REF)).rejects.toThrow(/would also delete .*resourceGroups\/shared/);
+    expect(disk.deletes).toEqual([]);
+  });
+
+  it("never counts a disk swapped in as the VM's OS disk as Realm's", async () => {
+    const swappedIn = (id: string, deleteOption: string) => azureGroup({
+      things: [...realmThings(), THEIR_DISK],
+      vm: { storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id }, deleteOption }, dataDisks: [] } },
+    });
+    // The second has the very name Realm gives the OS disk, in someone else's group.
+    for (const id of [THEIR_DISK.id, DISK_ID.replace("/REALM-X/", "/shared/")]) {
+      const g = swappedIn(id, "Delete");
+      await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: expect.stringContaining(`would also delete ${id}`) });
+      expect(g.deletes).toEqual([]);
+    }
+    const g = swappedIn(THEIR_DISK.id, "Detach");
+    await g.p.destroy(REF);
+    expect(deleted(g.deletes)).toContain("disk delete --name realm-x-disk");
+    expect(g.things()).toEqual([THEIR_DISK]);
+  });
+
+  it("deletes the VM and leaves a foreign data disk on it, which its delete only detaches", async () => {
+    const g = azureGroup({
+      things: [...realmThings(), THEIR_DISK],
+      vm: { storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id: DISK_ID } }, dataDisks: [{ managedDisk: { id: THEIR_DISK.id }, deleteOption: "Detach" }] } },
+    });
+    await g.p.destroy(REF);
+    expect(g.things()).toEqual([THEIR_DISK]);
+  });
+
+  it("never removes a delete lock: Remove keeps Azure's words and says what to do", async () => {
+    const lock = () => { throw new CtlError("CLOUD_PROVIDER_FAILED", "(ScopeLocked) The scope '/subscriptions/x/resourcegroups/realm-x' cannot perform delete operation because following scope(s) are locked: 'keep'."); };
+    for (const things of [realmThings(), [...realmThings(), THEIR_DISK]]) {
+      const g = azureGroup({ things, groupDelete: lock, pollsToGo: 0 });
+      const e = await g.p.destroy(REF).catch((x: unknown) => x);
+      expect(e).toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED" });
+      expect((e as Error).message).toMatch(/^realm-x has a delete lock that Realm did not put there\. Remove the lock in the portal, then Remove again\. \(\(ScopeLocked\)/);
+      expect(g.calls.flat()).not.toContain("lock");
+      expect(await g.p.state(REF)).not.toBeNull();
+    }
+  });
+
+  it("keeps Azure's words when a delete fails for a link to another group", async () => {
+    const linked = () => { throw new CtlError("CLOUD_PROVIDER_FAILED", "(InUseSubnetCannotBeDeleted) Subnet default is in use by another resource group's NIC."); };
+    const g = azureGroup({ groupDelete: linked });
+    await expect(g.p.destroy(REF)).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: expect.stringMatching(/InUseSubnetCannotBeDeleted/) });
+  });
+});
+
+describe("Azure state after a Remove", () => {
+  const withThings = (things: Thing[]) => azureGroup({ things });
+  it("is null when the VM is gone and the group holds only things Realm did not make", async () => {
+    expect(await withThings([THEIR_DISK]).p.state(REF)).toBeNull();
+  });
+  it("is failed for an empty group, one with a piece of Realm's, or an untagged disk named as Realm names its OS disk", async () => {
+    expect(await withThings([]).p.state(REF)).toBe("failed");
+    expect(await withThings([THEIR_DISK, thing("Microsoft.Network/publicIPAddresses", "realm-x-ip")]).p.state(REF)).toBe("failed");
+    expect(await withThings([THEIR_DISK, thing("Microsoft.Compute/disks", "realm-x-disk", null)]).p.state(REF)).toBe("failed");
+  });
+  it("throws when the group's things cannot be listed", async () => {
+    const g = azureGroup({ things: [THEIR_DISK], list: () => null });
+    await expect(g.p.state(REF)).rejects.toThrow(/did not list/);
+  });
+});
+
+/** Realm's hosts over one Azure group, with the backstop wired to their rows as app.ts wires it. */
+function removing(w: GroupWorld = {}, power = "running") {
+  const azure = azureGroup(w);
+  const db = openDatabase(join(tempDir("realm-azure-"), "realm.db"));
+  const store = new CloudHostsStore(db);
+  const nothing = async () => { throw new Error("unexpected cli"); };
+  const run: Az = async (args) => {
+    if (args[0] === "vm" && args[1] === "get-instance-view") {
+      if (!azure.things().some((t) => t.name === "realm-x" && t.type.endsWith("virtualMachines"))) throw notFound("vm");
+      return { instanceView: { statuses: [{ code: `PowerState/${power}` }] } };
+    }
+    return azure.run(args);
+  };
+  let hosts: CloudHostService;
+  const logged: string[] = [];
+  const p = new AzureProvider(run, () => SUBSCRIPTION, { rowOf: (ref) => hosts.rowOf(ref), log: (_, line) => { logged.push(line); } }, () => 0, async () => {});
+  hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({
+    gcp: new GcpProvider(nothing, () => null), aws: new AwsProvider(nothing),
+    blaxel: new BlaxelProvider(async () => ({ workspace: "ws-one", token: "tok" }), (async () => new Response("{}")) as typeof fetch),
+    azure: p,
+  })));
+  store.insert({ id: "h1", spaceId: null, name: "realm-x", spec });
+  return { ...azure, store, hosts, logged };
+}
+
+describe("Azure remove through Realm's hosts", () => {
+  it("drops the row once the group is gone, and once only things Realm did not make are left", async () => {
+    vi.stubEnv("REALM_AZURE_HOSTS", "1");
+    for (const things of [realmThings(), [...realmThings(), THEIR_DISK]]) {
+      const r = removing({ things });
+      r.store.setCreated("h1", REF, null, null);
+      await r.hosts.remove("h1");
+      expect(r.store.get("h1")).toBeNull();
+    }
+  });
+
+  it("keeps the row, with the lock's sentence, when a delete lock blocks Remove", async () => {
+    vi.stubEnv("REALM_AZURE_HOSTS", "1");
+    const r = removing({ groupDelete: () => { throw new CtlError("CLOUD_PROVIDER_FAILED", "(ScopeLocked) locked"); } });
+    r.store.setCreated("h1", REF, null, null);
+    await expect(r.hosts.remove("h1")).rejects.toThrow(/Removing may not have finished\. realm-x may still be billing\. \(realm-x has a delete lock that Realm did not put there/);
+    expect(r.store.get("h1")).not.toBeNull();
+  });
+
+  it("never deallocates from the backstop while the row is being removed", async () => {
+    vi.stubEnv("REALM_AZURE_HOSTS", "1");
+    const r = removing({ groupDelete: () => { throw new CtlError("CLOUD_PROVIDER_FAILED", "(ScopeLocked) locked"); } }, "stopped");
+    r.store.setCreated("h1", REF, null, null);
+    await expect(r.hosts.remove("h1")).rejects.toThrow(/may still be billing/);
+    await settle();
+    expect(r.calls.filter((c) => c[1] === "deallocate")).toEqual([]);
+    expect(r.logged).toEqual([]);
+  });
+
+  it("asks Azure by name for a row with no ref, and removes the group a create that failed part way left", async () => {
+    vi.stubEnv("REALM_AZURE_HOSTS", "1");
+    const r = removing();
+    await r.hosts.remove("h1");
+    expect(deleted(r.deletes)).toEqual(["group delete --name realm-x"]);
+    expect(r.store.get("h1")).toBeNull();
+  });
+
+  it("keeps a row with no ref when Azure cannot be asked for it by name, and asks nothing of one already known never made", async () => {
+    vi.stubEnv("REALM_AZURE_HOSTS", "1");
+    const r = removing({ tags: null });
+    await expect(r.hosts.remove("h1")).rejects.toMatchObject({ code: "CLOUD_REMOVE_UNFINISHED", message: expect.stringMatching(/could not ask whether realm-x was made/) });
+    expect(r.store.get("h1")).not.toBeNull();
+    const never = removing();
+    never.store.setNeverMade("h1");
+    await never.hosts.remove("h1");
+    expect(never.calls).toEqual([]);
+    expect(never.store.get("h1")).toBeNull();
+  });
+});
+
+describe("Azure Made by Realm", () => {
+  /** Two groups of Realm's, one with a machine and one left with only a disk, and someone's things in each. */
+  function made(w: { groups?: unknown; failOn?: string } = {}) {
+    const left = (group: string, name: string, tags: Record<string, string> | null) => ({
+      id: `/subscriptions/${SUBSCRIPTION}/resourceGroups/${group}/providers/Microsoft.Compute/disks/${name}`, name, type: "Microsoft.Compute/disks", tags,
+    });
+    const groups: Record<string, object[]> = {
+      "realm-x": [...realmThings(), THEIR_DISK],
+      "realm-y": [left("realm-y", "realm-y-disk", OURS), left("realm-y", "their-y", null), { ...thing("Microsoft.Network/publicIPAddresses", "x"), id: "ip", name: "their-ip", tags: {} }],
+    };
+    const az = fakeAz({
+      more: (args) => {
+        const said = args.join(" ");
+        if (args[args.indexOf("--subscription") + 1] !== SUBSCRIPTION) throw new Error(`az without the chosen subscription: ${said}`);
+        if (said.startsWith("group list --tag made-by=realm ")) {
+          return w.groups !== undefined ? w.groups : [
+            { name: "realm-x", tags: { ...OURS, "realm-host": "realm-x" } }, { name: "realm-y", tags: { ...OURS, "realm-host": "realm-y" } },
+            { name: "realm-z", tags: { "made-by": "someone" } },
+          ];
+        }
+        const group = args[args.indexOf("--resource-group") + 1]!;
+        if (said.startsWith("resource list ")) {
+          if (group === w.failOn) throw new CtlError("CLOUD_PROVIDER_FAILED", "(AuthorizationFailed) no read");
+          return groups[group];
+        }
+        if (said.startsWith("vm show --resource-group realm-x --name realm-x ")) {
+          return { tags: VM_THING.tags, location: "eastus", hardwareProfile: { vmSize: "Standard_D4ps_v6" }, storageProfile: { osDisk: { diskSizeGb: 64, managedDisk: { id: DISK_ID } } } };
+        }
+        throw new Error(`unexpected az ${said}`);
+      },
+    });
+    return { p: new AzureProvider(az.run, () => SUBSCRIPTION), calls: az.calls };
+  }
+
+  it("lists each machine with its price, its disk and address in it, and a disk of Realm's left with no machine", async () => {
+    const est = azureEstimate({ ...spec, size: "Standard_D4ps_v6", region: "eastus", diskGb: 64 });
+    expect(await made().p.listMade()).toEqual([
+      { kind: "machine", name: "realm-x", ref: REF, of: null, perHour: est.runningPerHour, perMonth: est.pausedPerMonth, consoleUrl: null },
+      { kind: "disk", name: "realm-y-disk", ref: `/subscriptions/${SUBSCRIPTION}/resourceGroups/realm-y/providers/Microsoft.Compute/disks/realm-y-disk`, of: null, perHour: null, perMonth: null, consoleUrl: null },
+    ]);
+  });
+
+  it("throws when any read fails or is not a list, never answering with a shorter list", async () => {
+    await expect(made({ failOn: "realm-y" }).p.listMade()).rejects.toThrow(/AuthorizationFailed/);
+    await expect(made({ groups: null }).p.listMade()).rejects.toThrow(/did not list Realm's resource groups/);
+    await expect(made({ groups: { value: [] } }).p.listMade()).rejects.toThrow(/did not list/);
+  });
+
+  it("lists nothing, and asks nothing, with no subscription chosen", async () => {
+    const az = fakeAz();
+    expect(await new AzureProvider(az.run, () => null).listMade()).toEqual([]);
+    expect(az.calls).toEqual([]);
   });
 });
 

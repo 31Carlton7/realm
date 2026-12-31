@@ -38,6 +38,7 @@ import { FileManagerMark, fileManagerRowIcon } from "../../components/FileManage
 import { isEditableTarget } from "../../keys/commands";
 import { EMPTY_HISTORY, arrive, renameStops, stepTarget, type History, type Stop } from "./pane-history";
 import { FolderCrumb } from "./FolderCrumb";
+import { clearPdfMarks } from "./pdf-agent";
 
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
@@ -307,7 +308,7 @@ export function DocumentsPane({ item }: PaneProps) {
     const going = new Set(paths);
     const drop = <T,>(prev: Record<string, T>) => Object.fromEntries(Object.entries(prev).filter(([p]) => !going.has(p)));
     // Closing the tab is the reader letting its typing go, if any was kept from a switch.
-    for (const path of paths) forgetKeptTyping(documentsId, path);
+    for (const path of paths) { forgetKeptTyping(documentsId, path); clearPdfMarks(documentsId, path); }
     setKeptGuides((prev) => prev.filter((p) => !going.has(p)));
     setBuffers(drop);
     setUnshown(drop);

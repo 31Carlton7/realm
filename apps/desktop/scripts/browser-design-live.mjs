@@ -9,6 +9,7 @@ import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const out = process.env.LIVE_OUT_DIR;
 if (!out) throw new Error("Set LIVE_OUT_DIR to a directory for the captures.");
@@ -193,7 +194,7 @@ ${original}<button class="ghost">Watch the demo</button></main>
     await composite(`02-selected-${mode}`);
     // On localhost, Send to prompter writes the edits into the session's prompter as a change request.
     await page.eval(`document.querySelector('.dm-foot .btn.primary').click()`);
-    await until(() => page.eval(`[...document.querySelectorAll('.composer-input')].some((t) => t.value.includes("Make these design changes"))`), 5_000, "change request in the prompter");
+    await until(() => page.eval(`(${prompter().draft()})?.includes("Make these design changes") ?? false`), 5_000, "change request in the prompter");
     await sleep(300);
     await composite(`03-sent-${mode}`);
     // Undo the live edits before the agent run: reload clears them, and ends design mode.

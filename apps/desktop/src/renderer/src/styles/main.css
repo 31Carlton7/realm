@@ -92,6 +92,13 @@ button.panel-title { text-align: left; padding: var(--sp-0-5) var(--sp-1-5); mar
    it clear of the chevron. */
 .panel-crumb-sep + button.panel-title { margin-left: calc(-1 * var(--sp-0-5)); }
 button.panel-title:hover { background: var(--fill-2); }
+/* A session's title is its menu's button: the words keep the place they had, and a small chevron
+   after them says what a press does. The words give way to an ellipsis; the chevron never does. It
+   stays lit while its menu is open. */
+button.panel-title-menu { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; }
+.panel-title-menu .panel-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-title-menu .panel-title-chevron { flex: none; color: var(--ink-3); }
+button.panel-title[aria-expanded="true"] { background: var(--fill-2); }
 .panel-rename { display: flex; min-width: 120px; max-width: 280px; }
 /* A session's breadcrumb (Plan 27): the space it works in, its icon in the space's colour and its
    name, then the title. The title is the unbounded part and takes the slack; the space's name keeps a
@@ -182,8 +189,9 @@ button.panel-title:hover { background: var(--fill-2); }
 /* Between one session's run of tabs and the next, while several share the strip: a hairline, the
    strip's own boundary, at the height of a tab's label rather than the bar's. */
 .pane-tab-run { flex: none; align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
-/* After the pinned tabs, the same hairline: what is before it stays put. */
-.pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
+/* After the pinned tabs, the same hairline: what is before it stays put. 8 from the last pin; the 3px
+   the next strip is padded by already gives the first tab nearly as much on the other side. */
+.pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; margin-left: var(--sp-1); background: var(--line-strong); }
 /* A pin is as wide as its name, up to its own cap, and never takes a share. */
 .pane-tab[data-pinned] { flex: none; width: auto; min-width: 0; max-width: var(--tab-w-pinned); }
 /* Show all tabs, after the "+", once the tabs are at their minimum and the strip scrolls. */

@@ -5,6 +5,7 @@ import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
 import { SearchField } from "../SearchField";
 import { MoveScopeConfirm, ScopeGroups } from "../scoped/ScopeGroups";
+import { NEWER_VERSION_NOTE, useBundledUpdate } from "./bundled-update";
 
 /**
  * The skills tab of the space page (W5, sheet-era; a pane tab since Plan 12 W3): Realm's library with THIS space's toggles.
@@ -234,6 +235,7 @@ function SkillRow({ spaceId, skill: sk, onOpen }: { spaceId: string; skill: Skil
   const promoteSkill = useApp((s) => s.promoteSkill);
   const demoteSkill = useApp((s) => s.demoteSkill);
   const run = useApp((s) => s.run);
+  const update = useBundledUpdate(spaceId, sk);
   const [confirming, setConfirming] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -276,6 +278,7 @@ function SkillRow({ spaceId, skill: sk, onOpen }: { spaceId: string; skill: Skil
         ) : (
           <span className="settings-row-problem"><Icon name="alert" size={12} /> {sk.reason}</span>
         )}
+        {sk.updateAvailable && <span className="settings-row-detail">{NEWER_VERSION_NOTE}</span>}
       </div>
       {/* Movement only for valid rows: moving a broken skill between scopes would dignify a row that
           no agent will ever see. Invalid rows keep exactly what they had — the reason line. */}
@@ -294,11 +297,12 @@ function SkillRow({ spaceId, skill: sk, onOpen }: { spaceId: string; skill: Skil
       )}
       {menuOpen && (
         <Menu anchorRef={menuBtn} align="right" label={`Actions for ${sk.name}`} onClose={() => setMenuOpen(false)}
-          items={[{
-            label: inherited ? "Move to this space…" : "Move to profile…", noAgent: "skill reach",
-            onSelect: () => setConfirming(true),
-          }]} />
+          items={[
+            ...update.items,
+            { label: inherited ? "Move to this space…" : "Move to profile…", noAgent: "skill reach", onSelect: () => setConfirming(true) },
+          ]} />
       )}
+      {update.sheet}
       {confirming && (
         <MoveScopeConfirm direction={inherited ? "demote" : "promote"} name={sk.name} profileName={profileName}
           onCancel={() => setConfirming(false)}

@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9270);
@@ -221,7 +222,7 @@ async function main() {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Live");
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer-input')`), 30_000, "composer");
+  await until(() => evalIn(c, `${prompter().present()}`), 30_000, "composer");
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
   const [space] = await api.call("spaces.list", {});

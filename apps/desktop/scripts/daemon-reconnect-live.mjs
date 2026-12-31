@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { daemonState, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9262);
@@ -208,10 +209,10 @@ async function main() {
   const { session } = await api1.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Reconnect check" });
   await until(() => evalIn(c, `[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("Reconnect check"))`), 20_000, "the session's row");
   await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("Reconnect check")).click(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer-input')`), 10_000, "its composer");
+  await until(() => evalIn(c, `${prompter().present()}`), 10_000, "its composer");
   await sleep(600);
-  await evalIn(c, `(() => { document.querySelector('.composer-input').focus(); return true; })()`);
-  await setInput(c, ".composer-input", DRAFT);
+  await evalIn(c, `${prompter().focus()}`);
+  await evalIn(c, prompter().setDraft(DRAFT));
   // A reload would lose this; reconnecting must not.
   await evalIn(c, `(() => { window.__beforeTheCrash = ${Date.now()}; window.__banners = []; window.__errors = new Set(); let last = null;
     setInterval(() => {
@@ -258,7 +259,7 @@ async function main() {
   check("R2 the window reconnected by itself", true, { secondsAfterTheKill: Math.round(backAfterMs / 100) / 10 });
   const page = await evalIn(c, `(async () => ({
     marker: window.__beforeTheCrash ?? null,
-    draft: document.querySelector('.composer-input')?.value ?? null,
+    draft: ${prompter().draft()},
     open: [...document.querySelectorAll('.panel')].some((p) => p.textContent.includes("Reconnect check")),
     endpoint: await window.realm.serverEndpoint(),
     banners: window.__banners.map((b) => ({ s: Math.round((b.at - ${killedAt}) / 100) / 10, text: b.text })),
@@ -279,7 +280,7 @@ async function main() {
   /* ── R3: the window sends on the new server ──────────────────────────────────────────────── */
   const api2 = rpc(second.port, second.token);
   await api2.ready;
-  await setInput(c, ".composer-input", "hello after the crash");
+  await evalIn(c, prompter().setDraft("hello after the crash"));
   await evalIn(c, `(() => { document.querySelector('.composer-send').click(); return true; })()`);
   const replied = await until(async () => {
     const events = await api2.call("sessions.events", { id: session.id });

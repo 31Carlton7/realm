@@ -27,6 +27,7 @@ import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "after";
 const BEFORE = TAG === "before";
@@ -292,7 +293,7 @@ try {
   await sleep(800);
 
   // ── 3. Quote ──
-  const draft = () => ev(`(() => { const t = [...document.querySelectorAll("textarea.composer-input")].find((t) => t.checkVisibility()); return t ? { value: t.value, focused: document.activeElement === t } : null; })()`);
+  const draft = () => ev(`(() => ${prompter().present()} ? { value: ${prompter().draft()}, focused: ${prompter().focused()} } : null)()`);
   await pointAway();
   const qp = await centre(closeSel);
   if (FILM && !BEFORE) {
@@ -322,7 +323,7 @@ try {
   }
   const quoted = await draft();
   row("Quote puts the whole answer in the prompter as a quote, with the keyboard there", quoted?.value?.startsWith("> The retry logic lives in `src/queue.ts`:\n") === true && quoted.value.endsWith("> - `retry()` gives up after **five** tries\n\n") && quoted.focused, quoted);
-  await ev(`(() => { const t = [...document.querySelectorAll("textarea.composer-input")].find((t) => t.checkVisibility()); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, ""); t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await ev(prompter().setDraft(""));
   await ev(`(() => { ${USERS}[0].querySelector('[aria-label="Quote message"]')?.click(); return true; })()`);
   await sleep(600);
   const quotedUser = await draft();

@@ -655,6 +655,23 @@ describe("HostRouter", () => {
     expect(emitted.length).toBe(said);
   });
 
+  it("sends Stop all as a Stop for the sub-agents alone while the lead's turn runs, and nothing to a host that cannot", async () => {
+    const host = new FakeHost();
+    host.protocol = 3;
+    const { id, outbox } = setup(host, "running");
+    await router.ready(id);
+    await router.interrupt(id, "only");
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host).map((c) => c.params)).toEqual([expect.objectContaining({ id: "remote-1", subAgents: "only", subAgentsOlderThanMs: expect.any(Number) })]);
+
+    host.protocol = 1;
+    host.clients[0]!.close();
+    await router.ready(id);
+    await router.interrupt(id, "only");
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host)).toHaveLength(1);
+  });
+
   it("keeps the note a held Stop was waiting with, so a restarted Mac still says when it went", async () => {
     const host = new FakeHost();
     host.protocol = 3;

@@ -35,34 +35,41 @@ function mount(props: { queued?: QueuedPrompt[]; groups?: DelegationGroup[]; sub
   return { rerender: (next: typeof props) => view.rerender(tree(next)) };
 }
 const stack = () => document.querySelector<HTMLElement>(".prompter-stack")!;
+const pill = () => document.querySelector<HTMLButtonElement>(".prompter-stack-pill");
 const line = () => document.querySelector<HTMLButtonElement>(".prompter-stack-line");
 const isOpen = () => stack().hasAttribute("data-open");
 
 afterEach(cleanup);
 
-describe("the folded line", () => {
+describe("the folded pill", () => {
   it("is where the stack starts, the sheet inert behind it", () => {
     // THE MUTANT: `useState(true)` — the sheet open over the transcript before anything asked for it.
     mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
     expect(isOpen()).toBe(false);
-    expect(line()).not.toBeNull();
+    expect(pill()).not.toBeNull();
+    expect(pill()).toHaveClass("composer-status");
+    expect(pill()).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(pill()!.getAttribute("aria-controls")!)).toHaveClass("prompter-stack-sheet");
+    expect(stack()).toHaveAttribute("inert");
     expect(stack().querySelector(".prompter-stack-sheet")).toHaveAttribute("inert");
   });
 
   it("counts only the queue when only messages wait", () => {
     mount({ queued: [queuedOne("a"), queuedOne("b")] });
-    expect(line()).toHaveAccessibleName("2 queued");
-    expect(line()!.querySelector(".prompter-stack-rule")).toBeNull();
+    expect(pill()).toHaveAccessibleName("2 queued");
+    expect(pill()!.querySelector(".prompter-stack-rule")).toBeNull();
   });
 
-  it("counts the person's messages apart from other agents'", () => {
+  it("counts the person's messages apart from other agents', including FYIs", () => {
     // THE MUTANT: count them together, "3 queued", and the person's one is lost.
     const from = { sessionId: "h", title: "@cto", teammateId: "t" };
     const theirs = [{ ...queuedOne("b"), from }, { ...queuedOne("c"), from }];
     const { rerender } = mount({ queued: [queuedOne("a"), ...theirs] });
-    expect(line()).toHaveAccessibleName("1 queued, 2 from teammates");
+    expect(pill()).toHaveAccessibleName("1 queued, 2 from teammates");
     rerender({ queued: theirs });
-    expect(line()).toHaveAccessibleName("2 from teammates");
+    expect(pill()).toHaveAccessibleName("2 from teammates");
+    rerender({ queued: [{ ...queuedOne("f"), from, fyi: true as const }] });
+    expect(pill()).toHaveAccessibleName("1 FYI");
   });
 
   it("does not promise that an fyi goes when this turn ends", () => {
@@ -77,17 +84,17 @@ describe("the folded line", () => {
 
   it("counts only the sub-agents, with their states, when only they wait", () => {
     mount({ groups: [group(member("x"), member("y"), member("z"))], subagents: [child("x", "waiting"), child("y", "working"), child("z", "done")] });
-    expect(line()).toHaveAccessibleName(/^3 sub-agents · 1 needs you · 1 running · 1 done, 1m \d+s$/);
+    expect(pill()).toHaveAccessibleName(/^3 sub-agents · 1 needs you · 1 running · 1 done, 1m \d+s$/);
     // Needs you is the yellow part; the rest of the rollup is not.
-    expect(line()!.querySelector(".prompter-stack-you")).toHaveTextContent("1 needs you");
+    expect(pill()!.querySelector(".prompter-stack-you")).toHaveTextContent("1 needs you");
     // A space on both sides of every dot between the states, as the words are drawn.
-    expect(line()!.querySelector(".prompter-stack-roll")!.textContent).toBe("· 1 needs you · 1 running · 1 done");
+    expect(pill()!.querySelector(".prompter-stack-roll")!.textContent).toBe("· 1 needs you · 1 running · 1 done");
   });
 
   it("says who is waiting for the Mac, and each one's place in the sheet, with no clock on it", () => {
     mount({ groups: [group(member("x"), member("y"))], subagents: [{ ...child("x", "held"), place: 3, startedAt: 0 }, child("y", "working")] });
-    expect(line()).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 waiting for the Mac, 1m \d+s$/);
-    fireEvent.click(line()!);
+    expect(pill()).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 waiting for the Mac, 1m \d+s$/);
+    fireEvent.click(pill()!);
     const row = stack().querySelector<HTMLElement>('[data-agent-id="x"]')!;
     expect(row.querySelector(".stack-agent-step")).toHaveTextContent("Waiting for the Mac · 3rd in line");
     // THE MUTANTS: a spinner on work that has not begun, and a clock counting it.
@@ -95,18 +102,18 @@ describe("the folded line", () => {
     expect(row.querySelector(".stack-agent-time")).toBeEmptyDOMElement();
   });
 
-  it("puts both on one line with a rule between them", () => {
-    // THE MUTANT: the queue dropped from the line once agents are there too.
+  it("puts both on one pill with a rule between them", () => {
+    // THE MUTANT: the queue dropped from the pill once agents are there too.
     mount({ queued: [queuedOne("a"), queuedOne("b")], groups: [group(member("x"))] });
-    expect(line()).toHaveAccessibleName(/^2 queued, 1 sub-agent · 1 running, 1m \d+s$/);
-    expect(line()!.querySelector(".prompter-stack-rule")).not.toBeNull();
+    expect(pill()).toHaveAccessibleName(/^2 queued, 1 sub-agent · 1 running, 1m \d+s$/);
+    expect(pill()!.querySelector(".prompter-stack-rule")).not.toBeNull();
   });
 
   it("previews no message and draws no cluster of icons", () => {
-    // THE MUTANTS: the queue's old "Next: …" back on the line, or a glyph per agent.
+    // THE MUTANTS: the queue's old "Next: …" back on the pill, or a glyph per agent.
     mount({ queued: [queuedOne("first message")], groups: [group(member("x"), member("y"))] });
-    expect(line()!.textContent).not.toMatch(/Next|first message/);
-    expect(line()!.querySelectorAll("svg").length).toBeLessThanOrEqual(3);
+    expect(pill()!.textContent).not.toMatch(/Next|first message/);
+    expect(pill()!.querySelectorAll("svg").length).toBeLessThanOrEqual(3);
   });
 });
 
@@ -121,12 +128,12 @@ describe("the agent word on a narrow pane", () => {
     });
     vi.stubGlobal("ResizeObserver", class {
       constructor(private callback: () => void) {}
-      observe(target: Element) { if (target.classList.contains("prompter-stack-line")) resize = this.callback; }
+      observe(target: Element) { if (target.classList.contains("prompter-stack-pill")) resize = this.callback; }
       disconnect() {}
     });
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-  const agentsPart = () => line()!.querySelector(".prompter-stack-agents")!;
+  const agentsPart = () => pill()!.querySelector(".prompter-stack-agents")!;
 
   it("stays while it fits on the count's row", () => {
     mount({ groups: [group(member("x"), member("y"))] });
@@ -156,7 +163,7 @@ describe("the agent word on a narrow pane", () => {
 describe("the sheet", () => {
   it("has a tab for each kind, each with its count, when both wait", () => {
     mount({ queued: [queuedOne("a"), queuedOne("b")], groups: [group(member("x"))] });
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
     const tabs = within(stack()).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Sub-agents1", "Queued2"]);
     expect(stack().querySelector(".seg.prompter-stack-seg")).not.toBeNull();
@@ -165,47 +172,118 @@ describe("the sheet", () => {
   it("has no switch with one kind, only a plain head", () => {
     // THE MUTANT: a switch of one segment.
     mount({ queued: [queuedOne("a")] });
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
     expect(within(stack()).queryByRole("tablist")).toBeNull();
     expect(stack().querySelector(".prompter-stack-title")).toHaveTextContent("1 queued");
   });
 
-  it("switches lists and folds back to the line", () => {
+  it("switches lists and folds back to the compact pill without duplicating it while open", () => {
     mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
+    expect(pill()).toBeNull();
     fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
-    expect(stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")).not.toHaveAttribute("hidden");
-    expect(stack().querySelector(".stack-agents")!.closest(".prompter-stack-panel")).toHaveAttribute("hidden");
+    expect(stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")).toHaveAttribute("data-shown");
+    expect(stack().querySelector(".stack-agents")!.closest(".prompter-stack-panel")).not.toHaveAttribute("data-shown");
     fireEvent.click(line()!);
     expect(isOpen()).toBe(false);
+    expect(pill()).not.toBeNull();
   });
 
-  it("folds from the one button the line was, which keeps focus, says it is open and has no tooltip", () => {
-    // THE MUTANTS: a separate Fold button in the head again (only a small target folds, and focus drops
-    // when the line unmounts), a `title` back on it, or aria-expanded stuck at false.
+  it("keeps both lists laid out on a switch, the one not shown out of reach", () => {
+    // THE MUTANTS: the `hidden` swap back (the sheet takes the other list's height and the chat moves),
+    // or the list not shown left reachable by the pointer, Tab and a screen reader.
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(pill()!);
+    const panels = [...stack().querySelectorAll<HTMLElement>(".prompter-stack-panel")];
+    expect(panels).toHaveLength(2);
+    const [agentsPanel, queuedPanel] = panels as [HTMLElement, HTMLElement];
+    for (const pick of ["Queued", "Sub-agents", "Queued"]) {
+      fireEvent.click(within(stack()).getByRole("tab", { name: new RegExp(pick) }));
+      const [shown, other] = pick === "Queued" ? [queuedPanel, agentsPanel] : [agentsPanel, queuedPanel];
+      for (const panel of panels) expect(panel).not.toHaveAttribute("hidden");
+      expect(shown).toHaveAttribute("data-shown");
+      expect(shown).not.toHaveAttribute("inert");
+      expect(other).not.toHaveAttribute("data-shown");
+      expect(other).toHaveAttribute("inert");
+    }
+  });
+
+  it("keeps every row's element through a switch, so no row plays its entrance again", () => {
+    // THE MUTANT: the inactive list unmounted, or keyed by tab, so a switch remounts its rows.
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"), member("y"))] });
+    fireEvent.click(pill()!);
+    const rows = () => [...stack().querySelectorAll(".stack-agent, .the-queue li")];
+    const before = rows();
+    expect(before).toHaveLength(3);
+    for (const pick of ["Queued", "Sub-agents", "Queued", "Sub-agents"]) {
+      fireEvent.click(within(stack()).getByRole("tab", { name: new RegExp(pick) }));
+      rows().forEach((row, i) => expect(row).toBe(before[i]));
+    }
+  });
+
+  it("scrolls each list in its own box, the dissolve on each", () => {
+    // THE MUTANT: one scroller round both, where the short list scrolls into empty space and keeps the
+    // other tab's offset.
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(pill()!);
+    for (const panel of stack().querySelectorAll(".prompter-stack-panel")) expect(panel).toHaveAttribute("data-dissolve");
+    expect(stack().querySelector(".prompter-stack-body")).not.toHaveAttribute("data-dissolve");
+  });
+
+  it("keeps the sub-agents' list a moment after the last wait ends, so the sheet folds to the queue", async () => {
+    // THE MUTANTS: the panel dropped in the render the waits end, and the sheet jumps to the queue's
+    // height; or folded to nothing, which passes that height in the first few frames.
+    const { rerender } = mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(pill()!);
+    fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
+    const list = stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")!.firstElementChild!;
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue({ height: 88 } as DOMRect);
+    rerender({ queued: [queuedOne("a")], groups: [] });
+    const leaving = stack().querySelector(".stack-agents")!.closest<HTMLElement>(".prompter-stack-panel")!;
+    expect(leaving).toHaveAttribute("data-leaving");
+    expect(leaving.style.getPropertyValue("--fold-to")).toBe("88px");
+    expect(leaving).toHaveAttribute("inert");
+    await act(async () => { await new Promise((res) => setTimeout(res, 250)); });
+    expect(stack().querySelector(".stack-agents")).toBeNull();
+    expect(stack().querySelectorAll(".prompter-stack-panel")).toHaveLength(1);
+  });
+
+  it("hands focus between the compact pill and the open head, supports Escape, and keeps aria-controls wired", () => {
+    // THE MUTANTS: focus dropped when the pill unmounts, Escape ignored inside the panel,
+    // a `title` back on the toggle, or aria-expanded stuck at false.
     mount({ queued: [queuedOne("a"), queuedOne("b")] });
-    const toggle = line()!;
-    toggle.focus();
-    fireEvent.click(toggle);
+    const closedPill = pill()!;
+    closedPill.focus();
+    fireEvent.click(closedPill);
     expect(isOpen()).toBe(true);
-    expect(line()).toBe(toggle);
-    expect(document.activeElement).toBe(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(toggle).toHaveAccessibleName("2 queued");
-    expect(toggle).not.toHaveAttribute("title");
-    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toHaveClass("prompter-stack-sheet");
-    expect(within(stack()).getAllByRole("button")[0]).toBe(toggle);
+    expect(pill()).toBeNull();
+    const headToggle = line()!;
+    expect(document.activeElement).toBe(headToggle);
+    expect(headToggle).toHaveAttribute("aria-expanded", "true");
+    expect(headToggle).toHaveAccessibleName("2 queued");
+    expect(headToggle).not.toHaveAttribute("title");
+    expect(document.getElementById(headToggle.getAttribute("aria-controls")!)).toHaveClass("prompter-stack-sheet");
+    expect(within(stack()).getAllByRole("button")[0]).toBe(headToggle);
     expect(stack().querySelector(".prompter-stack-head")).toHaveTextContent("2 queued");
-    fireEvent.click(toggle);
+    fireEvent.click(headToggle);
     expect(isOpen()).toBe(false);
-    expect(document.activeElement).toBe(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(pill()).not.toBeNull();
+    expect(document.activeElement).toBe(pill());
+    expect(pill()).toHaveAttribute("aria-expanded", "false");
+
+    // Reopen and press Escape from inside the panel: closes and returns focus to the pill.
+    fireEvent.click(pill()!);
+    const sendNow = within(stack()).getByRole("button", { name: "Send now" });
+    sendNow.focus();
+    fireEvent.keyDown(sendNow, { key: "Escape" });
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(pill());
   });
 
   it("keeps the tabs out of the button, so a tab switches and does not fold, and nothing nests", () => {
     // THE MUTANT: the head's words moved inside the button, the tabs with them: buttons in a button.
     mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
     const tabs = within(stack()).getAllByRole("tab");
     for (const tab of tabs) expect(line()!.contains(tab)).toBe(false);
     expect(stack().querySelector("button button")).toBeNull();
@@ -217,7 +295,7 @@ describe("the sheet", () => {
   it("opens a sub-agent from its row's arrow", () => {
     const onOpen = vi.fn();
     mount({ groups: [group(member("child-1", "Check the tests"))], onOpenSubagent: onOpen });
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
     fireEvent.click(within(stack()).getByRole("button", { name: "Open Check the tests" }));
     expect(onOpen).toHaveBeenCalledWith("child-1");
   });
@@ -268,21 +346,22 @@ describe("a second press where the line was", () => {
   };
   const sendNow = () => within(stack()).getByRole("button", { name: "Send now" });
 
-  it("sends nothing and folds the stack, leaving focus on the line", () => {
+  it("sends nothing and folds the stack", () => {
     // THE MUTANTS: the hold never armed, or the click let through to the button under it.
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
-    press(line()!);
+    press(pill()!);
     expect(isOpen()).toBe(true);
     expect(press(sendNow())).toBe(false);
     expect(onSend).not.toHaveBeenCalled();
     expect(isOpen()).toBe(false);
+    expect(pill()).not.toBeNull();
   });
 
   it("does not open a sub-agent from its arrow", () => {
     const onOpen = vi.fn();
     mount({ groups: [group(member("child-1", "Check the tests"))], onOpenSubagent: onOpen });
-    press(line()!);
+    press(pill()!);
     press(within(stack()).getByRole("button", { name: "Open Check the tests" }));
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -291,11 +370,11 @@ describe("a second press where the line was", () => {
     // THE MUTANTS: any move at all lets go, or no move ever does.
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
-    press(line()!);
+    press(pill()!);
     pointer("pointermove", window, { clientX: 604, clientY: 400 });
     press(sendNow());
     expect(onSend).not.toHaveBeenCalled();
-    press(line()!);
+    press(pill()!);
     pointer("pointermove", window, { clientX: 605, clientY: 400 });
     expect(press(sendNow())).toBe(true);
     expect(onSend).toHaveBeenCalledTimes(1);
@@ -306,7 +385,7 @@ describe("a second press where the line was", () => {
     // THE MUTANT: the hold read at the click, which the drift has already lifted.
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
-    press(line()!);
+    press(pill()!);
     pointer("pointerdown", sendNow(), SPOT);
     pointer("pointermove", window, { clientX: 620, clientY: 400 });
     fireEvent.click(sendNow(), { clientX: 620, clientY: 400, detail: 1 });
@@ -317,10 +396,10 @@ describe("a second press where the line was", () => {
     // THE MUTANT: only pointermove lets go, so a finger's first tap on Send now folds the stack.
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
-    press(line()!);
+    press(pill()!);
     press(sendNow());
     expect(onSend).not.toHaveBeenCalled();
-    press(line()!);
+    press(pill()!);
     press(sendNow(), { clientX: 600, clientY: 360 });
     expect(onSend).toHaveBeenCalledTimes(1);
   });
@@ -329,7 +408,7 @@ describe("a second press where the line was", () => {
     // THE MUTANT: `detail` not read, so Return on the button folds the stack.
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
-    press(line()!);
+    press(pill()!);
     pointer("pointerdown", sendNow(), SPOT);
     fireEvent.click(sendNow());
     expect(onSend).toHaveBeenCalledTimes(1);
@@ -340,7 +419,7 @@ describe("a second press where the line was", () => {
     // THE MUTANT: armed on every opening, the key's click counted as one at 0,0.
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
     press(sendNow(), { clientX: 0, clientY: 0 });
     expect(onSend).toHaveBeenCalledTimes(1);
   });
@@ -349,10 +428,10 @@ describe("a second press where the line was", () => {
     // THE MUTANT: the spot kept past the fold, so a stack a key opens next holds the pointer's press.
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
-    press(line()!);
+    press(pill()!);
     press(line()!);
     expect(isOpen()).toBe(false);
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
     press(sendNow());
     expect(onSend).toHaveBeenCalledTimes(1);
   });
@@ -379,10 +458,10 @@ describe("which tab the stack opens on", () => {
 
   it("remembers the tab picked, for the next opening in the same session", () => {
     mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
     fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
     fireEvent.click(line()!);
-    fireEvent.click(line()!);
+    fireEvent.click(pill()!);
     expect(within(stack()).getByRole("tab", { name: /Queued/ })).toHaveAttribute("aria-selected", "true");
   });
 });
@@ -397,15 +476,26 @@ describe("opening on its own when a sub-agent asks", () => {
     expect(newRequests(new Set(["a", "b"]), ["a"])).toEqual([]);
   });
 
-  it("opens on a new request, on the sub-agents, and not for one already waiting when it mounted", () => {
-    // THE MUTANT: the request seeded as unseen — every pane switch to a waiting session pops the sheet.
-    const queued = [queuedOne("q")];
-    const groups = [group(member("x"), member("y"))];
-    const { rerender } = mount({ queued, groups, subagents: [child("x", "waiting"), child("y", "working")] });
-    expect(isOpen()).toBe(false);
-    rerender({ queued, groups, subagents: [child("x", "waiting"), child("y", "waiting")] });
-    expect(isOpen()).toBe(true);
-    expect(within(stack()).getByRole("tab", { name: /Sub-agents/ })).toHaveAttribute("aria-selected", "true");
+  it("opens on a new request, on the sub-agents, hides the compact pill, and does not steal focus", () => {
+    // THE MUTANT: the request seeded as unseen — every pane switch to a waiting session pops the sheet,
+    // or auto-open steals keyboard focus from the composer.
+    const external = document.createElement("input");
+    document.body.append(external);
+    external.focus();
+    try {
+      const queued = [queuedOne("q")];
+      const groups = [group(member("x"), member("y"))];
+      const { rerender } = mount({ queued, groups, subagents: [child("x", "waiting"), child("y", "working")] });
+      expect(isOpen()).toBe(false);
+      expect(pill()).not.toBeNull();
+      rerender({ queued, groups, subagents: [child("x", "waiting"), child("y", "waiting")] });
+      expect(isOpen()).toBe(true);
+      expect(pill()).toBeNull();
+      expect(document.activeElement).toBe(external);
+      expect(within(stack()).getByRole("tab", { name: /Sub-agents/ })).toHaveAttribute("aria-selected", "true");
+    } finally {
+      external.remove();
+    }
   });
 
   it("stays folded after a manual fold until the next new request", () => {
@@ -423,9 +513,48 @@ describe("opening on its own when a sub-agent asks", () => {
 });
 
 describe("leaving", () => {
-  it("sinks away rather than vanishing when the last thing goes", async () => {
+  it("keeps a manually closed sheet inert during exit and cancels the exit when reopened", () => {
+    mount({ queued: [queuedOne("a")] });
+    fireEvent.click(pill()!);
+    fireEvent.click(line()!);
+    expect(stack()).toHaveAttribute("data-leaving");
+    expect(stack()).toHaveAttribute("inert");
+    expect(line()).not.toHaveAttribute("hidden");
+    expect(document.activeElement).toBe(pill());
+
+    fireEvent.click(pill()!);
+    expect(stack()).toHaveAttribute("data-open");
+    expect(stack()).not.toHaveAttribute("data-leaving");
+    expect(stack()).not.toHaveAttribute("inert");
+  });
+
+  it("clears a manually closed sheet after its exit", async () => {
+    mount({ queued: [queuedOne("a")] });
+    fireEvent.click(pill()!);
+    fireEvent.keyDown(line()!, { key: "Escape" });
+    expect(stack()).toHaveAttribute("data-leaving");
+    await act(async () => { await new Promise((res) => setTimeout(res, 200)); });
+    expect(stack()).not.toHaveAttribute("data-leaving");
+    expect(line()).toHaveAttribute("hidden");
+    expect(document.activeElement).toBe(pill());
+  });
+
+  it("fades the compact pill away when emptied while closed, without flashing the open sheet", async () => {
     const { rerender } = mount({ queued: [queuedOne("a")] });
     rerender({ queued: [] });
+    expect(pill()).toHaveAttribute("data-leaving");
+    expect(stack()).not.toHaveAttribute("data-leaving");
+    await act(async () => { await new Promise((res) => setTimeout(res, 200)); });
+    expect(document.querySelector(".prompter-stack-pill")).toBeNull();
+    expect(document.querySelector(".prompter-stack")).toBeNull();
+  });
+
+  it("sinks the open sheet away when emptied while open, without flashing the compact pill", async () => {
+    const { rerender } = mount({ queued: [queuedOne("a")] });
+    fireEvent.click(pill()!);
+    expect(isOpen()).toBe(true);
+    rerender({ queued: [] });
+    expect(pill()).toBeNull();
     expect(stack()).toHaveAttribute("data-leaving");
     await act(async () => { await new Promise((res) => setTimeout(res, 200)); });
     expect(document.querySelector(".prompter-stack")).toBeNull();
@@ -529,7 +658,7 @@ describe("the row order and the settle", () => {
     try {
       const members = group(member("a"), member("b"));
       const view = mount({ groups: [members], subagents: [child("a", "working"), child("b", "working")] });
-      fireEvent.click(line()!);
+      fireEvent.click(pill()!);
       expect(animate).not.toHaveBeenCalled();
       // The stylesheet's own enter fade, restarted when the row moved; the settle's fade replaces it.
       const enter = { id: "", animationName: "rl-fade-in", cancel: vi.fn() } as unknown as Animation;
