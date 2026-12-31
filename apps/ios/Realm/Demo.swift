@@ -27,6 +27,16 @@ enum Demo {
         model.store.beginOpening(receipts.id)
         model.store.finishOpening(OpenedSession(session: receipts, rows: [], hasMore: false, todos: receiptTodos))
         if let tab = UserDefaults.standard.string(forKey: "demoTab").flatMap(MainTab.init(rawValue:)) { model.tab = tab }
+        // `-demoTabCycle 1`: the tabs picked in turn, near and far, for a recording of the lens between them.
+        if UserDefaults.standard.bool(forKey: "demoTabCycle") {
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                for tab: MainTab in [.spaces, .team, .files, .home, .team, .home] {
+                    model.tab = tab
+                    try? await Task.sleep(for: .seconds(1.5))
+                }
+            }
+        }
         // The phone plans session made a report and a PDF, which its turn and its info sheet list.
         model.store.beginOpening(plans.id)
         model.store.finishOpening(OpenedSession(session: plans, rows: plansRows + (showsFiles ? plansLaterRows : []), hasMore: false))

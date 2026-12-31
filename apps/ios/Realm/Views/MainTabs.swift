@@ -139,14 +139,24 @@ private extension View {
 /// The tabs, icons only, straight on the blur of what scrolls under them (the owner, 12-29: "we just want
 /// the blurred design, and then we just show which one is currently selected"). No platter: the selected
 /// tab alone sits in a glass lens. The system's bar draws a glass platter round all four.
+///
+/// Each tab draws its own strip, so the strip that comes in with a tab opens with its lens on the tab just
+/// left and slides it home, or under Reduce Motion has it there already.
 struct TabStrip: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var slots
     @State private var keyboardShown = false
+    /// Off while the strip is out of sight, and for its first frame back.
+    @State private var arrived = false
     private var selection: MainTab { model.tab }
     /// Home's badge: what needs the person, in the theme's Needs you rather than the system's red.
     private var needsYou: Int { model.store.home?.needsYou.count ?? 0 }
 
     private static let lensHeight: CGFloat = 54
+    /// A tab's glyph box. Hugeicons leave about a sixth of the box empty, so at 27 points the drawing comes
+    /// out near 22, the height of a system app's tab symbols (measured beside Photos on the runner, 12-30).
+    static let iconSize: CGFloat = 27
 
     var body: some View {
         // A bar rides on a keyboard; the system's tab bar stays behind it, and so do these.
@@ -155,6 +165,8 @@ struct TabStrip: View {
                 tabs
             }
         }
+        .onAppear { Task { arrived = true } }
+        .onDisappear { arrived = false }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
     }
@@ -166,18 +178,16 @@ struct TabStrip: View {
                     model.tab = tab
                 } label: {
                     Image(tab.icon)
+                        .resizable()
+                        .frame(width: Self.iconSize, height: Self.iconSize)
                         .foregroundStyle(Theme.label)
                         .overlay(alignment: .topTrailing) {
                             if tab == .home, needsYou > 0 {
-                                badge.offset(x: 14, y: -16)
+                                badge.offset(x: 11, y: -13)
                             }
                         }
                         .frame(width: 80, height: Self.lensHeight)
-                        .background {
-                            if tab == selection {
-                                Color.clear.glassEffect(.regular.interactive(), in: .capsule)
-                            }
-                        }
+                        .matchedGeometryEffect(id: tab, in: slots)
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                 }
@@ -188,8 +198,17 @@ struct TabStrip: View {
                 .accessibilityIdentifier("tab-\(tab.rawValue)")
             }
         }
+        // One lens, set on a tab's place, so a new selection moves it rather than drawing a second one.
+        .background {
+            Color.clear
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .matchedGeometryEffect(id: arrived ? selection : model.tabBefore, in: slots, isSource: false)
+                .animation(Motion.animation(reduceMotion), value: arrived)
+        }
         .padding(.horizontal, Spacing.sixteen)
         .padding(.top, Spacing.eight)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
     }
 
     private var badge: some View {
@@ -210,6 +229,8 @@ struct NewChatButton: View {
     var body: some View {
         Button(action: action) {
             Image("Icons/edit")
+                .resizable()
+                .frame(width: TabStrip.iconSize, height: TabStrip.iconSize)
                 .foregroundStyle(Theme.label)
                 .frame(width: 56, height: 56)
                 .contentShape(Circle())
