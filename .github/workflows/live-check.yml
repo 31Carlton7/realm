@@ -172,6 +172,7 @@ on:
           - tab-drag-still-live.mjs
           - tab-hover-fade-live.mjs
           - title-band-live.mjs
+          - tool-thumbnails-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
