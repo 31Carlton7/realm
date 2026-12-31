@@ -21,6 +21,8 @@ import { blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block
 import { fileCardFence, useFileCardPortals } from "./rich/file-card-md";
 import { TABLE_TOOLS_HTML, keepTableWords, useTableTools } from "../../components/table-tools";
 import { renderStreaming, type StreamCheckpoint } from "./stream-blocks";
+import { fenceLanguageName } from "../documents/code-languages";
+import { fenceMark } from "../../components/file-icon";
 
 marked.setOptions({ gfm: true, breaks: false });
 /* Fenced code is tokenised here rather than left as plain text (Plan 24 W1). It happens BEFORE
@@ -80,8 +82,32 @@ const NO_CITATIONS: readonly string[] = [];
 /** How long the copy button holds its ✓ before cross-fading back (matches ToolCard's COPIED_MS). */
 const COPIED_MS = 1400;
 
-const COPY_BUTTON_HTML = iconSvg("copy", 14, "copy-icon") + iconSvg("check", 14, "copied-icon");
-const SOURCE_CODE_HTML = iconSvg("sourceCode", 14, "md-code-mark");
+const COPY_BUTTON_HTML = iconSvg("copy", 14, "copy-icon") + iconSvg("check", 14, "copied-icon")
+  + `<span class="md-copy-word copy-word">Copy</span><span class="md-copy-word copied-word">Copied</span>`;
+const SOURCE_CODE_HTML = iconSvg("sourceCode", 16, "md-code-mark");
+
+/** The fence's logo as the file marks draw it (`FileMark`), or the `</>` glyph where the set has none. */
+function codeMark(doc: Document, lang: string): Element {
+  const mark = fenceMark(lang);
+  const span = doc.createElement("span");
+  if (!mark) {
+    span.innerHTML = SOURCE_CODE_HTML;
+    return span.firstElementChild!;
+  }
+  const img = (src: string, className: string) => {
+    const el = doc.createElement("img");
+    Object.assign(el, { className, src, alt: "", width: 16, height: 16, draggable: false });
+    return el;
+  };
+  span.className = "file-mark md-code-mark";
+  span.dataset.mark = mark.id;
+  span.append(img(mark.src, "file-mark-img"));
+  if (mark.light) {
+    span.dataset.hasLight = "";
+    span.append(img(mark.light, "file-mark-img file-mark-light"));
+  }
+  return span;
+}
 
 /** GitHub's admonition syntax: a blockquote whose first line is `[!NOTE]` (or TIP / IMPORTANT /
  *  WARNING / CAUTION). Agents write these constantly and a plain grey bar throws away the one thing
@@ -218,17 +244,20 @@ function decorate(html: string, cite: readonly string[]): string {
     wrap.className = "md-code";
     const head = doc.createElement("div");
     head.className = "md-code-head";
-    const label = doc.createElement("span");
-    label.className = "md-code-lang";
-    label.innerHTML = SOURCE_CODE_HTML;
-    label.append(lang === "typescript" ? "TypeScript" : lang);
+    const bar = head.appendChild(doc.createElement("div"));
+    bar.className = "md-code-bar";
+    if (lang) {
+      const label = doc.createElement("span");
+      label.className = "md-code-lang";
+      label.textContent = fenceLanguageName(lang);
+      bar.append(codeMark(doc, lang), label);
+    }
     const copy = doc.createElement("button");
     copy.type = "button";
     copy.className = "md-copy tool-copy";
     copy.setAttribute("aria-label", "Copy code");
-    copy.title = "Copy";
     copy.innerHTML = COPY_BUTTON_HTML;
-    head.append(label, copy);
+    bar.append(copy);
     pre.replaceWith(wrap);
     wrap.append(head, pre);
     parkUiBlock(wrap);
