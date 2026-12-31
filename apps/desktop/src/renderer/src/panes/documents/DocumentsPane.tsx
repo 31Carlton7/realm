@@ -30,7 +30,7 @@ import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPat
 import { setPdfMapOn, usePdfMapOn } from "./pdf-map-choice";
 import { QuickLookView } from "./QuickLookView";
 import { PaneStage } from "../../components/viewer/ViewerStage";
-import { NotebookView } from "../../components/notebook/NotebookView";
+import { NotebookView, useShowsRunButtons } from "../../components/notebook/NotebookView";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
@@ -868,6 +868,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   const outside = isOutsideTab(buffer.path);
   const tooLong = tooLongToType(buffer, kind);
   const state = buffer.missing ? "missing" : readOnly || tooLong ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
+  // With Run buttons on the page it is the cells that are read-only, not what the cell runs do.
+  const runsCells = useShowsRunButtons(kind === "notebook" && mode === "rich" ? filePath : null);
   const pdfState = latex?.pdf ? latex.pdfState : null;
   /* A failed compile says only that, since the PDF beside the source is older than the file. A pane too
      narrow for Both has no room for "Saved" or whose edit it was as well: a PDF that is up to date was made
@@ -876,7 +878,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   const pdfAlone = pdfState === "failed" || narrow;
   const byAgent = useEditedByAgent(latex?.pdf && !narrow ? filePath : null);
   const saved = !pdfState ? "Saved" : byAgent ? `Edited by the agent · ${LATEX_PDF_LABELS[pdfState]}` : pdfAlone ? LATEX_PDF_LABELS[pdfState] : `Saved · ${LATEX_PDF_LABELS[pdfState]}`;
-  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : saved, "read-only": "Read-only" }[state];
+  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : saved, "read-only": runsCells ? "Cells are read-only" : "Read-only" }[state];
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />

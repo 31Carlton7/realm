@@ -1,6 +1,6 @@
 /** Shared in-memory Api fake for renderer tests (store, sidebar, palette). Not a test file itself. */
 import { type CalendarAccess, CHILDREN_PAGE, COMPUTER_FORBIDDEN_BUNDLE_IDS, DEFAULT_FAILOVER_POLICY, LIBRARY_PAGE_SIZE, MCP_SECRET_STORAGE_NOTE, MEMORY_DOC_MAX, type ElementChip, type PlanLimits, type QueuedPrompt, type Goal, type UnlockedEggPack, type UnlockPolicy, unlockPolicyRank, sessionListRow } from "@realm/contracts";
-import type { MadeByRealm, MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, DelegationGroup, DelegationStrain, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
+import type { NotebookSetup, MadeByRealm, MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, DelegationGroup, DelegationStrain, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
 import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, DelegableModels, McpTestResult, PickedAttachment, UpdateMcpServerInput } from "./store";
 import { artifactTypeOf, basenameOf, libraryFilterKey, type LibraryBrowseEntry, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
 import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
@@ -325,6 +325,8 @@ export type FakeData = {
   /** Laya's status. Defaults to what a fresh install on a Mac with Homebrew's 3.13 says: not
    *  installed, and off. */
   laya?: LayaStatus;
+  /** What `notebooks.setup` answers. Defaults to a Mac with Jupyter on PATH. */
+  notebookSetup?: NotebookSetup;
   /** Cloud machines. Defaults to a gcloud signed in with one open billing account, two projects
    *  billed to it, none chosen, and no machines. */
   cloud?: CloudStatus;
@@ -737,6 +739,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     computerClone: overrides.computerClone ?? ((_id, url) => { const name = url.replace(/\.git$/, "").split("/").pop()!; return { id: `cloned-${name}`, name, path: `/home/realm/realm/${name}`, environmentId: null }; }),
     computerAgents: overrides.computerAgents ?? {},
     computerCheck: overrides.computerCheck ?? (() => ({ answered: true, hostKeys: ["ssh-ed25519 AAAAC3Nza"], fingerprints: ["SHA256:q3Vf9xTw"], keySource: "known_hosts", system: "Linux x86_64", problem: null })),
+    notebookSetup: overrides.notebookSetup ?? { server: "jupyter", kernel: "server", canInstallUv: false, installing: false, installError: null },
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
     // The model catalog the picker's detail pane reads. Empty by default because that is the state
@@ -1987,6 +1990,20 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       return data.cloud;
     },
     layaStatus: async () => { calls.push("layaStatus"); return data.laya; },
+    notebookSetup: async (path) => { calls.push(`notebookSetup:${path}`); return data.notebookSetup; },
+    notebookInstallUv: async (path) => {
+      calls.push(`notebookInstallUv:${path}`);
+      data.notebookSetup = { server: "uv", kernel: "server", canInstallUv: false, installing: false, installError: null };
+      return data.notebookSetup;
+    },
+    notebookKernelStart: async (spaceId, path) => {
+      calls.push(`notebookKernelStart:${spaceId}:${path}`);
+      return { kernelId: "k1", displayName: "Python 3 (ipykernel)", state: "starting", path };
+    },
+    notebookKernels: async () => { calls.push("notebookKernels"); return []; },
+    notebookRun: async (kernelId, cellId) => { calls.push(`notebookRun:${kernelId}:${cellId}`); },
+    notebookInterrupt: async (kernelId) => { calls.push(`notebookInterrupt:${kernelId}`); },
+    notebookRestart: async (kernelId) => { calls.push(`notebookRestart:${kernelId}`); },
     layaInstall: async () => {
       calls.push("layaInstall");
       data.laya = { ...data.laya, runtime: { state: "installing", step: "environment", detail: "Creating a Python 3.13.12 environment", fraction: null } };
