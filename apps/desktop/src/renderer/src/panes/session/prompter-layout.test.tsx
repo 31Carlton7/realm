@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { sessionEvent } from "@realm/contracts";
+import { sessionEvent, type DiffSummary } from "@realm/contracts";
 import { StoreContext, createAppStore, type PickedAttachment, type PrompterLayout } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { SessionPane } from "./SessionPane";
@@ -157,4 +157,54 @@ describe("attachment gutter across prompter layouts", () => {
     expect(document.querySelector(".composer-files")).toHaveAttribute("data-expanded");
     expect(document.querySelectorAll(".composer-files > .composer-attach-item:not([data-overflow])")).toHaveLength(5);
   });
+});
+
+describe("compact tray pill beside Review across prompter layouts", () => {
+  const diff: DiffSummary = {
+    root: "/tmp", branch: "feat/x", totalFiles: 22, truncated: false,
+    files: [{ path: "src/app.ts", oldPath: null, status: "modified", staged: false, unstaged: true, binary: false, additions: 3, deletions: 1 }],
+  };
+  const fyi = {
+    id: "fyi-1", text: "From @review: Ready.", attachments: [], ts: 1, held: false, fyi: true as const,
+    from: { sessionId: "h1", title: "@review", teammateId: "t1" },
+  };
+
+  it.each<PrompterLayout>(["one-row-below", "one-row", "classic"])(
+    "seats the compact tray pill beside Review in %s, hides it while open, and works with Review absent",
+    async (layout) => {
+      const { store } = await mount(layout);
+      act(() => {
+        store.setState({
+          diffs: { "/tmp": diff },
+          sessionQueues: { se1: [fyi] },
+        });
+      });
+      const over = document.querySelector(".composer-overstrip")!;
+      expect(over.querySelector(".what-changed")).not.toBeNull();
+      const trayPill = over.querySelector<HTMLButtonElement>(".prompter-stack-pill")!;
+      expect(trayPill).not.toBeNull();
+      expect(trayPill).toHaveAccessibleName("1 FYI");
+      expect(document.querySelector(".prompter-stack")).not.toHaveAttribute("data-open");
+
+      // Opening hides the compact pill while leaving Review above the expanded sheet.
+      fireEvent.click(trayPill);
+      expect(document.querySelector(".prompter-stack")).toHaveAttribute("data-open");
+      expect(document.querySelector(".prompter-stack-pill")).toBeNull();
+      expect(document.querySelector(".composer-overstrip .what-changed")).not.toBeNull();
+
+      // Closing restores the compact pill beside Review.
+      fireEvent.click(document.querySelector(".prompter-stack-line")!);
+      expect(document.querySelector(".prompter-stack")).not.toHaveAttribute("data-open");
+      expect(document.querySelector(".composer-overstrip .prompter-stack-pill")).not.toBeNull();
+
+      // Review absent: compact tray pill stands alone in .composer-overstrip; opening removes the empty over-strip.
+      act(() => { store.setState({ diffs: { "/tmp": null } }); });
+      expect(document.querySelector(".composer-overstrip .what-changed")).toBeNull();
+      const soloPill = document.querySelector<HTMLButtonElement>(".composer-overstrip .prompter-stack-pill")!;
+      expect(soloPill).not.toBeNull();
+      fireEvent.click(soloPill);
+      expect(document.querySelector(".composer-overstrip")).toBeNull();
+      expect(document.querySelector(".prompter-stack")).toHaveAttribute("data-open");
+    },
+  );
 });

@@ -127,6 +127,7 @@ on:
           - quick-chat-live.mjs
           - prompter-one-row-live.mjs
           - prompter-media-gutter-live.mjs
+          - prompter-tray-pill-live.mjs
           - prompter-under-default-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
