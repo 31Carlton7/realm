@@ -11,7 +11,7 @@ import { z } from "zod";
  * back. Spend is read at most hourly where the read is free and a few times a day where it is
  * metered (AWS Cost Explorer, GCP's BigQuery export), so `asOf` is always shown beside it.
  */
-export const CloudSpendProviderIdSchema = z.enum(["gcp", "aws", "blaxel"]);
+export const CloudSpendProviderIdSchema = z.enum(["gcp", "aws", "blaxel", "azure"]);
 export type CloudSpendProviderId = z.infer<typeof CloudSpendProviderIdSchema>;
 
 export const CLOUD_SPEND_PROVIDERS: readonly CloudSpendProviderId[] = ["gcp", "aws", "blaxel"];
@@ -20,6 +20,7 @@ export const CLOUD_PROVIDER_LABEL: Record<CloudSpendProviderId, string> = {
   gcp: "Google Cloud",
   aws: "AWS",
   blaxel: "Blaxel",
+  azure: "Azure",
 };
 
 export const CloudSpendFigureSchema = z.object({

@@ -46,6 +46,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9232), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8792);
@@ -167,18 +168,6 @@ function rpc(port, token) {
 
 const HELPERS = `
 window.__live = window.__live ?? {
-  type(value) {
-    const el = document.querySelector('.composer-input');
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.setSelectionRange(value.length, value.length);
-    el.dispatchEvent(new Event("select", { bubbles: true }));
-    return true;
-  },
-  enter() {
-    document.querySelector('.composer-input').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    return true;
-  },
   strip() {
     const el = document.querySelector(".composer-goal");
     if (!el) return null;
@@ -325,8 +314,8 @@ async function main() {
   const before = await until(async () => (await texts(sid)).find((t) => t.startsWith("tools/list")), 15000, "S1 first list");
   check("S1 an agent with no goal running already lists the goal tools", before.includes("missing: none"), before.split("\n").at(-1));
   await idle(sid);
-  await evalIn(c, `__live.type("/goal S1 write the release notes")`);
-  await evalIn(c, `__live.enter()`);
+  await evalIn(c, prompter().setDraft("/goal S1 write the release notes"));
+  await evalIn(c, prompter().send());
   const s1 = await until(async () => { const g = await goalOf(sid); return g && g.status !== "active" ? g : null; }, 20000, "S1 to finish");
   check("S1 the agent closed the goal with realm-goal__update_goal", s1.status === "complete" && s1.note === "S1: the release notes are written and linked from the README.", s1);
   const lists = (await texts(sid)).filter((t) => t.startsWith("tools/list"));
@@ -375,8 +364,8 @@ async function main() {
 
   // ── S5: the user marks it done ───────────────────────────────────────────────────────────────
   await idle(sid);
-  await evalIn(c, `__live.type("/goal S5 keep polishing the copy")`);
-  await evalIn(c, `__live.enter()`);
+  await evalIn(c, prompter().setDraft("/goal S5 keep polishing the copy"));
+  await evalIn(c, prompter().send());
   await until(async () => { const g = await goalOf(sid); return g?.objective === "S5 keep polishing the copy" && g.turns >= 2 ? g : null; }, 30000, "S5 two turns");
   const running = await evalIn(c, `__live.strip()`);
   check("S5 a running goal offers Mark done beside Pause and Drop", running?.label === "Pursuing" && running.buttons.includes("Mark this goal done"), running?.buttons);
@@ -552,12 +541,13 @@ async function main() {
   let n = await cards(asker, "space_switch");
   const typedSwitch = await turnOn(asker, `S9 switch space {"spaceId": "${elsewhere.id}"}`, "realm-workspace__space_switch");
   const card1 = await cardFor(asker, "space_switch", n);
-  await evalIn(c, `(() => { const el = document.querySelector('.composer-input'); el.focus(); return true; })()`);
+  await evalIn(c, prompter().focus());
   for (const type of ["keyDown", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key: "x", code: "KeyX", text: type === "keyDown" ? "x" : undefined, windowsVirtualKeyCode: 88 });
   await api.call("sessions.respondPermission", { id: asker, requestId: card1.requestId, decision: "allow" });
   const refused9 = await typedSwitch();
   check("S9 a switch while the user is typing is refused, and the window stays", refused9.isError && refused9.content.includes("the user is typing") && (await api.call("settings.get", { key: "ui.activeSpaceId" })).value === spaceId, refused9.content);
-  await evalIn(c, `(() => { document.activeElement?.blur?.(); return __live.type(""); })()`);
+  await evalIn(c, `(() => { document.activeElement?.blur?.(); return true; })()`);
+  await evalIn(c, prompter().setDraft(""));
   await sleep(4500);
   await idle(asker);
   n = await cards(asker, "space_switch");

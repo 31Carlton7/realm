@@ -8,6 +8,9 @@
  * paints over the text without rewriting a node React owns.
  */
 
+import { flushSync } from "react-dom";
+import { foldOpener } from "./fold";
+
 const SKIP = "button, svg, [aria-hidden='true'], [data-find-skip]";
 
 export function findRanges(root: Element, query: string): Range[] {
@@ -50,11 +53,38 @@ export function findRanges(root: Element, query: string): Range[] {
   return ranges;
 }
 
-/** Open every fold a match sits inside, so the step lands on words that are on screen. */
+/** How far down the window a match is. One inside a fold that find holds hidden has no box of its
+ *  own, so it is where the fold is. */
+export function matchTop(range: Range): number {
+  const r = range.getBoundingClientRect();
+  if (r.width > 0 || r.height > 0) return r.top;
+  for (let el = range.startContainer.parentElement; el; el = el.parentElement) {
+    if (el.getClientRects().length > 0) return el.getBoundingClientRect().top;
+  }
+  return r.top;
+}
+
+/** Scroll every box between a match and the transcript's scroller so the match is in it: a long
+ *  output scrolls in a box of its own, and the transcript alone cannot bring a line inside it up. */
+export function revealIn(range: Range, outer: Element): void {
+  for (let el = range.startContainer.parentElement; el && el !== outer; el = el.parentElement) {
+    if (el.scrollHeight <= el.clientHeight || !/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+    const r = range.getBoundingClientRect(), b = el.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) el.scrollTop += r.top - (b.top + b.height / 2 - r.height / 2);
+  }
+}
+
+/** Open every fold a match sits inside, so the step lands on words that are on screen. A transcript
+ *  fold opens at once rather than on React's next pass, so the match can be scrolled to where it now
+ *  lies. */
 export function unfold(range: Range): void {
+  const shut: (() => void)[] = [];
   for (let el = range.startContainer.parentElement; el; el = el.parentElement) {
     if (el instanceof HTMLDetailsElement && !el.open) el.open = true;
+    const open = foldOpener(el);
+    if (open) shut.push(open);
   }
+  if (shut.length > 0) flushSync(() => { for (const open of shut) open(); });
 }
 
 const ALL = "realm-find";

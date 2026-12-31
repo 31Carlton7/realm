@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9341), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8907);
@@ -154,7 +155,7 @@ async function main() {
 
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
   await sleep(400);
-  await evalIn(c, `(() => { __live.setInput(document.querySelector('.composer-input'), ${JSON.stringify(DRAFT)}); return true; })()`);
+  await evalIn(c, prompter().setDraft(DRAFT));
   await sleep(400);
 
   const rest = await evalIn(c, CHIP_RECT);
@@ -177,10 +178,10 @@ async function main() {
   await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
   await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
   await sleep(250);
-  const afterDelete = await evalIn(c, `document.querySelector('.composer-input').value`);
+  const afterDelete = await evalIn(c, prompter().draft());
   check("one Backspace on the selected chip removes the whole token", afterDelete === "make  blue", { value: afterDelete });
 
-  await evalIn(c, `(() => { __live.setInput(document.querySelector('.composer-input'), ${JSON.stringify(DRAFT)}); return true; })()`);
+  await evalIn(c, prompter().setDraft(DRAFT));
   await sleep(300);
 
   // ── 2. Hover lights the chip and moves nothing ─────────────────────────

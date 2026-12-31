@@ -1,6 +1,6 @@
 import type { MaintenanceMarker } from "@realm/contracts";
 import { BrowserWindow, type BrowserWindowConstructorOptions } from "electron";
-import mark from "../../../../resources/icon-src/mark.svg?raw";
+import mark from "../../../../resources/icon-src/mark-flat.svg?raw";
 
 /**
  * What a launch shows while it waits on a server busy with maintenance (`MaintenanceMarker`).
@@ -18,7 +18,8 @@ const WAIT_TEXT: Record<MaintenanceMarker["what"], string> = {
 
 export const launchWaitText = (what: MaintenanceMarker["what"]): string => WAIT_TEXT[what];
 
-/** The notice's page: the mark and the line, inline, so it needs nothing from disk. */
+/** The notice's page: the flat mark in the line's own ink, and the line, inline, so it needs nothing
+ *  from disk. */
 export function launchWaitPage(text: string): string {
   return `<!doctype html><html><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">

@@ -202,8 +202,8 @@ describe("the panel page's boot mark", () => {
     withBootMark();
     const main = mount({}, { opening: false });
     await waitFor(() => expect(drawn()).toBe(false));
-    // jsdom runs no animations: the opacity the fade in holds during its delay, set by hand.
-    boot()!.style.opacity = "0";
+    // jsdom runs no animations: the opacity the mark's fade in holds during its delay, set by hand.
+    boot()!.querySelector<SVGElement>(".boot-mark")!.style.opacity = "0";
     await main.shown();
     await screen.findByRole("dialog", { name: "Quick chat" });
     expect(boot()).toBeNull();

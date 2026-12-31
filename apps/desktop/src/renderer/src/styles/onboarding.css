@@ -95,10 +95,9 @@
   position: absolute; left: 52px; top: 40px; right: 0; bottom: 0; display: flex; overflow: hidden;
   border: var(--ob-frame-line) solid var(--line-strong); border-bottom: 0;
   border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
-  background: var(--page); box-shadow: var(--shadow-frame);
+  background: var(--canvas); box-shadow: var(--shadow-frame);
 }
 
-:root[data-mode="dark"] .onboarding-shell .ob-frame { background: linear-gradient(var(--fill-1), var(--fill-1)), var(--page); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-main { flex: 1; position: relative; background: var(--canvas); overflow: hidden; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-sidebar { width: 280px; flex: none; padding: 12px; display: flex; flex-direction: column; gap: 4px; border-right: var(--ob-frame-line) solid var(--line); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .sb-row {
@@ -472,13 +471,9 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   --ob-sidebar-w: 280px;
   --prompter-w: 700px;
   --ob-frame-inset: 52px;
-  --ob-frame-face: var(--page);
   display: grid;
   grid-template-columns: calc(var(--ob-frame-inset) + var(--ob-frame-line)) var(--ob-sidebar-w) minmax(0, 1fr);
   grid-template-rows: 41px minmax(0, 1fr);
-}
-:root[data-mode="dark"] .app.onboarding-ready-shell {
-  --ob-frame-face: linear-gradient(var(--fill-1), var(--fill-1)), var(--page);
 }
 .onboarding-ready-shell > .workspace-frame { display: contents; }
 .onboarding-ready-shell::before {
@@ -491,7 +486,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   border-bottom: 0;
   border-radius: var(--pane-corner) var(--pane-corner) 0 0;
   corner-shape: var(--corner-frame);
-  background: var(--ob-frame-face);
+  background: var(--canvas);
   box-shadow: var(--shadow-frame);
 }
 .onboarding-ready-shell > .workspace-frame > .ob-sidebar {

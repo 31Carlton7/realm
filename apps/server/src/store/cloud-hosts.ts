@@ -162,6 +162,12 @@ export class CloudHostsStore {
     this.db.prepare("UPDATE cloud_hosts SET never_made = 1, updated_at = ? WHERE id = ?").run(now(), id);
   }
 
+  /** Where the provider put a machine made in its automatic region: the row's and its spec's region. */
+  setRegion(id: string, region: string): void {
+    this.db.prepare("UPDATE cloud_hosts SET region = ?, spec_json = json_set(spec_json, '$.region', ?), updated_at = ? WHERE id = ?")
+      .run(region, region, now(), id);
+  }
+
   setSpec(id: string, spec: CloudHostSpec): void {
     this.db.prepare("UPDATE cloud_hosts SET spec_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(spec), now(), id);
   }

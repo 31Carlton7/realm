@@ -7,7 +7,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
-import { ScrollFades, useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
+import { ScrollFades } from "../../components/ScrollFades";
 import { ms } from "../../components/edge-blur";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
@@ -24,7 +24,7 @@ import { SkillPicker } from "./SkillPicker";
 import { ModelPicker, type AccountControl } from "./ModelPicker";
 import { ActiveAgents, useRowAgents } from "./ActiveAgents";
 import { delegationGroupSize } from "./DelegationGroupCard";
-import { PrompterStack } from "./PrompterStack";
+import { usePrompterStack } from "./PrompterStack";
 import type { SessionSubagent } from "./session-subagents";
 import { AddSubAgent } from "./AddSubAgent";
 import { CHILD_ORIGINS } from "../session-labels";
@@ -47,7 +47,7 @@ import { nextMicLevel, useDictation, type DictationPort } from "../../voice/use-
 import { heardPieces, paintRange, placeDictation, spliceRun } from "../../voice/dictation-draft";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { MachineChip } from "./MachineChip";
-import { usePlaceholderFit } from "./placeholder-fit";
+import { ComposerTextarea, type ComposerInput } from "./ComposerInput";
 
 /** Stable default for the `usage` prop — a fresh object per render would make the under-strip's ring
  *  re-render on every keystroke for no change. No `contextTokens`, so it draws no ring at all. */
@@ -785,8 +785,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** The + menu's Select in Realm (app-pick/): put the in-app element picker up for this prompter. */
   selectInRealm?: { onSelect: () => void; kbd?: string };
 }) {
-  const ta = useRef<HTMLTextAreaElement>(null);
-  const heroPlaceholder = usePlaceholderFit(ta, hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder]);
+  const input = useRef<ComposerInput>(null);
+  /** The box, for the `@` and `/` lists to open from. */
+  const inputBox = useMemo(() => ({ get current() { return input.current?.element ?? null; } }), []);
   const firstSessionScroll = useRef<HTMLDivElement>(null);
   const running = status === "running" || status === "waiting_permission";
   const kind = session.agentKind;
@@ -836,7 +837,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   };
   /** Pasting an image: it has no path yet, which the store handles. A paste with no files is text —
    *  fall through untouched, or ⌘V would stop working in the one box people paste into most. */
-  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+  const onPaste = (e: ClipboardEvent<HTMLElement>) => {
     const files = Array.from(e.clipboardData?.files ?? []);
     if (files.length > 0) { e.preventDefault(); onAttachFiles(files); return; }
     /* One URL to an app the agent can reach — a Slack thread, a Linear issue, a Notion page — lands
@@ -848,8 +849,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const chip = onLinkPaste(text);
     if (!chip) return;
     e.preventDefault();
-    const el = e.currentTarget;
-    const start = el.selectionStart ?? draft.length, end = el.selectionEnd ?? start;
+    const sel = input.current?.selection();
+    const start = sel?.start ?? draft.length, end = sel?.end ?? start;
     const before = draft.slice(0, start), after = draft.slice(end);
     const lead = before === "" || /\s$/.test(before) ? "" : " ";
     const tail = after === "" || /^\s/.test(after) ? " " : " ";
@@ -865,21 +866,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const greeting = useMemo(() => heroGreeting({ spaceName: placeName, userName, seed: session.id, extra: eggs ? packGreetings : [] }),
     [placeName, userName, session.id, eggs, packGreetings]);
 
-  // ── Rich text (highlight mirror) ───────────────────────────────────────
-  // The textarea keeps every character; what it does NOT keep is its own colour. Its text is painted
-  // transparent and this div — same font, same padding box, same wrapping, one layer below — draws
-  // the identical string in coloured runs. The caret, the selection, undo, IME and every existing
-  // key handler stay the textarea's, which is the whole reason for the mirror over a contenteditable.
-  const hl = useRef<HTMLDivElement>(null);
-  /** The mirror has no scrollbar of its own; it is scrolled to wherever the textarea is. */
-  const syncScroll = () => {
-    const el = ta.current, m = hl.current;
-    if (el && m) { m.scrollTop = el.scrollTop; m.scrollLeft = el.scrollLeft; }
-  };
-  /* A draft past the cap blurs where it leaves the box, as every scroller under chrome does. The
-     textarea scrolls but paints nothing; the mirror draws the glyphs at the same scroll, so it wears
-     the filter. */
-  useEdgeBlur(hl, useScrollEdges(ta));
+  // ── Rich text (highlight mirror, ComposerInput.tsx) ────────────────────
   /* @Mac colours as a mention wherever the space has the skill, on or off and whatever the agent —
      it is handed over by its instructions where it cannot be invoked (`macSkillContext`). */
   const macSkill = mentions ? mentions.mac : mentionSkills.find((s) => s.id === MAC_SKILL_ID) ?? null;
@@ -924,8 +911,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
      caret-from-point API, which would have to guess which layer the point belongs to. Nothing else
      changes: the runs are measured, never hit-tested, so the mirror keeps taking no pointer events.
      The pill reaches a couple of pixels past its glyphs (`--chip-spread`), so the hit does too. */
-  const onHoverChip = (e: ReactMouseEvent<HTMLTextAreaElement>) => {
-    const m = hl.current;
+  const onHoverChip = (e: ReactMouseEvent<HTMLElement>) => {
+    const m = editorRef.current;
     let hit: HTMLElement | null = null;
     if (m && chips.length > 0) {
       for (const el of m.querySelectorAll<HTMLElement>("[data-chip]")) {
@@ -954,12 +941,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (e.relatedTarget instanceof Element && e.relatedTarget.closest(".chip-remove, .composer-input")) return;
     setHotChip(null);
   };
-
-  /* The box sizes itself to its content in the stylesheet (`field-sizing: content` on .composer-input),
-     between its min- and max-height. It was measured here, on every keystroke, by reading the height
-     of a hidden copy — a forced style and layout pass in the middle of the input event, over
-     everything the keystroke had dirtied (about 5 ms a key). Layout now does it once, in the frame,
-     and follows a pane resize and the webfont landing without being told. */
 
   // ── @-mention picker (W4) ──────────────────────────────────────────────
   // The caret is tracked as state (onSelect fires for typing, clicks and arrow moves alike) because
@@ -1000,7 +981,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const micHistory = useRef<number[]>([]);
   const dictate = useDictation({
     port: dictation, draft, onDraftChange,
-    caret: () => { const at = ta.current?.selectionEnd ?? draft.length; return chipAround(chips, at)?.end ?? at; },
+    caret: () => { const at = input.current?.selection()?.end ?? draft.length; return chipAround(chips, at)?.end ?? at; },
     select: (at) => { pendingSel.current = { start: at, end: at }; },
     level: (rms) => {
       const meter = micMeter.current;
@@ -1045,7 +1026,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const heardText = dictating?.text;
   useLayoutEffect(() => {
     if (heardEnd === null) return;
-    ta.current?.setSelectionRange(heardEnd, heardEnd);
+    input.current?.select(heardEnd, heardEnd);
     setCaret(heardEnd);
     setSelEnd(heardEnd);
   }, [heardEnd, heardText]);
@@ -1077,8 +1058,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   useLayoutEffect(() => {
     if (pendingSel.current === null) return;
     const sel = pendingSel.current; pendingSel.current = null;
-    const el = ta.current;
-    if (el) { el.focus(); el.setSelectionRange(sel.start, sel.end); }
+    const field = input.current;
+    if (field) { field.focus(); field.select(sel.start, sel.end); }
     setCaret(sel.start);
     setSelEnd(sel.end);
   }, [draft]);
@@ -1118,19 +1099,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       if (!ref || !mentions) return;
       token = elementChipToken(mentions.addRef(ref, labelCandidatesFor(row)));
     }
-    const insert = `${token} `;
-    onDraftChange(draft.slice(0, mentionToken.start) + insert + draft.slice(mentionToken.end));
-    const pos = mentionToken.start + insert.length;
-    pendingSel.current = { start: pos, end: pos };
+    input.current?.insert(`${token} `, mentionToken);
     setMentionActive(0);
   };
   /** A sub-agent's name put at the front of the draft, from its chip's menu: the `@` list's pick,
    *  for the person who reached for the agent rather than the keyboard. */
   const addressAgent = (agent: { id: string; title: string }) => {
     if (!mentions) return;
-    const insert = `${elementChipToken(mentions.addRef({ kind: "agent", sessionId: agent.id }, [agent.title]))} `;
-    onDraftChange(insert + draft);
-    pendingSel.current = { start: insert.length, end: insert.length };
+    input.current?.insert(`${elementChipToken(mentions.addRef({ kind: "agent", sessionId: agent.id }, [agent.title]))} `, { start: 0, end: 0 });
   };
   const mentionCur = Math.min(mentionActive, mentionMatches.length - 1);
 
@@ -1246,10 +1222,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const pos = Math.min(caret, draft.length);
     const lead = pos > 0 && !/\s/.test(draft[pos - 1]!) ? " " : "";
     const trail = /^\s/.test(draft.slice(pos)) ? "" : " ";
-    const insert = `${lead}@${id}${trail}`;
-    onDraftChange(draft.slice(0, pos) + insert + draft.slice(pos));
     // the [draft] layout effect focuses the textarea here
-    pendingSel.current = { start: pos + insert.length, end: pos + insert.length };
+    input.current?.insert(`${lead}@${id}${trail}`, { start: pos, end: pos });
   };
 
   // ── Under-strip (Plan 12 W1): machine label + workspace selector ───────
@@ -1369,17 +1343,18 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    * it. The caret lands at the token's start rather than its end so that selecting `@mac` does not
    * also reopen the mention picker over the token it just selected.
    */
-  const onClickChip = (e: ReactMouseEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget;
-    if (el.selectionStart !== el.selectionEnd) return;
-    const chip = chipAround(chips, el.selectionStart);
+  const onClickChip = () => {
+    const sel = input.current?.selection();
+    if (!sel || sel.start !== sel.end) return;
+    const chip = chipAround(chips, sel.start);
     if (!chip) return;
-    el.setSelectionRange(chip.start, chip.end);
+    input.current?.select(chip.start, chip.end);
     setCaret(chip.start);
     setSelEnd(chip.end);
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const sel = input.current?.selection() ?? { start: 0, end: 0 };
     if (dictate.live && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dictate.stop(); return; }
     // ⌘Z right after a clean-up takes it back to exactly what was heard; after that it is the box's own undo.
     if (e.key === "z" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && dictate.undo()) { e.preventDefault(); return; }
@@ -1391,24 +1366,23 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // ⌫ behind and ⌦ in front of an element chip take the whole token (see `deleteChipAt` for why
     // only that kind). A collapsed selection and no modifiers: ⌥⌫ and a live selection are the user
     // already being specific, and guessing wider destroys text they can no longer see.
-    if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.ctrlKey && !e.altKey && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
-      const edit = deleteChipAt(chips, draft, e.currentTarget.selectionStart ?? 0, e.key === "Backspace" ? -1 : 1);
+    if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.ctrlKey && !e.altKey && sel.start === sel.end) {
+      const edit = deleteChipAt(chips, draft, sel.start, e.key === "Backspace" ? -1 : 1);
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
     }
     // ←/→ cross an element chip in one press. Bare arrows only: ⌥← and ⌘← already have widths of their
     // own, and ⇧← is the user drawing a range by hand, which is precisely when a 19-character jump is
     // the wrong help. A live selection collapses to its edge first, the way it does everywhere else.
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
-      && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
-      const to = stepOverChip(chips, e.currentTarget.selectionStart ?? 0, e.key === "ArrowRight" ? 1 : -1);
-      if (to !== null) { e.preventDefault(); e.currentTarget.setSelectionRange(to, to); setCaret(to); setSelEnd(to); return; }
+      && sel.start === sel.end) {
+      const to = stepOverChip(chips, sel.start, e.key === "ArrowRight" ? 1 : -1);
+      if (to !== null) { e.preventDefault(); input.current?.select(to, to); setCaret(to); setSelEnd(to); return; }
     }
     // ⌘⇧8 bulleted / ⌘⇧7 numbered — the shortcuts these have everywhere else. Keyed off `code`, not
     // `key`: with Shift down the digit row reports "*" and "&", and those differ by layout.
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.code === "Digit8" || e.code === "Digit7")) {
       e.preventDefault();
-      const el = e.currentTarget;
-      applyEdit(toggleList(draft, el.selectionStart, el.selectionEnd, e.code === "Digit7"));
+      applyEdit(toggleList(draft, sel.start, sel.end, e.code === "Digit7"));
       return;
     }
     // Ahead of the mention branch, and they can never both be open: each token needs its sigil at the
@@ -1418,7 +1392,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       if (e.key === "ArrowUp") { e.preventDefault(); hoverSlash(Math.max(0, slashCur - 1)); return; }
       // → opens the lit row's level, as it opens a submenu; ← steps back out while nothing is typed
       // in it. Anywhere else the arrows move the caret as they always do.
-      const atEnd = e.currentTarget.selectionStart === e.currentTarget.selectionEnd && e.currentTarget.selectionEnd === slashToken?.end;
+      const atEnd = sel.start === sel.end && sel.end === slashToken?.end;
       if (e.key === "ArrowRight" && atEnd && slashRowOpens(slashMenu.rows[slashCur])) { e.preventDefault(); pickSlashAt(slashCur); return; }
       if (e.key === "ArrowLeft" && slashView !== "root" && !slashToken?.query) { e.preventDefault(); openSlashView("root"); return; }
       // Unlit, Enter and Tab fall through to their ordinary meaning (send, and the rest).
@@ -1447,16 +1421,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // draft, which leaves Tab as Tab: stealing it unconditionally would trap keyboard users in the
     // textarea. The picker above already claimed Tab when it is open.
     if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      const el = e.currentTarget;
-      const edit = indentList(draft, el.selectionStart, el.selectionEnd, e.shiftKey ? -1 : 1);
+      const edit = indentList(draft, sel.start, sel.end, e.shiftKey ? -1 : 1);
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
     }
     // A newline landing in a list carries the list on. This is exactly the Enter that would INSERT
     // one — Shift+Enter in either mode, plus plain Enter under "cmdEnter" — so list continuation can
     // never eat a send. A non-empty selection falls through: Enter there means "replace this".
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && (e.shiftKey || submitKey === "cmdEnter")) {
-      const el = e.currentTarget;
-      const edit = el.selectionStart === el.selectionEnd ? continueList(draft, el.selectionStart) : null;
+      const edit = sel.start === sel.end ? continueList(draft, sel.start) : null;
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
     }
     // Plain Enter (Settings ▸ General, default "enter"): the picker above already claimed Enter when
@@ -1577,6 +1549,17 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove}
       run={queueRun} />
   );
+  const stack = usePrompterStack({
+    enabled: !compact,
+    sessionId: session.id,
+    queued,
+    running,
+    groups: agentsBeside ? NO_GROUPS : waitingGroups,
+    subagents: waitSubagents,
+    onOpenSubagent,
+    queue: <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS}
+      run={queueRun} variant="stack" />,
+  });
 
   const dockRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -1622,7 +1605,28 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
 
   const editor = (
     <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
-      <div ref={hl} className="composer-highlight" aria-hidden="true" data-caret-mirror>
+      <ComposerTextarea ref={input} value={draft} heard={dictating?.text ?? null} onEdit={applyEdit}
+        placeholder={hint ? [""] : goalMode === "armed" ? ["Describe the goal to work toward"] : hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder]}
+        onChange={(value, sel) => { onDraftChange(value); setCaret(sel.start); setSelEnd(sel.end); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
+        onSelect={(sel) => { setCaret(sel.start); setSelEnd(sel.end); }}
+        onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
+        onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => setHotChip(null)}
+        chipSelected={selectedChip !== null}
+        aria-describedby={hint ? hintId : undefined}
+        aria-controls={slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined}
+        aria-activedescendant={slashOpen ? slashMenu.rows[slashCur]?.dom
+          : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined}
+        hint={hint && (
+          /* The suggested prompt, in the placeholder's own place. Not the native `placeholder`: that
+             cannot carry the ⇥ cap, and a textarea placeholder wraps to a second line the one-row
+             empty box has no room for — this one ellipsizes instead. The real placeholder steps
+             aside while it shows, or the two would stack in the same box. */
+          <div id={hintId} className="composer-hint">
+            <span className="composer-hint-text">{hint}</span>
+            <kbd>Tab</kbd>
+            <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
+          </div>
+        )}>
         {painted.map((s, i) => {
           if (s.heard) {
             return (
@@ -1679,28 +1683,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {/* A draft ending in a newline: the block would drop that last empty line, and the mirror
             would sit one line short of the textarea from there down. */}
         {draft.endsWith("\n") && "\n"}
-      </div>
-      {/* The suggested prompt, in the placeholder's own place. Not the native `placeholder`: that
-          cannot carry the ⇥ cap, and a textarea placeholder wraps to a second line the one-row
-          empty box has no room for — this one ellipsizes instead. The real placeholder steps
-          aside while it shows, or the two would stack in the same box. */}
-      {hint && (
-        <div id={hintId} className="composer-hint">
-          <span className="composer-hint-text">{hint}</span>
-          <kbd>Tab</kbd>
-          <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
-        </div>
-      )}
-      <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : heroPlaceholder} rows={1}
-        value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
-        onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
-        onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
-        onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => { syncScroll(); setHotChip(null); }}
-        data-chip-selected={selectedChip ? "" : undefined}
-        aria-describedby={hint ? hintId : undefined}
-        aria-controls={slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined}
-        aria-activedescendant={slashOpen ? slashMenu.rows[slashCur]?.dom
-          : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined} />
+      </ComposerTextarea>
       {/* The hovered chip's × — its mark, turned into a button for as long as the pointer is on
           the chip. Out of the tab order: it exists only under a pointer, and the keyboard already
           has the chip whole (a click or an arrow selects it, ⌫ takes an element chip in one). */}
@@ -1902,10 +1885,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       )}
       {!compact && goal}
       {!compact && <TodoStrip todos={todos} />}
-      {(showWork || showReview || rowAgents.length > 0) && (
+      {(showWork || showReview || stack.showPill || rowAgents.length > 0) && (
         <div className="composer-overstrip">
           {showWork && <WorkingPill since={workingSince} />}
           {showReview && <WhatChanged changes={changes} onOpen={onOpenDiff} />}
+          {stack.pill}
           <ActiveAgents sessionId={session.id} agents={rowAgents} onMessage={mentions ? addressAgent : undefined} />
         </div>
       )}
@@ -1913,12 +1897,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       {!compact && pendingMove && (
         <ComposerQueue kind={kind} queued={NO_QUEUED} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove} />
       )}
-      {!compact && (
-        <PrompterStack sessionId={session.id} queued={queued} running={running} groups={agentsBeside ? NO_GROUPS : waitingGroups}
-          subagents={waitSubagents} onOpenSubagent={onOpenSubagent}
-          queue={<ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS}
-            run={queueRun} variant="stack" />} />
-      )}
+      {stack.sheet}
       {/* The whole card is the drop target — aiming at a 44px textarea with a file in hand is a chore.
           §6 forbids animating during a drag, so the state change is a static ring, not a transition. */}
       {/* The card wears the MODE. Ask and Plan both mean "the agent will not change anything", and
@@ -1993,12 +1972,12 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           </p>
         )}
         {slashOpen && (
-          <SlashPicker menu={slashMenu} activeIndex={slashCur} anchorRef={ta}
+          <SlashPicker menu={slashMenu} activeIndex={slashCur} anchorRef={inputBox}
             onPick={pickSlashAt} onHover={hoverSlash} onClose={() => setSlashDismissedAt(slashToken?.start ?? null)} onPlace={setPickerAbove}
             onEscape={() => { if (slashView === "root") return false; openSlashView("root"); return true; }} />
         )}
         {mentionOpen && (
-          <MentionPicker rows={mentionMatches} activeIndex={mentionCur} anchorRef={ta} appIcons={mentions?.appIcons ?? NO_ICONS}
+          <MentionPicker rows={mentionMatches} activeIndex={mentionCur} anchorRef={inputBox} appIcons={mentions?.appIcons ?? NO_ICONS}
             onPick={pickMention} onHover={setMentionActive}
             onClose={() => setMentionDismissed(mentionToken.start)} onPlace={setPickerAbove} />
         )}

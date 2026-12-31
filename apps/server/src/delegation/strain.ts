@@ -1,17 +1,7 @@
-import { AGENT_META, type AgentKind, type MemoryPressure, type PlanLimits } from "@realm/contracts";
+import { AGENT_META, type AgentKind, type DelegationStrain, type PlanLimits } from "@realm/contracts";
 
-/**
- * What a new sub-agent adds to: the open runs in its tree, how deep it sits, the Mac's memory and the
- * plan it spends from. Realm warns on these instead of refusing a sub-agent: `words` is
- * the line the spawn result carries, or null when there is nothing to say.
- */
-export type Strain = {
-  treeRunning: number;
-  depth: number;
-  memory: MemoryPressure;
-  plan: { label: string; percent: number } | null;
-  words: string | null;
-};
+/** What a new sub-agent adds to (`DelegationStrain`). Realm warns on these instead of refusing one. */
+export type Strain = DelegationStrain;
 
 export const STRAIN_TREE_RUNNING = 10;
 export const STRAIN_DEPTH = 3;

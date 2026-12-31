@@ -58,7 +58,7 @@ import { ImageStore } from "./machines/images";
 import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, defaultAccountId, goalToolWireName, isReadOnlyMode, type GuestSpec } from "@realm/contracts";
 import { QemuManager } from "./machines/qemu-manager";
 import { createDocsAgentProvider } from "./documents/agent-tools";
-import { TextExtractor } from "./documents/text-extract";
+import { TextExtractor, pdfPage } from "./documents/text-extract";
 import { namedInRoot } from "./documents/paths";
 import { revealInFinder } from "./documents/reveal";
 import { LectureService } from "./school/lectures";
@@ -75,6 +75,7 @@ import { createComputerAgentProvider } from "./computer/agent-tools";
 import { DecisionLog } from "./laya/log";
 import { LayaService } from "./laya/service";
 import { aws, AwsProvider, type Aws } from "./cloud/aws";
+import { az, AzureProvider, type Az } from "./cloud/azure";
 import { bl, blaxelAuth, BlaxelProvider, blaxelWorkspace, type BlaxelAuth } from "./cloud/blaxel";
 import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudAccounts } from "./cloud/accounts";
@@ -91,19 +92,19 @@ import type { SecretStore } from "./computers/secrets";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
 import { signInCommand } from "./computers/clone";
 import { shellQuote } from "./ctl/commands";
-import { RpcError } from "./store/rows";
+import { NotFoundError, RpcError } from "./store/rows";
 import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
 import { TunnelManager, type TunnelOptions } from "./computers/tunnels";
 import type { Shell } from "./computers/driver";
-import { SERVER_INSTALL } from "./computers/install-file";
+import { SERVER_INSTALL, serverCacheDir, thisMacApp, zipMacApp } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox } from "./computers/setup";
+import { IDENTITY_CHANGED, SERVE_PROCESS, STEP_TIMEOUT_MS, SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting, serveInSandbox, turnsRunning, type DaemonInfo } from "./computers/setup";
 import { HostKeyTrust } from "./computers/host-key";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
-import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
+import { AZURE_SUBSCRIPTION_KEY, CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
 import { HostOutboxStore } from "./store/host-outbox";
 import { HostSessionsStore } from "./store/host-sessions";
@@ -142,7 +143,7 @@ import { ComputerAppAllowlist } from "./computer/allowlist";
 import { ComputerSessionGrants } from "./computer/session-grants";
 import { BrowserAgentService, createRealmAgentProvider, REALM_AGENT_PROVIDER_NAME } from "./browsers/browser-agent";
 import { DelegationEngine } from "./delegation/engine";
-import { announceDelegation } from "./delegation/announce";
+import { announceDelegation, type DelegationTree } from "./delegation/announce";
 import { HostedChildren } from "./hosts/hosted-children";
 import { DeferredDelegation } from "./delegation/deferred";
 import { AgentRunService } from "./delegation/agent-run";
@@ -180,7 +181,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import { ASSISTANT_MODEL_SETTING, assistantModelOf } from "@realm/view";
+import { ASSISTANT_MODEL_SETTING, assistantModelOf, isChild } from "@realm/view";
 import { agentsAtOnce, newId, realmRuns, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type Session, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
@@ -213,7 +214,7 @@ import { createProjectTools } from "./workspace/projects";
 import { openProject } from "./workspace/open-project";
 import { SchedulesStore } from "./store/schedules";
 import { daemonLog } from "./daemon/shutdown";
-import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, agentChildren, endProbes, fakeStandIn, type AgentChildren, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
+import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, agentChildren, endProbes, fakeStandIn, readAntigravityLimits, type AgentChildren, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
 import { FAKE_BLOCK_SCRIPT } from "./ui/fake-blocks";
 import { FAKE_FILE_SCRIPT } from "./ui/fake-files";
 import { GitInfoService } from "./workspace/git-info";
@@ -225,6 +226,9 @@ import { GitWriteService } from "./workspace/git-write";
 import { PortAllocator } from "./workspace/ports";
 import { WorktreeService, listBranches } from "./workspace/worktrees";
 import { EnvironmentService } from "./environments/service";
+import { createEnvironmentTools } from "./environments/agent-tools";
+import { createNotifyTools } from "./notifications/agent-tools";
+import { createConnectionTools } from "./mcp/connection-tools";
 import { CheckpointsStore } from "./store/checkpoints";
 import { CheckpointGit } from "./workspace/checkpoints";
 import { CheckpointService } from "./checkpoints/service";
@@ -302,6 +306,7 @@ export function defaultAdapters(): AdapterRegistry {
       modelCatalog: true,
       catalogNamesDefault: true,
       promptSignInError: /Eligibility check failed/i,
+      promptUsage: true,
     }),
     "acp:gemini": new AcpAdapter({
       kind: "acp:gemini",
@@ -573,6 +578,36 @@ export function defaultAdapters(): AdapterRegistry {
       { kind: "text", text: "The sub-agent did the copy pass itself." },
     ],
   }, {
+    // A tree three levels deep and eleven sub-agents wide, still working: the Agents tab's nesting and
+    // the warning a tree of more than ten draws (subagents-nest-live.mjs). Each lead waits on its own.
+    on: "Run the release checks as a tree", emit: [
+      { kind: "text", text: "Four checks that do not depend on each other, so four sub-agents." },
+      ...["Check the desktop build", "Check the server", "Check the phone app", "Check the site"]
+        .map((title) => ({ kind: "call" as const, tool: "realm-agent__agent_start", input: { title, goal: `${title} for the release.` } })),
+      { kind: "call", tool: "realm-agent__agent_wait", input: {} },
+    ],
+  }, {
+    on: "Check the desktop build for the release", emit: [
+      ...["Build the renderer", "Build main", "Sign the bundle"]
+        .map((title) => ({ kind: "call" as const, tool: "realm-agent__agent_start", input: { title, goal: `${title} for the desktop check.` } })),
+      { kind: "call", tool: "realm-agent__agent_wait", input: {} },
+    ],
+  }, {
+    on: "Build the renderer for the desktop check", emit: [
+      ...["Bundle the styles", "Bundle the scripts"]
+        .map((title) => ({ kind: "call" as const, tool: "realm-agent__agent_start", input: { title, goal: `${title} for the renderer build.` } })),
+      { kind: "call", tool: "realm-agent__agent_wait", input: {} },
+    ],
+  }, {
+    on: "Check the server for the release", emit: [
+      ...["Run the server suite", "Check the migrations"]
+        .map((title) => ({ kind: "call" as const, tool: "realm-agent__agent_start", input: { title, goal: `${title} for the server check.` } })),
+      { kind: "call", tool: "realm-agent__agent_wait", input: {} },
+    ],
+  }, ...["Build main for", "Sign the bundle for", "Check the phone app for", "Check the site for", "Bundle the styles for", "Bundle the scripts for",
+    "Run the server suite for", "Check the migrations for"].map((on) => ({
+    on, emit: [{ kind: "text" as const, paceMs: 4000, text: "Working through it step by step, reading each file it touches before changing anything, and running the checks again at the end so the report says what passed." }],
+  })), {
     on: "Try to start another agent", emit: [
       { kind: "call", tool: "realm-agent__agent_start", input: { goal: "Do the copy pass" } },
       { kind: "text", text: "I can't start a sub-agent from here, so I did the copy pass myself." },
@@ -1006,6 +1041,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   ssh?: { shell(hostId: string): Promise<Shell>; spawn: NonNullable<TunnelOptions["spawn"]>; answers(target: SshTarget): Promise<boolean> };
   /** The aws CLI that EC2 machines are made through. Absent, the user's own `aws` on the PATH. */
   aws?: Aws;
+  /** The az CLI that Azure machines are made through. Absent, the user's own `az` on the PATH. */
+  az?: Az;
   /** The Blaxel sign-in and API cloud sandboxes are made through. Absent, the user's own bl sign-in. */
   blaxel?: { auth: BlaxelAuth; workspace: () => string | null; http?: typeof fetch };
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
@@ -1054,6 +1091,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const cloudHosts = new CloudHostsStore(db);
   const awsCli = opts.aws ?? aws;
   const ec2 = new AwsProvider(awsCli);
+  const azCli = opts.az ?? az;
+  const azure = new AzureProvider(azCli, () => { const s = settings.get(AZURE_SUBSCRIPTION_KEY); return typeof s === "string" ? s : null; }, {
+    rowOf: (ref): { id: string } | null => cloudHostService.rowOf(ref),
+    log: (hostId, line) => computerLog.write(hostId, line),
+  });
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const disconnectedAccounts = new DisconnectedAccounts(settings);
@@ -1066,14 +1108,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // A live check names the providers it wants stood in for by machines that make and bill nothing.
   const fakeCloud = fakeCloudProviders(process.env);
   const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? fakeProvider(id, process.env.REALM_FAKE_CLOUD_TROUBLE) : real);
-  const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
+  const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel), azure: standIn("azure", azure) }, storedProvider));
   // Without a Keychain there is no key to make, so a machine is made as before and not set up.
   const cloudHostService = new CloudHostService(cloudHosts, cloudProviders, undefined, undefined, opts.computerSecrets ? {
     key: (hostId) => makeSshKey(hostId, opts.computerSecrets!),
     made: (hostId) => { setupRunner.start(hostId, "machine"); },
   } : null);
   const cloud = new CloudService({
-    gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
+    gcloud: gcloudCli, aws: awsCli, az: azCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
     keyName: (provider) => cloudSpend.service(provider),
@@ -1081,6 +1123,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     standIn: (provider) => fakeCloud.has(provider),
     hosts: cloudHostService,
     setup: (hostId) => computerSetup.setup(hostId).state,
+    // A dial that fails starts realm serve again in a sandbox that lost it to a restart.
+    realmAnswers: (hostId) => callComputer(hostId, "system.info").then(() => true, () => false),
   });
   const computerSecrets = opts.computerSecrets ?? null;
   const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
@@ -1144,7 +1188,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     setup: (hostId) => computerSetup.setup(hostId).state,
     secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
     idleStop: async (hostId, minutes) => { await callComputer(hostId, "settings.set", idleStopSetting(minutes)); },
-    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    busy: (hostId) => busyThere(hostId),
     forget: async (hostId) => {
       await computerSecrets?.delete(sshKeyService(hostId));
       await hostTokens.delete(hostId);
@@ -1204,6 +1248,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       client.close();
     }
   };
+  // A sandbox has no tunnel: it is asked through its preview, which starts realm serve again if a restart lost it.
+  const busyThere = async (hostId: string) => (isSandbox(hostId)
+    ? turnsRunning(await callComputer<DaemonInfo>(hostId, "daemon.info"))
+    : busyThrough(tunnels, hostId, await hostToken(hostId)));
+  const macApp = thisMacApp();
   const setupRunner = new SetupRunner({
     store: computerSetup,
     sandbox: isSandbox,
@@ -1246,13 +1295,16 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       },
     },
     // A live check points computers at a stand-in for the GitHub release, serving the CI artifact.
-    install: { version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined },
+    install: {
+      version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined,
+      macApp: macApp ? (signal) => zipMacApp(macApp, serverCacheDir(), SERVER_VERSION, signal) : undefined,
+    },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
       return { version, protocol };
     },
-    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    busy: (hostId) => busyThere(hostId),
     idleStop: async (hostId) => {
       const minutes = computerEdits.idleStop(hostId);
       if (minutes !== undefined) await callComputer(hostId, "settings.set", idleStopSetting(minutes));
@@ -1307,10 +1359,24 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  Realm has no key of its own, and a computer the person has still takes theirs. */
   const signInTerminal = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
     const target = cloudHosts.sshTarget(hostId);
-    if (!target) throw new RpcError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer");
+    if (!target) return signInOverLink(hostId, spaceId, what);
     const link = !computerSecrets && computerSetup.driver(hostId) === EXISTING_DRIVER.id ? await ownLink(hostId, target) : await sshLink(hostId, target);
     const command = [SSH, ...sshArgv(link, ["-t"], `sh -c ${shellQuote(signInCommand(what))}`)].map(shellQuote).join(" ");
     return terminals.open({ spaceId, cols: 100, rows: 30, command });
+  };
+  /** The same sign-in on a computer Realm reaches over its own link and not over SSH (a Blaxel
+   *  sandbox): the terminal runs in Realm there, and its pane here shows it. */
+  const signInOverLink = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
+    if (!spaces.get(spaceId)) throw new NotFoundError("space", spaceId);
+    if (!realmRuns(computerSetup.setup(hostId).state)) throw new RpcError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer");
+    const size = { cols: 100, rows: 30 };
+    const remote = await hostRouter.signIn(hostId, spaceId, what, size);
+    try {
+      return terminals.openRemote({ spaceId, title: "Sign in", ...size, command: signInCommand(what), remote });
+    } catch (e) {
+      remote.kill();
+      throw e;
+    }
   };
   /** The computers an add is recording right now, by where Realm logs in to them, since making the
    *  key waits and a second add of the same one must not get past the check before the first inserts. */
@@ -1527,8 +1593,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // Google Fonts, downloaded once into ~/Realm/fonts.
   const fonts = new FontsService({ home: opts.home });
 
-  const installed = skills.installBundled();
+  const { installed, updated } = skills.installBundled();
   if (installed.length) console.error(`[skills] installed bundled skill(s): ${installed.join(", ")}`);
+  if (updated.length) console.error(`[skills] updated bundled skill(s): ${updated.join(", ")}`);
   const mcpServersStore = new McpServersStore(db);
   const mcpCalls = new McpCallLogStore(db);
   // The hub's live connection state per server row, read by `McpService.list` (via `statusOf`) so
@@ -1894,7 +1961,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     codexHomes: () => [
       ...(defaultCodexHome ? [{ id: defaultAccountId("codex"), home: defaultCodexHome }] : []),
       ...accountsStore.list().flatMap((a) => (a.kind === "codex" && a.configDir ? [{ id: a.id, home: a.configDir }] : [])),
-    ] });
+    ],
+    /* Antigravity's limits come from asking its CLI, which reads the account in ~/.gemini: only for
+       a real home, or a stand-in agy a live check names, never the machine's from a test. */
+    ...(opts.userHome || process.env.REALM_ANTIGRAVITY_BIN
+      ? { antigravityLimits: () => readAntigravityLimits(agentBin("acp:antigravity")) } : {}) });
   /* Goal mode. Declared before the session service so that service can hold it, and given its own
      seam back — `deliver` goes through `sessions.send`, which is the same door a person's message
      comes through. Late-bound for the reason the machine proxy above is: the two need each other,
@@ -2054,9 +2125,13 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // `realm-agent` provider serving `browser_agent_run` + `agent_run`. A delegated child is a REAL
   // session whose specialization all rides existing seams — see each service's class doc comment,
   // including the bypass-is-never-inherited rule both tools carry.
+  const delegationTree: DelegationTree = {
+    parentOf: (id) => { const s = sessionsStore.get(id); return s && isChild(s) ? s.dispatchedBy!.sessionId : null; },
+    strain: (id) => { const s = sessionsStore.get(id); return s && agentRuns ? agentRuns.strain(id, s.agentKind) : null; },
+  };
   const delegationEngine: DelegationEngine = new DelegationEngine({
     sessions, atOnce: () => opts.agentRun?.atOnce ?? resourcesLate?.agentsAtOnce() ?? agentsAtOnce(null, "unknown"),
-    onChange: (parentSessionId, childSessionId, placesOnly) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId, placesOnly),
+    onChange: (parentSessionId, childSessionId, placesOnly) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId, placesOnly, delegationTree),
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents, items,
@@ -2078,7 +2153,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   browserAgents.retitleLegacyChildren();
   // A teammate the person adds is `agent_start` with the person asking (`delegation/teammates.ts`).
   teammates = new Teammates({ agentRuns, sessions, events: sessionEvents, goals, settings,
-    announce: (leadId) => announceDelegation(rpc, delegationEngine, leadId) });
+    announce: (leadId) => announceDelegation(rpc, delegationEngine, leadId, undefined, undefined, delegationTree) });
   // The reviewer recipe (W3): same engine, read-only cap, review-origin children. `otherDelegation`
   // fans across BOTH sibling registries — no delegated child of any kind may mint a reviewer.
   const agentRunsFinal = agentRuns, browserAgentsFinal = browserAgents;
@@ -2178,6 +2253,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rootForSpace: (spaceId) => { try { return documents.rootForSpace(spaceId); } catch { return null; } },
     listForSpace: (spaceId, dir) => documents.list(documents.open({ spaceId }).documentsId, dir),
     openPath: (p) => documents.openPath(p),
+    clearPdfMarks: (spaceId, abs, by) => documents.clearPdfMarks(spaceId, abs, by),
     placeOf: (sessionId) => { const s = sessionsStore.get(sessionId); return s ? { environmentId: s.environmentId, cwd: s.cwd } : null; },
     reveal: (abs) => revealInFinder(abs),
     progressForSpace: (spaceId, path) => documents.progressRead(documents.open({ spaceId }).documentsId, path),
@@ -2194,6 +2270,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return [{ title: i.title, root: documents.rootOfWorkspace(i.refId), openPaths: ws.openPaths, activePath: ws.activePath }];
       } catch { return []; }
     }),
+    pdfPage,
   }));
   // Plan 25 W4, on the same terms: off until a space asks for it, a card per MACHINE rather than per
   // tool, and the card kept in bypassPermissions. Registered here and not conditionally — the
@@ -2273,6 +2350,16 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       skills: (spaceId) => skills.list(spaceId),
       items, laya: () => laya.currentMode(),
     }),
+    createEnvironmentTools({
+      environments: envService, sessions, broker: browserBroker, rpc,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    }),
+    createNotifyTools({ notifications, sessions: sessionsStore, settings }),
+    createConnectionTools({
+      mcp, sessions, broker: browserBroker, rpc,
+      policyChanged: (spaceId) => mcpGateway.notifyPolicyChanged(spaceId),
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    }),
   ]));
   /* Any goal that was running when Realm last closed is parked rather than resumed. A desktop app is
      relaunched by someone opening it, sometimes days later and usually to do something else — see
@@ -2317,6 +2404,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   mcpGateway.registerProvider(createScheduleAgentProvider({
     schedules, mcp, sessions, broker: browserBroker,
     turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+    runs,
   }));
   /* Teammates (teammates/service.ts): permanent agents in a space, each with its own chat, kept in the
      table the first Teams' roles were. `realm-team` is listed in every session of a space that has one. */
@@ -2557,7 +2645,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   registerNotebookMethods(rpc, notebooks);
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state, identityRefused),
-    profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
+    profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, delegationTree, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren, requests: childRequests }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),
     held: { of: (id) => hostRouter.heldOf(id), started: (id) => hostRouter.started(id), removed: (id) => hostRouter.removed(id) },
