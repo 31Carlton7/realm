@@ -31,8 +31,8 @@ function stub(more: Record<string, unknown> = {}) {
 beforeEach(() => { localStorage.clear(); resetMediaCache(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const mount = (o: Parameters<typeof fakeVideo>[1] = {}) => {
-  const r = render(<VideoPlayer file={clip} variant="pane" />);
+const mount = (o: Parameters<typeof fakeVideo>[1] = {}, variant: "pane" | "inline" = "pane") => {
+  const r = render(<VideoPlayer file={clip} variant={variant} />);
   const video = fakeVideo(r.container.querySelector("video")!, o);
   const player = r.container.querySelector<HTMLElement>(".video-player")!;
   return { ...r, video, player };
@@ -101,6 +101,40 @@ describe("the player's keyboard", () => {
     fireEvent.keyDown(player, { key: "ArrowRight" });
     window.removeEventListener("keydown", outside);
     expect(outside).not.toHaveBeenCalled();
+  });
+});
+
+describe("the player's full-screen control", () => {
+  it.each(["pane", "inline"] as const)("enters and exits full screen in the %s player", (variant) => {
+    stub();
+    const { player } = mount({}, variant);
+    let fullscreenElement: Element | null = null;
+    const setFullscreen = (element: Element | null) => {
+      fullscreenElement = element;
+      fireEvent(document, new Event("fullscreenchange"));
+    };
+    player.requestFullscreen = vi.fn(async () => setFullscreen(player));
+    const exitFullscreen = vi.fn(async () => setFullscreen(null));
+    Object.defineProperties(document, {
+      fullscreenElement: { configurable: true, get: () => fullscreenElement },
+      exitFullscreen: { configurable: true, value: exitFullscreen },
+    });
+
+    try {
+      const enter = screen.getByRole("button", { name: "Full screen" });
+      expect(enter).toHaveAttribute("title", "Full screen (f)");
+      fireEvent.click(enter);
+      expect(player.requestFullscreen).toHaveBeenCalledOnce();
+
+      const exit = screen.getByRole("button", { name: "Exit full screen" });
+      expect(exit).toHaveAttribute("title", "Exit full screen (f)");
+      fireEvent.click(exit);
+      expect(exitFullscreen).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", { name: "Full screen" })).toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+      Reflect.deleteProperty(document, "exitFullscreen");
+    }
   });
 });
 

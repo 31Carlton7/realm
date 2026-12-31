@@ -20,7 +20,7 @@ import {
   Bookmark01Icon, BookOpen02Icon, FavouriteIcon, HeartbreakIcon, CameraAiIcon, FireworksIcon, DiceFaces01Icon, GameboyIcon, PentagonIcon, MicroscopeIcon,
   Minimize01Icon, LayoutTable01Icon, SidebarLeft01Icon, Archive02Icon, ArchiveArrowUpIcon,
   // Inline media playback (MediaView.tsx), and the rest of the video player's transport (VideoPlayer.tsx).
-  PlayIcon, PauseIcon, VolumeHighIcon, VolumeOffIcon, RepeatIcon, PictureInPictureOnIcon, PictureInPictureExitIcon, FullScreenIcon,
+  PlayIcon, PauseIcon, VolumeHighIcon, VolumeOffIcon, RepeatIcon, PictureInPictureOnIcon, PictureInPictureExitIcon, FullScreenIcon, ArrowShrink02Icon,
   ComputerIcon,
   // The sidebar's switch to its activity reading (SidebarLens.tsx), and a session summary's Usage.
   Pulse01Icon,
@@ -154,9 +154,8 @@ export const icons = {
   expand: ArrowExpand01Icon,
   back10: GoBackward10SecIcon, forward10: GoForward10SecIcon,
   play: PlayIcon, pause: PauseIcon, volumeOn: VolumeHighIcon, volumeOff: VolumeOffIcon,
-  // The video player's loop, picture in picture and full screen; leaving full screen is the pane
-  // focus's own inward mark, the gesture every window control draws for it.
-  loop: RepeatIcon, pip: PictureInPictureOnIcon, pipExit: PictureInPictureExitIcon, fullscreen: FullScreenIcon, exitFullscreen: Minimize01Icon,
+  // The video player's full-screen exit uses two inward diagonal arrows.
+  loop: RepeatIcon, pip: PictureInPictureOnIcon, pipExit: PictureInPictureExitIcon, fullscreen: FullScreenIcon, exitFullscreen: ArrowShrink02Icon,
   // Two rings: the record mark, as iOS's own Screen Recording control draws it — not a radio button here.
   record: RadioButtonIcon,
   // Same glyph as `group`, under the name a spreadsheet is actually looking for — a document's
