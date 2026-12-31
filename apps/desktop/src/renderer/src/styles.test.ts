@@ -3897,6 +3897,7 @@ describe("the plan card's head and numbered steps", () => {
 describe("every scroller dissolves", () => {
   /** Scrollers that do not, each with why. */
   const EXCEPTIONS: Record<string, string> = {
+    ".composer-input.composer-rich": "ProseMirror creates the textbox outside JSX. Its own edge blur keeps the caret visible, checked below.",
     ".delegation-wait-members": "the transcript peek's list, drawn by SubagentList under a class handed in, its ref passed to useDissolve",
     // Lines that scroll sideways. A line of code, a diff, a command or a formula is read to its last
     // character, which is exactly where a dissolve sits; the scrollbar already says there is more.
@@ -3991,6 +3992,13 @@ describe("every scroller dissolves", () => {
       }
     }
     expect(bare).toEqual([]);
+  });
+
+  it("wires the rich prompter’s edge blur to the editor that scrolls", () => {
+    const editor = tsx.find(({ file }) => file === "panes/session/ComposerRichInput.tsx")!.src;
+    expect(editor).toContain('class: "composer-input composer-rich"');
+    expect(editor).toContain("box.current = v.dom");
+    expect(editor).toContain("useEdgeBlur(box, useScrollEdges(box))");
   });
 
   it("names nothing that is not a scroller", () => {
