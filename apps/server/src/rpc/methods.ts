@@ -1539,6 +1539,9 @@ export function registerMethods(d: Deps): void {
   reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec, p.accountId));
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
   reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
+  reg("cloud.previews.list", (p) => d.cloud.previews(p.id));
+  reg("cloud.previews.add", (p) => d.cloud.addPreview(p.id, p.preview));
+  reg("cloud.previews.remove", (p) => d.cloud.removePreview(p.id, p.name));
   reg("cloud.hosts.remove", async (p) => {
     const status = await d.cloud.remove(p.id);
     d.held?.removed(p.id);
@@ -1653,9 +1656,9 @@ export function registerMethods(d: Deps): void {
   // "Fork from here" (Plan 16 W3): new worktree at the checkpoint's tree + new session carrying the
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own
   // items.changed already rode out of createSession.
-  reg("sessions.fork", (p) => d.forks.fork(p.checkpointId, p.agentKind));
-  reg("sessions.forkNow", (p, ctx) => d.forks.forkNow(p.id, { title: p.title, prompt: p.prompt, agentKind: p.agentKind, sender: senderOf(undefined, ctx) }));
-  reg("sessions.sideChat", (p) => d.forks.sideChat(p.id));
+  reg("sessions.fork", (p) => { refuseWhileDraining("start a session"); return d.forks.fork(p.checkpointId, p.agentKind); });
+  reg("sessions.forkNow", (p, ctx) => { refuseWhileDraining("start a session"); return d.forks.forkNow(p.id, { title: p.title, prompt: p.prompt, agentKind: p.agentKind, sender: senderOf(undefined, ctx) }); });
+  reg("sessions.sideChat", (p) => { refuseWhileDraining("start a session"); return d.forks.sideChat(p.id); });
   reg("sessions.mergeBack", (p) => d.forks.mergeBack(p.id, p.summary));
   reg("sessions.delete", async (p) => { await d.sessions.delete(p.id); await d.quickChats.deleted(p.id); return { ok: true as const }; });
 }

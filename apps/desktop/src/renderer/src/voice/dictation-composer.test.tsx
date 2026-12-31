@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { platformCapabilities, type GitInfo } from "@realm/contracts";
 import { searchSettings, visibleSettingsGroups } from "../panes/settings/settings-index";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
 import { SessionPane } from "../panes/session/SessionPane";
 import { reduceAll } from "../panes/session/transcript-model";
+import { BOXES, box, boxValue, readOnly, selection, typeAt } from "../panes/session/prompter-box.test-helpers";
 import type { DictationEvents } from "./dictation";
 import type { VoiceAudio } from "./audio-io";
 import type { HelperEvent, HelperStart, SpeechHelper } from "./protocol";
@@ -56,6 +57,9 @@ function downloadingHelper() {
 }
 
 /** `gitInfo` is the session's working tree (cwd /tmp in the fakes); a dirty one earns the box a hint. */
+/** Which box the prompter draws, set per run of the dictation suite (Format as you type). */
+let rich = false;
+
 async function mount(gitInfo: GitInfo | null = null) {
   const api = fakeApi({
     sessions: [session("se1", "s1", { status: "idle", agentKind: "claude", model: "claude-opus-5-5" })],
@@ -64,7 +68,7 @@ async function mount(gitInfo: GitInfo | null = null) {
   });
   const store = createAppStore(api);
   await store.getState().boot();
-  store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+  store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, formatAsYouType: rich });
   render(
     <StoreContext.Provider value={store}>
       <SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "s" })} visible />
@@ -74,15 +78,13 @@ async function mount(gitInfo: GitInfo | null = null) {
   return { api, store };
 }
 
-const box = () => screen.getByRole("textbox", { name: /message/i }) as HTMLTextAreaElement;
-const dictating = () => document.querySelector(".composer-highlight .ch-dictating")?.textContent ?? null;
-const typeAt = (value: string, at: number) => {
-  fireEvent.change(box(), { target: { value } });
-  box().setSelectionRange(at, at);
-  fireEvent.select(box());
+/** The words being heard as drawn: one run under the textarea, a run per piece in the rich box. */
+const dictating = () => {
+  const runs = [...document.querySelectorAll(".composer-editor .ch-dictating")];
+  return runs.length ? runs.map((r) => r.textContent).join("") : null;
 };
 const heard = (text: string, settled = 0) => act(() => mic.events!.partial(text, settled));
-const words = () => [...document.querySelectorAll(".composer-highlight .ch-heard")].map((w) => `${w.textContent}${w.hasAttribute("data-settled") ? "" : "?"}`);
+const words = () => [...document.querySelectorAll(".composer-editor .ch-heard")].map((w) => `${w.textContent}${w.hasAttribute("data-settled") ? "" : "?"}`);
 const finished = async (text: string) => { await act(async () => { mic.events!.done(text); await new Promise((res) => setTimeout(res, 0)); }); };
 
 describe("on a Mac whose macOS the speech helper cannot run on", () => {
@@ -113,16 +115,18 @@ describe("on a Mac whose macOS the speech helper cannot run on", () => {
   });
 });
 
-describe("dictating into the prompter", () => {
+describe.each(BOXES)("dictating into the prompter, in $name", (b) => {
+  beforeEach(() => { rich = b.rich; });
+  afterEach(() => { rich = false; });
   it("draws what is heard at the caret, apart from the typed text, and lands it there without touching what was typed", async () => {
     const { store } = await mount();
     typeAt("Fix  please", 4);
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     expect(screen.getByRole("button", { name: "Stop dictation" }).getAttribute("aria-pressed")).toBe("true");
     heard("the login");
-    expect(box().value).toBe("Fix the login please");
+    expect(boxValue()).toBe("Fix the login please");
     expect(dictating()).toBe("the login");
-    expect(box().readOnly).toBe(true);
+    expect(readOnly()).toBe(true);
     // Not in the draft yet: a partial is the recogniser's guess, not text.
     expect(store.getState().drafts["se1"]).toBe("Fix  please");
     heard("the login test");
@@ -131,8 +135,8 @@ describe("dictating into the prompter", () => {
     await finished("the login test");
     expect(store.getState().drafts["se1"]).toBe("Fix the login test please");
     expect(dictating()).toBeNull();
-    expect(box().readOnly).toBe(false);
-    expect(box().selectionStart).toBe("Fix the login test".length);
+    expect(readOnly()).toBe(false);
+    expect(selection()[0]).toBe("Fix the login test".length);
   });
 
   it("hides the suggested prompt while it listens, before the first word, and gives it back when nothing was heard", async () => {
@@ -145,7 +149,7 @@ describe("dictating into the prompter", () => {
     expect(box().getAttribute("aria-describedby")).toBeNull();
     heard("the login");
     expect(hint()).toBeNull();
-    expect(box().value).toBe("the login");
+    expect(boxValue()).toBe("the login");
     // The box is read-only while it listens, so ⇥ has no suggestion to type into the draft under the words.
     fireEvent.keyDown(box(), { key: "Tab" });
     expect(store.getState().drafts["se1"] ?? "").toBe("");
@@ -191,7 +195,7 @@ describe("dictating into the prompter", () => {
     expect(document.querySelector(".composer-dictation-fetching")).toBeNull();
     expect(download.life.stopped).toBe(true);
     expect(screen.getByRole("button", { name: "Dictate" }).getAttribute("aria-pressed")).toBe("false");
-    expect(box().readOnly).toBe(false);
+    expect(readOnly()).toBe(false);
     // The model arriving after Esc starts nothing.
     await download.ready({ t: "ready", stt: "analyzer" });
     expect(screen.getByRole("button", { name: "Dictate" }).getAttribute("aria-pressed")).toBe("false");
@@ -250,7 +254,7 @@ describe("dictating into the prompter", () => {
     // No clean-up pass on words a broken dictation hands over: the filler stays.
     expect(screen.getByRole("status").textContent).toContain("Transcription stopped: boom");
     expect(dictating()).toBeNull();
-    expect(box().readOnly).toBe(false);
+    expect(readOnly()).toBe(false);
     expect(screen.getByRole("button", { name: "Dictate" }).getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -283,7 +287,7 @@ describe("dictating into the prompter", () => {
     await settle();
     expect(store.getState().drafts["se1"]).toBe("Fix  please");
     expect(screen.getByRole("status").textContent).toContain("The speech helper stopped.");
-    expect(box().readOnly).toBe(false);
+    expect(readOnly()).toBe(false);
     expect(screen.getByRole("button", { name: "Dictate" }).getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -343,7 +347,7 @@ describe("dictating into the prompter", () => {
     const { store } = await mount();
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     await finished("um fix it");
-    fireEvent.change(box(), { target: { value: "fix it now" } });
+    typeAt("fix it now");
     expect(screen.queryByRole("status")).toBeNull();
     // Gone with it: ⌘Z no longer reaches back past the edit.
     fireEvent.keyDown(box(), { key: "z", metaKey: true });
@@ -417,9 +421,9 @@ describe("dictating into the prompter", () => {
     expect(store.getState().drafts["se1"]).toBe("Then run the build");
     expect(words()).toEqual([]);
     // What was final already is typed text; the rest eases into the typed ink.
-    expect(document.querySelector(".composer-highlight .ch-settling")?.textContent).toBe("the build");
-    fireEvent.change(box(), { target: { value: "Then run the build now" } });
-    expect(document.querySelector(".composer-highlight .ch-settling")).toBeNull();
+    expect(document.querySelector(".composer-editor .ch-settling")?.textContent).toBe("the build");
+    typeAt("Then run the build now");
+    expect(document.querySelector(".composer-editor .ch-settling")).toBeNull();
   });
 
   it("keeps the caret at the end of the words being heard, where they land", async () => {
@@ -427,13 +431,13 @@ describe("dictating into the prompter", () => {
     typeAt("Fix  please", 4);
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     heard("the login");
-    expect(box().selectionStart).toBe("Fix the login".length);
-    expect(box().selectionEnd).toBe("Fix the login".length);
+    expect(selection()[0]).toBe("Fix the login".length);
+    expect(selection()[1]).toBe("Fix the login".length);
     heard("the login test");
-    expect(box().selectionStart).toBe("Fix the login test".length);
+    expect(selection()[0]).toBe("Fix the login test".length);
     await finished("the login test");
     expect(store.getState().drafts["se1"]).toBe("Fix the login test please");
-    expect(box().selectionStart).toBe("Fix the login test".length);
+    expect(selection()[0]).toBe("Fix the login test".length);
   });
 
   it("runs the voice across the pill's bars, and shows them the level alone under Reduce motion", async () => {

@@ -11,6 +11,7 @@ import {
 } from "./keybindings-model";
 import { FileManagerMark } from "../FileManagerMark";
 import { SearchField } from "../SearchField";
+import { FORMAT_KEYS, isMac } from "../../panes/session/draft-keys";
 
 /**
  * Every shortcut Realm answers to, and what the user's file currently says about each.
@@ -31,12 +32,16 @@ import { SearchField } from "../SearchField";
 export function KeybindingsPanel() {
   const { file, adopt } = useKeybindingsFile();
   const run = useApp((s) => s.run);
+  const formatAsYouType = useApp((s) => s.formatAsYouType);
   const [query, setQuery] = useState("");
   const [confirmingReset, setConfirmingReset] = useState(false);
 
   const views = useMemo(() => (file ? describeRules(file.rules) : []), [file]);
   const entries = useMemo(() => commandEntries(views), [views]);
   const groups = useMemo(() => groupEntries(filterEntries(entries, query)), [entries, query]);
+  /* The prompter's formatting keys are its own, not the keymap's, so they are listed but not
+     rebindable, and only while the prompter formats (Settings ▸ General ▸ Format as you type). */
+  const formatKeys = formatAsYouType ? FORMAT_KEYS.filter((k) => k.label.toLowerCase().includes(query.trim().toLowerCase())) : [];
 
   const reset = () => run(async () => {
     adopt(await rpc().call("keybindings.reset", {}));
@@ -85,7 +90,7 @@ export function KeybindingsPanel() {
       </div>
       {/* Each group is a field of its own, so its heading is the panel's own label type rather than a
           second scale invented for this page — and an empty group simply does not render. */}
-      {groups.length === 0 ? <p className="env-empty">Nothing matches.</p> : groups.map((g) => (
+      {groups.length === 0 && formatKeys.length === 0 ? <p className="env-empty">Nothing matches.</p> : groups.map((g) => (
         <div key={g.group}>
           <div className="sp-sec"><span className="t">{g.group}</span></div>
           <div className="sp-card group">
@@ -93,6 +98,20 @@ export function KeybindingsPanel() {
           </div>
         </div>
       ))}
+
+      {formatKeys.length > 0 && (
+        <div>
+          <div className="sp-sec"><span className="t">Prompter formatting</span></div>
+          <div className="sp-card group">
+            {formatKeys.map((k) => (
+              <div key={k.command} className="sp-row sp-set">
+                <div className="txt"><div className="lbl">{k.label}</div></div>
+                <kbd className="sp-kbd">{isMac() ? k.mac : k.other}</kbd>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div>
         <div className="sp-sec"><span className="t">The file</span></div>

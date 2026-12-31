@@ -1,12 +1,13 @@
-import { BLAXEL_AUTO_REGION, DEFAULT_CLOUD_HOST_SPECS, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type CloudPauseKind } from "@realm/contracts";
+import { BLAXEL_AUTO_REGION, BLAXEL_REALM_PREVIEW, DEFAULT_CLOUD_HOST_SPECS, type CloudPreviewInput, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type CloudPauseKind } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
-import type { CloudProvider, CreatedHost, FoundHost, MadeThing } from "./provider";
+import type { CloudProvider, CreatedHost, FoundHost, ListedPreview, MadeThing } from "./provider";
 
 type FakeMachine = { name: string; spec: CloudHostSpec; state: CloudHostState; endpoint: CloudHostEndpoint };
 
 /** What can go wrong at a fake provider, for a test or a live check: a create that makes the machine
- *  and then throws, a change it refuses, and a delete that fails or never answers. */
-export type FakeTrouble = { createThrows?: boolean; update?: "fails"; destroy?: "fails" | "hangs" };
+ *  and then throws, a change it refuses, a delete that fails or never answers, previews it cannot list,
+ *  and a preview it refuses with the words given. */
+export type FakeTrouble = { createThrows?: boolean; update?: "fails"; destroy?: "fails" | "hangs"; previewsUnreadable?: boolean; previewRefused?: string };
 
 /**
  * A provider that makes nothing and bills nothing: machines are entries in a map. It takes the id of
@@ -28,6 +29,26 @@ export class FakeCloudProvider implements CloudProvider {
   ) {
     this.pauseKind = id === "blaxel" ? "standby" : "stop";
     this.trouble = opts.trouble ?? {};
+    if (id === "blaxel") {
+      this.listPreviews = async (ref) => {
+        this.calls.push(`previews ${ref}`);
+        if (this.trouble.previewsUnreadable) throw new CtlError("CLOUD_PROVIDER_FAILED", "Blaxel refused GET previews: 503");
+        return this.previewsOf(ref).map((p) => ({ ...p, headerNames: [...p.headerNames] }));
+      };
+      this.addPreview = async (ref, name, p) => {
+        this.calls.push(`preview+ ${ref} ${name} ${p.port}${p.public ? " public" : ""}`);
+        if (this.trouble.previewRefused) throw new CtlError("CLOUD_PROVIDER_FAILED", this.trouble.previewRefused);
+        const prefix = p.prefixUrl ? `${p.prefixUrl}-fake` : `${ref}-${p.port}`;
+        this.previewsOf(ref).push({
+          name, port: p.port, url: p.customDomain ? `https://${p.customDomain}` : `https://${prefix}.preview.fake.invalid`, public: p.public,
+          expires: p.expires ?? null, ttl: p.ttl ?? null, headerNames: [...Object.keys(p.requestHeaders ?? {}), ...Object.keys(p.responseHeaders ?? {})],
+        });
+      };
+      this.removePreview = async (ref, name) => {
+        this.calls.push(`preview- ${ref} ${name}`);
+        this.previews.set(ref, this.previewsOf(ref).filter((p) => p.name !== name));
+      };
+    }
   }
 
   async connect(): Promise<CloudAccount> {
@@ -80,6 +101,20 @@ export class FakeCloudProvider implements CloudProvider {
     this.calls.push(`update ${ref}`);
     if (this.trouble.update === "fails") throw new CtlError("CLOUD_PROVIDER_FAILED", `${this.id} refused the change to ${ref}`);
     this.machine(ref).spec = spec;
+  }
+
+  /** A blaxel fake's previews, by sandbox: Realm's own made with it, and any a test or live check adds. */
+  readonly previews = new Map<string, ListedPreview[]>();
+  listPreviews?: (ref: string) => Promise<ListedPreview[]>;
+  addPreview?: (ref: string, name: string, preview: CloudPreviewInput) => Promise<void>;
+  removePreview?: (ref: string, name: string) => Promise<void>;
+
+  private previewsOf(ref: string): ListedPreview[] {
+    this.machine(ref);
+    if (!this.previews.has(ref)) {
+      this.previews.set(ref, [{ name: BLAXEL_REALM_PREVIEW, port: 8787, url: `https://${ref}.preview.fake.invalid`, public: false, expires: null, ttl: null, headerNames: [] }]);
+    }
+    return this.previews.get(ref)!;
   }
 
   async growDisk(ref: string, spec: CloudHostSpec): Promise<void> {
@@ -160,6 +195,7 @@ export function fakeProvider(id: string, spec = ""): FakeCloudProvider {
   const wanted = new Set(spec.split(",").map((t) => t.trim()).filter((t) => t.startsWith(`${id}:`)).map((t) => t.slice(id.length + 1)));
   const fake = new FakeCloudProvider(id, { trouble: {
     createThrows: wanted.has("create-throws"), ...(wanted.has("update-fails") ? { update: "fails" } : {}), ...(wanted.has("remove-fails") ? { destroy: "fails" } : {}),
+    ...(wanted.has("previews-unreadable") ? { previewsUnreadable: true } : {}),
   } });
   if (wanted.has("orphan")) fake.leave("realm-left-behind", DEFAULT_CLOUD_HOST_SPECS[id as keyof typeof DEFAULT_CLOUD_HOST_SPECS] ?? DEFAULT_CLOUD_HOST_SPECS.gcp);
   return fake;

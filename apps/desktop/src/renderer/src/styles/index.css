@@ -19,6 +19,7 @@
 @import "./session.css";
 @import "./thought.css";
 @import "./prompter.css";
+@import "./composer-rich.css";
 @import "./connections.css";
 @import "./controls.css";
 @import "./onboarding.css";

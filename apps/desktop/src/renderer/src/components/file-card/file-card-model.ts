@@ -82,3 +82,13 @@ export function shelfCols(width: number): number {
 export function shelfShown(cols: number, count: number): number {
   return count <= cols ? count : cols - 1;
 }
+
+/** A reply's named files split into the two shapes they are drawn in: the pictures as one strip, and
+ *  every other file as a row of ONE card, in the order the reply named them. A path named twice is one
+ *  file and takes one place, its first. `pictured` says whether a file is drawn as its picture. */
+export function groupReplyFiles(paths: readonly string[], pictured: (path: string) => boolean): { pictures: string[]; rows: string[] } {
+  const pictures: string[] = [];
+  const rows: string[] = [];
+  for (const path of new Set(paths)) (pictured(path) ? pictures : rows).push(path);
+  return { pictures, rows };
+}

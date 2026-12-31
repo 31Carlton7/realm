@@ -35,7 +35,7 @@ const stylesheetOrder = {
   "styles": [
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator", "simulator-duo",
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "running-tray", "approvals",
-    "sheets", "session", "thought", "prompter", "connections", "controls", "onboarding",
+    "sheets", "session", "thought", "prompter", "composer-rich", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "notebook", "media", "themes-fonts", "you", "session-files",
     "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter", "computers",
@@ -1423,7 +1423,10 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)").join(" "))
       .toContain("text-indent: var(--command-indent)");
     for (const { selectors, body } of RULES) {
-      if (/text-indent/.test(body)) expect(selectors, body).toEqual([".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)"]);
+      if (/text-indent/.test(body)) expect(selectors, body).toEqual([selectors[0]!.includes(".composer-rich")
+        // The rich box's lines are blocks: its first line takes the same indent.
+        ? ".composer-editor[data-opens-command] .composer-rich > .cr-line:first-child"
+        : ".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)"]);
       if (selectors.some((sel) => /chip-mark|\.ch-/.test(sel))) {
         expect(body, selectors.join(", ")).not.toMatch(/(^|;)\s*(right|margin(-left)?|translate|transform):\s*-/);
         expect(body, selectors.join(", ")).not.toMatch(/(^|;)\s*right:|--chip-mark-end/);
@@ -3917,6 +3920,7 @@ describe("every scroller dissolves", () => {
     ".documents-rich-scroll": "the rich-text editor's page, where the caret can be on any line",
     ".documents-rich-surface pre": "a code block inside the rich-text editor",
     ".terminal-prompter textarea": "Terminal view's prompt, where the caret can be on any line",
+    ".composer-input.composer-rich": "the rich prompter's box, where the caret can be on any line; the editor round it dissolves its ends",
     // A selector whose elements are all held to it under their own classes above.
     ".tool-body pre": "the wells a tool's body holds — .tool-well, .term-out, .code-body — each held here by its own class",
   };
@@ -4563,6 +4567,27 @@ describe("one card", () => {
   it("draws no edge round any card, at rest", () => {
     // THE MUTANT: a hairline border, or the ring of the old card stack, put back on any one of them.
     for (const sel of [".delegation-group", ...CARDS]) expect(bodiesFor(sel).join(" "), sel).not.toMatch(EDGE);
+  });
+
+  it("rings a card that stands on a wall with one hairline in --card-edge, and nothing else", () => {
+    // The owner, 12-29: over the dither a card's fill alone let it sink into the dots. THE MUTANTS: the
+    // edge taken off one of these cards, drawn in a second colour, or the token pointed at the ink.
+    expect(tokensCss).toContain("--card-edge: var(--line-strong);");
+    const IN_TRANSCRIPT = [".edit-summary", ".permission-card", ".question-card", ".question-answered", ".plan-card", ".plan-decision", ".app-view-request"];
+    const ON_WALL = [".fcs", ".sp-card", ".usage-card", ".stat-tile", ...IN_TRANSCRIPT];
+    const PAINTED = [".usage-card", ".stat-tile", ...IN_TRANSCRIPT];
+    const inList = (sel: string) => (r: (typeof RULES)[number]) =>
+      r.selectors.some((s) => s.replace(/^:root\[data-squircle\] /, "").startsWith(":is(") && s.split(/[(,)]/).map((p) => p.trim()).includes(sel));
+    for (const sel of ON_WALL) {
+      expect(RULES.filter(inList(sel)).map((r) => r.body).join(" "), sel).toContain("border: var(--hairline-w) solid var(--card-edge)");
+    }
+    for (const sel of PAINTED) {
+      const painted = RULES.filter(inList(sel)).filter((r) => r.selectors.some((s) => s.startsWith(":root[data-squircle]"))).map((r) => r.body).join(" ");
+      expect(painted, sel).toContain("--sq-ring: var(--card-edge)");
+      expect(painted, sel).toContain("--sq-ring-w: var(--hairline-w)");
+    }
+    // Only the hairline: none of them lifts.
+    for (const sel of ON_WALL) for (const body of RULES.filter(inList(sel)).map((r) => r.body)) expect(body, sel).not.toMatch(/box-shadow:(?!\s*none)/);
   });
 
   it("gives each card its depth and the card's curve, declared for the Chromium that will draw it", () => {

@@ -1,4 +1,4 @@
-import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, realmRuns, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus, type ComputerDriver, type MadeByRealm, type SetupState } from "@realm/contracts";
+import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, realmRuns, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudPreview, type CloudPreviewInput, type CloudStatus, type ComputerDriver, type MadeByRealm, type SetupState } from "@realm/contracts";
 import { ATTACH_DRIVERS, awsHostsOn, azureHostsOn, offeredInAdd } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
@@ -267,6 +267,26 @@ export class CloudService {
     if (!await this.d.hosts.answers(id)) return { answers: false };
     const setUp = this.d.setup ? realmRuns(this.d.setup(id)) : false;
     return { answers: !setUp || (await this.d.realmAnswers?.(id) ?? true) };
+  }
+
+  async previews(id: string): Promise<{ previews: CloudPreview[] }> {
+    this.refuseHidden(id);
+    return { previews: await this.d.hosts.previews(id) };
+  }
+
+  async addPreview(id: string, preview: CloudPreviewInput): Promise<{ previews: CloudPreview[] }> {
+    this.refuseHidden(id);
+    return { previews: await this.d.hosts.addPreview(id, preview) };
+  }
+
+  async removePreview(id: string, name: string): Promise<{ previews: CloudPreview[] }> {
+    this.refuseHidden(id);
+    return { previews: await this.d.hosts.removePreview(id, name) };
+  }
+
+  private refuseHidden(id: string): void {
+    const host = this.d.hosts.get(id);
+    if (host && this.hidden(host)) throw disconnectedError(host.provider, host.account!);
   }
 
   async remove(id: string): Promise<CloudStatus> {

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /* Every menu row only the person may press, by the source line that draws it. app-drive.ts refuses
@@ -70,7 +71,7 @@ const ROWS: { file: string; row: string; mark: string }[] = [
   { file: "panes/browser/browser-menu.ts", row: `{ kind: "save-download", id: b.id }`, mark: `noAgent: "blocked download"` },
 ];
 
-const root = join(dirname(new URL(import.meta.url).pathname), "..");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const source = (file: string) => readFileSync(join(root, file), "utf8");
 
 describe("menu rows only the person may press", () => {

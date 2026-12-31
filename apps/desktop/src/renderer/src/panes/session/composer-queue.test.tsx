@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import type { AgentKind, MidTurnMode, PlanLimits, QueuedPrompt, Session } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -7,6 +7,7 @@ import { resetThumbnailCache } from "../../components/use-thumbnail";
 import { fromOthers, queueWhen } from "./ComposerQueue";
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
+import { BOXES, typeAt } from "./prompter-box.test-helpers";
 
 /**
  * The queue, on screen. The server decides WHETHER a message queues (`apps/server` queue suite); this
@@ -16,6 +17,9 @@ import { reduceAll } from "./transcript-model";
  */
 const prompt = (id: string, text: string, extra: Partial<QueuedPrompt> = {}): QueuedPrompt =>
   ({ id, text, attachments: [], ts: 1, held: false, ...extra });
+
+/** Which box the prompter draws, set per run of the suites below (Format as you type). */
+let rich = false;
 
 async function mount(queued: QueuedPrompt[], agentKind: AgentKind = "fake", midTurnMode: MidTurnMode = "queue", over: Partial<Session> = {}) {
   const it0 = item("i9", "s1", { kind: "session", refId: "se1", title: "s" });
@@ -32,6 +36,7 @@ async function mount(queued: QueuedPrompt[], agentKind: AgentKind = "fake", midT
     sessionStatus: { se1: "running" },
     transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } },
     midTurnMode,
+    formatAsYouType: rich,
   });
   render(
     <StoreContext.Provider value={store}>
@@ -59,6 +64,10 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 /* A row that just left stays a moment to fold away, inert; it is not one of the queue's rows. */
 const rows = () => Array.from(document.querySelectorAll(".composer-queue-item:not([data-leaving])"));
 const list = () => document.querySelector(".composer-queue");
+
+describe.each(BOXES)("in $name", (b) => {
+beforeEach(() => { rich = b.rich; });
+afterEach(() => { rich = false; });
 
 describe("the prompter's queue", () => {
   it("draws nothing at all when nothing is waiting", async () => {
@@ -176,9 +185,8 @@ describe("the prompter's queue", () => {
  * wrong one would be worse than the silence it replaced.
  */
 describe("what the Stop button says a typed message will do", () => {
-  const box = () => screen.getByRole("textbox", { name: /message/i });
   const stop = () => screen.getByRole("button", { name: "Stop" });
-  const type = (value: string) => fireEvent.change(box(), { target: { value } });
+  const type = (value: string) => typeAt(value);
 
   it("says nothing extra with an empty box — there is no message to explain", async () => {
     await mount([]);
@@ -714,4 +722,5 @@ it("fyis are counted only where nothing goes by itself, and are named as such be
   expect(fromOthers([fyi("f1"), prompt("q1", "review it", { from }), fyi("f2")])).toBe("1 from a teammate");
   await mount([prompt("q1", "review it", { from }), fyi("f1")]);
   expect(rows().map((r) => r.querySelector(".queue-status")?.textContent)).toEqual(["@cto", "@cto · FYI"]);
+});
 });

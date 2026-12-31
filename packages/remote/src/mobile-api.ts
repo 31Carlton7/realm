@@ -1388,6 +1388,9 @@ export const MobileCalls = {
    * one's. Refused (FORBIDDEN), in the Mac's words, for a session with no turn to fork from.
    */
   "session.fork": { params: z.object({ id: Id, agent: z.string().min(1).max(64).optional() }), result: z.object({ session: SessionRowSchema }) },
+  /** A side chat of this session, as the desktop's ⋯ Side chat makes one: a session in the same checkout,
+   *  in Plan, carrying the conversation so far as text. */
+  "session.sideChat": { params: z.object({ id: Id }), result: z.object({ session: SessionRowSchema }) },
   /** Moves the session to another space, as the sidebar's Move to space… does. One that has run takes
    *  its checkout along, so its transcript still names the folder it ran in. */
   "session.moveToSpace": { params: z.object({ id: Id, spaceId: Id }), result: z.object({ session: SessionRowSchema }) },
