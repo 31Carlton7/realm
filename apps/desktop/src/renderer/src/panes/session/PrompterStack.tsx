@@ -58,12 +58,7 @@ function Rollup({ text, lead = false }: { text: string; lead?: boolean }) {
   );
 }
 
-/**
- * What stacks over the prompter: the messages queued for this turn's end and the sub-agents the
- * session waits on. Folded, one line counts both; opened, a sheet in the card's own colour with a tab
- * for each kind, or just the list when there is one kind.
- */
-export function PrompterStack({ sessionId, queued, running, queue, groups, subagents, onOpenSubagent }: {
+export type PrompterStackProps = {
   sessionId: string;
   queued: readonly QueuedPrompt[];
   running: boolean;
@@ -73,12 +68,25 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   groups: readonly DelegationGroup[];
   subagents?: readonly SessionSubagent[];
   onOpenSubagent?: (childId: string) => void;
-}) {
-  const members = useMemo(() => waitMembers(groups), [groups]);
+};
+
+/**
+ * State and views for what stacks over the prompter: the messages queued for this turn's end and
+ * the sub-agents the session waits on. Folded, a compact pill seated beside Review in the
+ * over-strip; opened, a sheet emerging from behind the prompter with a tab for each kind, or just
+ * the list when there is one kind.
+ */
+export function usePrompterStack({ enabled = true, sessionId, queued, running, queue, groups, subagents, onOpenSubagent }: PrompterStackProps & { enabled?: boolean }): {
+  pill: ReactNode;
+  sheet: ReactNode;
+  showPill: boolean;
+} {
+  const members = useMemo(() => (enabled ? waitMembers(groups) : []), [enabled, groups]);
+  const activeQueued = enabled ? queued : [];
   const states = members.map((member) => memberState(member, subagents?.find((agent) => agent.id === member.sessionId)));
   const waitingKey = members.filter((_, i) => states[i] === "waiting").map((member) => member.sessionId).join(" ");
   const agents = members.length > 0;
-  const hasQueued = queued.length > 0;
+  const hasQueued = activeQueued.length > 0;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<StackTab>("agents");
   const shownTab: StackTab = tab === "agents" && !agents ? "queued" : tab === "queued" && !hasQueued ? "agents" : tab;
@@ -104,31 +112,49 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   const elapsed = useElapsed(startedAt, agents);
   const time = agents ? formatDuration(elapsed) : null;
   const roll = rollup(states);
-  const others = queued.filter((q) => q.from);
-  const own = queued.length - others.length;
+  const others = activeQueued.filter((q) => q.from);
+  const own = activeQueued.length - others.length;
   // The person's own messages, or other agents' where only those wait. With both, the line counts each.
   const queuedWords = own > 0 ? `${own} queued` : others.length > 0 ? fromOthers(others) : "";
   const othersWords = own > 0 && others.length > 0 ? fromOthers(others) : null;
   const agentWords = delegationGroupSize(members.length);
-  const when = stackWhen(queued, running);
+  const when = stackWhen(activeQueued, running);
 
-  // The last line drawn, kept so an emptied stack can sink behind the card rather than vanish.
+  // The last summary drawn, kept so an emptied pill or open sheet can fade or sink away cleanly.
   const empty = !agents && !hasQueued;
   // Set in the render that empties it, so the queue inside is still mounted to see its last row go.
   const [leaving, setLeaving] = useState(false);
+  const [leavingOpen, setLeavingOpen] = useState(false);
   const [wasEmpty, setWasEmpty] = useState(empty);
   if (wasEmpty !== empty) {
     setWasEmpty(empty);
     setLeaving(empty);
+    setLeavingOpen(empty && open);
   }
   const last = useRef({ queuedWords, othersWords, agentWords, roll, time, agents, hasQueued });
   if (!empty) last.current = { queuedWords, othersWords, agentWords, roll, time, agents, hasQueued };
   useEffect(() => {
     if (!leaving) return;
-    const t = setTimeout(() => setLeaving(false), EXIT_MS);
+    const t = setTimeout(() => { setLeaving(false); setLeavingOpen(false); }, EXIT_MS);
     return () => clearTimeout(t);
   }, [leaving]);
   useEffect(() => { if (empty) setOpen(false); }, [empty]);
+
+  // Move focus between the compact pill and the open sheet's collapse button only on explicit user
+  // toggle or Escape — never on AUTO_OPEN_ON_REQUEST, which must leave focus where the user is typing.
+  const pendingFocus = useRef<"head" | "pill" | null>(null);
+  const pillRef = useRef<HTMLButtonElement>(null);
+  const folded = useRef<HTMLButtonElement>(null);
+  const openFromPill = (e: MouseEvent<HTMLButtonElement>) => {
+    const keyboard = e.detail === 0 || !!e.currentTarget.matches?.(":focus-visible");
+    if (e.detail > 0) openedAt.current = { x: e.clientX, y: e.clientY };
+    pendingFocus.current = keyboard ? "head" : null;
+    unfold();
+  };
+  const closeToPill = (restoreFocus: boolean) => {
+    pendingFocus.current = restoreFocus ? "pill" : null;
+    setOpen(false);
+  };
 
   // Where the pointer opened the stack, until it leaves that spot. Null when a key or a request opened it.
   const openedAt = useRef<{ x: number; y: number } | null>(null);
@@ -152,12 +178,12 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   // Settled where the press starts: a hand that drifts before letting go has still pressed the old spot.
   const heldPress = useRef(false);
   // A key's click has `detail` 0 and is never held. A held one folds the stack, as a second press on the
-  // line would have.
+  // trigger would have.
   const holdClick = (e: MouseEvent) => {
     if (e.detail === 0 || !heldPress.current) return;
     e.preventDefault();
     e.stopPropagation();
-    setOpen(false);
+    closeToPill(false);
   };
 
   const agentsId = useId();
@@ -169,17 +195,28 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   useLayoutEffect(() => {
     const chosen = seg.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     setThumb(chosen ? { x: chosen.offsetLeft, w: chosen.offsetWidth } : null);
-  }, [shownTab, open, members.length, queued.length]);
+  }, [shownTab, open, members.length, activeQueued.length]);
   const body = useRef<HTMLDivElement>(null);
   useDissolve(body);
 
+  const shown = open && !empty;
+  const showPill = enabled && !shown && (!empty || (leaving && !leavingOpen));
+
+  useLayoutEffect(() => {
+    if (shown && pendingFocus.current === "head") {
+      pendingFocus.current = null;
+      folded.current?.focus();
+    } else if (showPill && !empty && pendingFocus.current === "pill") {
+      pendingFocus.current = null;
+      pillRef.current?.focus();
+    }
+  }, [shown, showPill, empty]);
+
   // On a narrow pane the agent word wraps out of sight inside the count's box, which keeps the width
   // the word left behind. Taken out of the layout instead, the roll follows the count with no gap.
-  const folded = useRef<HTMLButtonElement>(null);
   const agentsPart = useRef<HTMLSpanElement>(null);
-  const lineShown = !open || empty;
   useLayoutEffect(() => {
-    const button = folded.current;
+    const button = pillRef.current;
     const part = agentsPart.current;
     const count = part?.querySelector<HTMLElement>(".prompter-stack-agent-count");
     const word = part?.querySelector<HTMLElement>(".prompter-stack-agent-word");
@@ -192,9 +229,9 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
     const observer = new ResizeObserver(fit);
     observer.observe(button);
     return () => observer.disconnect();
-  }, [lineShown, agents, agentWords, roll, queuedWords, othersWords]);
+  }, [showPill, agents, agentWords, roll, queuedWords, othersWords]);
 
-  if (empty && !leaving) return null;
+  if (!enabled || (empty && !leaving)) return { pill: null, sheet: null, showPill: false };
   const line = empty ? last.current : { queuedWords, othersWords, agentWords, roll, time, agents, hasQueued };
   const both = line.agents && line.hasQueued;
   const one: StackTab = line.agents ? "agents" : "queued";
@@ -216,38 +253,55 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
     </span>
   );
   const tabShown = both ? shownTab : one;
-  const shown = open && !empty;
+  const sheetLeaving = empty && leavingOpen;
+  const sheetVisible = shown || sheetLeaving;
+  const label = [line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ");
 
-  return (
+  const pill = showPill ? (
+    <button ref={pillRef} type="button" className="composer-status prompter-stack-pill"
+      aria-expanded={shown} aria-controls={sheetId} aria-label={label}
+      data-leaving={empty || undefined}
+      onClick={(e) => {
+        if (empty) return;
+        openFromPill(e);
+      }}>
+      {line.hasQueued && (
+        <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
+      )}
+      {line.othersWords && <span className="prompter-stack-part prompter-stack-others">{line.othersWords}</span>}
+      {both && <span className="prompter-stack-rule" aria-hidden="true" />}
+      {line.agents && (
+        <span ref={agentsPart} className="prompter-stack-part prompter-stack-agents">
+          <Spinner size={12} /><b><span className="prompter-stack-agent-count">{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
+        </span>
+      )}
+      {line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
+      <Icon name="chevronUp" size={14} className="prompter-stack-chevron" />
+    </button>
+  ) : null;
+
+  const sheet = (
     <section className="prompter-stack" aria-label={both ? "Sub-agents and queued messages" : one === "agents" ? "Sub-agents" : "Queued"}
-      data-open={shown || undefined} data-leaving={empty || undefined} data-tab={tabShown}>
-      {/* One button opens and folds the stack, the whole line folded and the whole head open, so focus
-          stays on it through both. Open, the head's words are drawn over it and let the pointer through;
-          only the tabs take it. */}
+      data-open={shown || undefined} data-leaving={sheetLeaving || undefined} data-tab={tabShown}
+      inert={!shown || undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && shown) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeToPill(true);
+        }
+      }}>
+      {/* Open, the head button folds the whole sheet; the head's words sit over it and let the
+          pointer through, and only the tabs take a press of their own. */}
       <div className="prompter-stack-top">
-        <button ref={folded} type="button" className="prompter-stack-line" aria-expanded={shown} aria-controls={sheetId}
-          onClick={(e) => {
-            if (shown) return setOpen(false);
-            if (e.detail > 0) openedAt.current = { x: e.clientX, y: e.clientY };
-            unfold();
-          }}
-          aria-label={[line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
-          {!shown && line.hasQueued && (
-            <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
-          )}
-          {!shown && line.othersWords && <span className="prompter-stack-part prompter-stack-others">{line.othersWords}</span>}
-          {!shown && both && <span className="prompter-stack-rule" aria-hidden="true" />}
-          {!shown && line.agents && (
-            <span ref={agentsPart} className="prompter-stack-part prompter-stack-agents">
-              <Spinner size={14} /><b><span className="prompter-stack-agent-count">{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
-            </span>
-          )}
+        <button ref={folded} type="button" className="prompter-stack-line" hidden={!sheetVisible} aria-expanded={shown} aria-controls={sheetId}
+          onClick={(e) => closeToPill(e.detail === 0 || !!e.currentTarget.matches?.(":focus-visible"))}
+          aria-label={label}>
           <span className="prompter-stack-end">
-            {!shown && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
-            <Icon name={shown ? "chevronDown" : "chevronUp"} size={16} />
+            <Icon name="chevronDown" size={16} />
           </span>
         </button>
-        <div className="prompter-stack-head" hidden={!shown}>
+        <div className="prompter-stack-head" hidden={!sheetVisible}>
           {head}
           <span className="prompter-stack-meta">
             {tabShown === "agents" ? <Rollup text={line.roll} /> : when}
@@ -257,7 +311,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
       </div>
       <div id={sheetId} className="prompter-stack-sheet" inert={!shown || undefined}
         onPointerDownCapture={() => { heldPress.current = openedAt.current !== null; }}
-        // Keeps focus on the line, which the held press is about to fold.
+        // Keeps focus on the trigger, which the held press is about to fold.
         onMouseDownCapture={(e) => { if (heldPress.current) e.preventDefault(); }}
         onClickCapture={holdClick}>
         <div className="prompter-stack-sheet-in">
@@ -274,5 +328,18 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
         </div>
       </div>
     </section>
+  );
+
+  return { pill, sheet, showPill };
+}
+
+export function PrompterStack(props: PrompterStackProps) {
+  const { pill, sheet } = usePrompterStack(props);
+  if (!pill && !sheet) return null;
+  return (
+    <>
+      {pill}
+      {sheet}
+    </>
   );
 }
