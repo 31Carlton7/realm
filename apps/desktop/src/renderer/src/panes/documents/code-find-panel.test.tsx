@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { SearchQuery } from "@codemirror/search";
 import { EditorView } from "@codemirror/view";
 
 vi.mock("./code-modes", () => ({ loadCodeMode: () => Promise.resolve(null) }));
@@ -67,6 +68,39 @@ describe("the code editor's find bar", () => {
     fireEvent.click(button(container, "Whole word"));
     await waitFor(() => expect(count(container)).toBe("1 of 1"));
     expect(button(container, "Whole word").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["^", "ab\ncd", "// ", 2, "// ab\n// cd"],
+    ["x*", "axb", "y", 3, "yayby"],
+  ] as const)("counts the same %s matches that Replace all changes", async (pattern, text, replacement, total, expected) => {
+    const { container } = render(<CodeEditor path="a.ts" text={text} onChange={() => {}} />);
+    await find(container, pattern);
+    fireEvent.click(button(container, "Regular expression"));
+    fireEvent.click(button(container, "Replace"));
+    fireEvent.change(container.querySelector('input[aria-label="Replace with"]')!, { target: { value: replacement } });
+    expect(count(container)).toBe(`1 of ${total}`);
+    fireEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Replace all")!);
+    expect(viewOf(container).state.doc.toString()).toBe(expected);
+  });
+
+  it("scans once per query and refreshes on edits, not caret moves", async () => {
+    const { container } = render(<CodeEditor path="a.ts" text="alpha alpha" onChange={() => {}} />);
+    const cursor = vi.spyOn(SearchQuery.prototype, "getCursor");
+    await find(container, "alpha");
+    const view = viewOf(container);
+    act(() => view.dispatch({ selection: { anchor: 2 } }));
+    expect(cursor).toHaveBeenCalledTimes(1);
+    act(() => view.dispatch({ changes: { from: 0, to: 5 } }));
+    expect(count(container)).toBe("1 match");
+    expect(cursor).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears the old match when a query stops matching", async () => {
+    const { container } = render(<CodeEditor path="a.ts" text="alpha alpha" onChange={() => {}} />);
+    await find(container, "alpha");
+    fireEvent.change(field(container), { target: { value: "alphaz" } });
+    expect(viewOf(container).state.selection.main.empty).toBe(true);
   });
 
   it("says so for no matches and for a pattern that is not valid", async () => {

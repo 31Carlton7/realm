@@ -114,7 +114,7 @@ function createPanel(view: EditorView): Panel {
     dom,
     top: true,
     update: (u: ViewUpdate) => draw(u.state),
-    destroy: () => root.unmount(),
+    destroy: () => queueMicrotask(() => root.unmount()),
   };
 }
 

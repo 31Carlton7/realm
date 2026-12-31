@@ -21,11 +21,10 @@ describe("collectMatches", () => {
     expect(collectMatches(state, q("c.t", { regexp: true })).matches).toHaveLength(3);
   });
 
-  it("finds nothing for an empty or an invalid query, and skips empty regex matches", () => {
+  it("finds nothing for an empty or an invalid query", () => {
     const state = docOf("aaa");
     expect(collectMatches(state, q("")).matches).toEqual([]);
     expect(collectMatches(state, q("(", { regexp: true })).matches).toEqual([]);
-    expect(collectMatches(state, q("x*", { regexp: true })).matches).toEqual([]);
   });
 
   it("stops at the cap and says so", () => {

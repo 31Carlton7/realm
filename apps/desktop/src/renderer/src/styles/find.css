@@ -64,10 +64,11 @@
 /* The three toggles are lit in the accent when on: the fill step alone would read as a button that was
    only pressed. */
 .code-find-toggle { font-size: var(--t-meta); font-weight: var(--t-weight-medium); line-height: 1; color: var(--ink-2); }
-.code-find-toggle[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent); }
+.code-find-toggle[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); }
 
 /* The ruler down the editor's right edge: one canvas, a tick per match at its place in the file. Its
    top and height are set from the scroller, below the bar. */
+.cm-editor:has(> .code-find-ruler:not([hidden])) > .cm-scroller { margin-right: 12px; }
 .code-find-ruler {
   position: absolute; right: 0; width: 12px; z-index: var(--z-local-control);
   animation: rl-fade-in var(--dur-menu) var(--ease-out) both;

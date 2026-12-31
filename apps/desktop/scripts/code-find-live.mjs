@@ -142,6 +142,8 @@ try {
 
   let r = await ruler();
   row("the ruler draws ticks down the right edge", r.shown && r.ticks >= 10, r);
+  const scrollerRight = await page.eval(`${PANE}.querySelector('.cm-scroller').getBoundingClientRect().right`);
+  row("the ruler leaves the scrollbar clear", scrollerRight <= r.left, { scrollerRight, rulerLeft: r.left });
   await shoot("dark-rosepine-find-ruler");
 
   // A press on the tick for a line far down the file goes to that match.
@@ -192,6 +194,8 @@ try {
   b = await countIs("No matches");
   await sleep(300);
   row("a query with no match says so and draws no ruler", b.count === "No matches" && !(await ruler()).shown, b);
+  const stale = await page.eval(`${PANE}.querySelectorAll('.cm-selectionMatch, .cm-selectionBackground').length`);
+  row("no previous match remains highlighted", stale === 0, { stale });
   await shoot("light-one-no-matches");
   api.close();
 } finally {

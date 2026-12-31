@@ -25,8 +25,7 @@ export type Found = {
 
 const NOTHING = (query: SearchQuery): Found => ({ query, matches: [], lines: [], capped: false });
 
-/** The matches of the query in the document, in order, up to `cap`. Empty matches (a regex such as
- *  `a*`) are left out: there is nothing to highlight or step onto. */
+/** The matches of the query in the document, in order, up to `cap`. Include zero-width matches just as Replace all does. */
 export function collectMatches(state: EditorState, query: SearchQuery, cap = MATCH_CAP): Found {
   if (!query.valid) return NOTHING(query);
   const matches: Match[] = [];
@@ -35,7 +34,6 @@ export function collectMatches(state: EditorState, query: SearchQuery, cap = MAT
   const cursor = query.getCursor(state);
   for (let step = cursor.next(); !step.done; step = cursor.next()) {
     const { from, to } = step.value;
-    if (from === to) continue;
     if (matches.length === cap) { capped = true; break; }
     matches.push({ from, to });
     lines.push(state.doc.lineAt(from).number);
@@ -43,17 +41,20 @@ export function collectMatches(state: EditorState, query: SearchQuery, cap = MAT
   return { query, matches, lines, capped };
 }
 
-const memo = new WeakMap<EditorState, Found>();
+// CodeMirror preserves the document and query across selection changes.
+const memo = new WeakMap<EditorState["doc"], Found>();
 
-/** The matches for a state while the find bar is open, none once it is closed. A state is asked many
- *  times by the bar, the ruler and the steps, and the document is only read once for it. */
-export function foundIn(state: EditorState): Found {
-  const known = memo.get(state);
-  if (known) return known;
-  const query = getSearchQuery(state);
-  const found = searchPanelOpen(state) ? collectMatches(state, query) : NOTHING(query);
-  memo.set(state, found);
+function matchesFor(state: EditorState, query: SearchQuery): Found {
+  const known = memo.get(state.doc);
+  if (known?.query === query) return known;
+  const found = collectMatches(state, query);
+  memo.set(state.doc, found);
   return found;
+}
+
+export function foundIn(state: EditorState): Found {
+  const query = getSearchQuery(state);
+  return searchPanelOpen(state) ? matchesFor(state, query) : NOTHING(query);
 }
 
 /** The match the selection is on, as a step leaves it, or -1 when it is on none. */
@@ -114,13 +115,19 @@ export function matchAtRow(rows: Int32Array, y: number, reach = 3): number {
 }
 
 /** Set the query, landing on its first match at or after the caret without taking the keyboard
- *  from the bar's field. A query with no match only sets the query. */
+ *  from the bar's field. */
 export function applyQuery(view: EditorView, query: SearchQuery): void {
   const effects = [setSearchQuery.of(query)];
-  const found = collectMatches(view.state, query);
+  const previous = foundIn(view.state);
+  const found = matchesFor(view.state, query);
   const at = nearestIndex(found.matches, view.state.selection.main.from);
   const m = found.matches[at];
-  if (!m) { view.dispatch({ effects }); return; }
+  if (!m) {
+    const { main } = view.state.selection;
+    const selection = currentIndex(previous.matches, main) >= 0 ? EditorSelection.single(main.from) : undefined;
+    view.dispatch({ effects, selection });
+    return;
+  }
   view.dispatch({
     selection: EditorSelection.single(m.from, m.to),
     effects: [...effects, EditorView.scrollIntoView(EditorSelection.range(m.from, m.to), { y: "center" })],
@@ -208,7 +215,7 @@ class Ruler {
     if (!g) return;
     g.scale(scale, scale);
     g.fillStyle = accent;
-    g.globalAlpha = 0.5;
+    g.globalAlpha = 0.75;
     for (let y = 0; y < this.rows.length; y++) if (this.rows[y]! >= 0) g.fillRect(3, y, RULER_WIDTH - 6, 2);
     if (here >= 0) {
       g.globalAlpha = 1;
