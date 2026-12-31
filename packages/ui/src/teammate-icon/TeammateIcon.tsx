@@ -1,6 +1,6 @@
 import { useId } from "react";
-import type { TeammateIcon as TeammateIconSpec } from "@realm/contracts";
-import { BADGE_OKLCH, bothFaces, EYE_OKLCH, teammateFill } from "./palette";
+import { oklchToHex, type TeammateIcon as TeammateIconSpec } from "@realm/contracts";
+import { BADGE_OKLCH, bodyOklch, bothFaces, EYE_OKLCH, teammateFill, type Face } from "./palette";
 import { SHAPE_GEO } from "./shapes";
 
 /** The eyes in the 64-unit square, laid on the pixel grid of the size they are drawn at.
@@ -90,4 +90,28 @@ export function TeammateIcon({ icon, size, lead = false, title, className }: {
       )}
     </svg>
   );
+}
+
+/**
+ * The same drawing as a standalone SVG document in one face's colours, for where the icon is an image
+ * rather than an element: a CSS background drawn once per teammate under hundreds of mentions. An image
+ * is its own document and does not take the window's `color-scheme`, so the face is chosen here.
+ */
+export function teammateIconSvg(icon: TeammateIconSpec, size: number, lead: boolean, face: Face): string {
+  const geo = SHAPE_GEO[icon.shape];
+  const eyes = eyeStrokes(geo.face, size);
+  const star = leadStar(size);
+  const body = geo.prims.map((p) => ("circle" in p
+    ? `<circle cx="${p.circle[0]}" cy="${p.circle[1]}" r="${p.circle[2]}"/>`
+    : `<path d="${p.d}"/>`)).join("");
+  const mask = lead
+    ? `<mask id="m" maskUnits="userSpaceOnUse" x="-8" y="-8" width="80" height="80"><rect x="-8" y="-8" width="80" height="80" fill="#fff"/>`
+      + `<path d="${star.d}" fill="#000" stroke="#000" stroke-linejoin="round" stroke-width="${star.cut}"/></mask>`
+    : "";
+  const badge = oklchToHex(BADGE_OKLCH[face]);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64" overflow="visible">${mask}`
+    + `<g${lead ? ' mask="url(#m)"' : ""}><g fill="${oklchToHex(bodyOklch(icon.color, face))}">${body}</g>`
+    + `<path d="${eyes.d}" fill="none" stroke="${oklchToHex(EYE_OKLCH[face])}" stroke-linecap="round" stroke-width="${eyes.width}"/></g>`
+    + (lead ? `<path d="${star.d}" fill="${badge}" stroke="${badge}" stroke-linejoin="round" stroke-width="${star.soften}"/>` : "")
+    + "</svg>";
 }

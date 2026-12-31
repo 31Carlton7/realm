@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -153,15 +154,12 @@ const FIND_STORE = `(() => {
 
 /** The session's pane — every selector below is scoped to it. */
 const PANE = `(() => { window.__pane = () => { const panes = [...document.querySelectorAll('.session-pane')];
-  return panes.find((p) => (p.closest('.panel')?.textContent ?? "").includes(${JSON.stringify(TITLE)})) ?? panes[panes.length - 1]; }; return true; })()`;
+  return panes.find((p) => (p.closest('.panel')?.textContent ?? "").includes(${JSON.stringify(TITLE)})) ?? panes[panes.length - 1]; }; window.__pane().setAttribute('data-live-pane', ''); return true; })()`;
 
-const typeInto = (value) => `(() => {
-  const el = window.__pane().querySelector('.composer-input');
-  el.focus();
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-  el.setSelectionRange(el.value.length, el.value.length);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  return el.value; })()`;
+const PANE_PROMPTER = prompter("[data-live-pane]");
+/** Type into the prompter the way a keystroke does, caret at the end. */
+const typeInto = (value) => `${PANE_PROMPTER.focus()};
+${PANE_PROMPTER.setDraft(value)}`;
 
 /** The window's material is not in the DOM, so a capture paints the root with a stand-in ground for
  *  the face on screen and puts it back after. `clip` crops to a region of the window. */

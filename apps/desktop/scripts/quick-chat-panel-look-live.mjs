@@ -22,6 +22,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 import { noCalendar } from "./quick-chat-panel/no-calendar.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/quick-chat-panel-look");
@@ -154,7 +155,7 @@ try {
 
   await openPanel();
   const page = await attachPanel();
-  await until(() => page.eval(`!!document.querySelector(".quick-chat .composer-input")`), 20_000, "the panel's prompter");
+  await until(() => page.eval(`${prompter(".quick-chat").present()}`), 20_000, "the panel's prompter");
   await sleep(800);
 
   /* ── the bar ─────────────────────────────────────────────────────────────────────────────── */
@@ -166,10 +167,8 @@ try {
   await everyFace(page, "1-bar");
 
   /* ── one exchange ────────────────────────────────────────────────────────────────────────── */
-  await page.eval(`(() => { const el = document.querySelector(".quick-chat .composer-input");
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${js(QUESTION)});
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await page.eval(`${prompter(".quick-chat").setDraft(QUESTION)};
+  ${prompter(".quick-chat").send()}`);
   await until(() => page.eval(`document.querySelector(".quick-chat-answer")?.innerText.includes(${js(ANSWER)}) ?? false`), 30_000, "the scripted answer");
   await sleep(1000);
   const grown = { before: bar.bounds, after: await bounds(), shapes: await shapes(page) };

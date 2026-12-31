@@ -125,7 +125,8 @@ export type SetupStepId = z.infer<typeof SetupStepIdSchema>;
 export const SetupStepStateSchema = z.enum(["waiting", "running", "done", "failed", "skipped"]);
 export type SetupStepState = z.infer<typeof SetupStepStateSchema>;
 
-/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`. */
+/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`; on a
+ *  done step it is what the person should know, such as a Mac that sleeps. */
 export const SetupStepSchema = z.object({
   step: SetupStepIdSchema,
   state: SetupStepStateSchema,

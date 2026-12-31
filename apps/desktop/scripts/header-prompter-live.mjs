@@ -79,7 +79,7 @@ const PANEL = (which) => which === "teammate"
 const rectOf = (expr) => page.eval(`(() => { const e = ${expr}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
 /** Panes switched away from stay mounted and hidden, so only what is drawn counts. */
 const inPanel = (which, sel) => `[...(${PANEL(which)}?.querySelectorAll(${JSON.stringify(sel)}) ?? [])].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
-const CHIP = inPanel("session", '.composer button[aria-label="Model"]');
+const CHIP = inPanel("session", '.composer-dock button[aria-label="Model"]');
 
 const KEYS = { End: 35, ArrowLeft: 37, Escape: 27 };
 async function press(key) {
@@ -155,6 +155,10 @@ const grab = async (clip) => (await page.send("Page.captureScreenshot", { format
 /** The chip over time: the dot's box and the word's box, each compared with its own first frame. */
 async function chipOverTime(mode, level) {
   await park();
+  // The chip stands on the session's picture in One row, under, and a moving picture would change the
+  // dot's pixels under it, so the picture is hidden for the reading.
+  await page.eval(`(() => { document.getElementById("still-picture")?.remove(); const s = document.createElement("style"); s.id = "still-picture";
+    s.textContent = ".session-pane > .hero-backdrop { visibility: hidden !important; }"; document.head.append(s); return true; })()`);
   await sleep(2000);
   const boxes = await page.eval(`(() => { const e = (${CHIP}).querySelector('.chip-effort'), w = e.firstElementChild;
     const a = e.getBoundingClientRect(), b = w?.getBoundingClientRect();
@@ -177,6 +181,7 @@ async function chipOverTime(mode, level) {
     dotChanged = Math.max(dotChanged, await changedPixels(dot[0], dot[i]));
     wordChanged = Math.max(wordChanged, await changedPixels(word[0], word[i]));
   }
+  await page.eval(`(() => { document.getElementById("still-picture")?.remove(); return true; })()`);
   row(`${mode} ${level}: over six frames the effort word changes and the dot does not`, wordChanged > 0 && dotChanged === 0,
     { wordChanged, dotChanged, wordClass: boxes.wordClass, wordAnimation: boxes.wordAnimation, dotAnimation: boxes.dotAnimation, chipClass: boxes.chipClass, canvases: boxes.canvases });
 }

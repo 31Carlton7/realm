@@ -24,6 +24,12 @@ describe("windowArguments", () => {
     expect(writers).toEqual([]);
   });
 
+  it("hands the window the boot mark's kept colours, and nothing when none are kept", () => {
+    const boot = { ground: "#14161a", mark: "#2f3135", shine: "#686b71" };
+    expect(windowArguments({ ...info, boot })).toContain("--realm-boot=#14161a,#2f3135,#686b71");
+    expect(windowArguments({ ...info, boot: null }).some((a) => a.startsWith("--realm-boot"))).toBe(false);
+  });
+
   it("still tells the renderer where the server is and which window it is", () => {
     expect(windowArguments(info)).toEqual(expect.arrayContaining([
       "--realm-port=8788", "--realm-home=/Users/me/Realm", "--realm-profile=p1", "--realm-space=s1", "--realm-land=s2",

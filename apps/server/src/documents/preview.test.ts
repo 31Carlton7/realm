@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
+import { GUIDE_MAX_BYTES } from "@realm/contracts";
 import { DocumentPreviewServer, GUIDE_CSP, defaultKatexDir, defaultVisNetworkDir, injectHelpers, localizeVisNetwork, wantsKatex } from "./preview";
 import { GUIDE_BOOT, GUIDE_CSS } from "./guide-runtime";
 import { makePdf } from "./test-pdf";
@@ -79,6 +80,14 @@ describe("DocumentPreviewServer", () => {
     const svg = await get(`${base}/ws1/fig.svg`);
     expect(svg.headers.get("content-type")).toBe("image/svg+xml");
     expect(svg.text).not.toContain("guide.js");
+  });
+
+  it("serves an 11.6 MB page, the size the owner hit, and refuses one past the HTML ceiling", async () => {
+    const { root, get, base } = await boot(null);
+    writeFileSync(join(root, "page.html"), `<p>${"x".repeat(11_600_000)}</p>`);
+    writeFileSync(join(root, "huge.html"), "x".repeat(GUIDE_MAX_BYTES + 1));
+    expect((await get(`${base}/ws1/page.html`, { method: "HEAD" })).status).toBe(200);
+    expect((await get(`${base}/ws1/huge.html`, { method: "HEAD" })).status).toBe(413);
   });
 
   it("answers HEAD without a body and rejects other methods", async () => {

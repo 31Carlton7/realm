@@ -24,6 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { prompter } from "./lib/prompter.mjs";
 import { noCalendar } from "./quick-chat-panel/no-calendar.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/quick-chat-panel-notch");
@@ -163,7 +164,7 @@ try {
   await app.page.eval(`window.realm.quickChatPanel.setShortcut(${js(CHORD)})`);
   await openPanel();
   page = await attachPanel();
-  await until(() => page.eval(`!!document.querySelector(".quick-chat .composer-input")`), 20_000, "the panel's prompter");
+  await until(() => page.eval(`${prompter(".quick-chat").present()}`), 20_000, "the panel's prompter");
   await sleep(1000);
 
   const d = await display();
