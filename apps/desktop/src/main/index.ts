@@ -3778,6 +3778,10 @@ ipcMain.handle("window:open-session", async (_e, sessionId: unknown, spaceId: un
   if (open) { await raiseAwake(open); return true; }
   const profileId = await profileOfSpace(space);
   if (!profileId) return false;
+  // Another request can finish the profile lookup first. createWindow registers the
+  // window synchronously, before its first await, so keep this check beside the call.
+  const opened = windows.windowForSession(id);
+  if (opened) { await raiseAwake(opened); return true; }
   await createWindow(serverInfo, profileId, space, null, { session: id });
   return windows.windowForSession(id) !== null;
 });

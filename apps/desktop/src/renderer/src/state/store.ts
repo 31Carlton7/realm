@@ -4319,7 +4319,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       const draft = takeSession(localStorage, sessionId);
       if (!draft) return;
       const s = get() as unknown as Record<string, Record<string, unknown>>;
-      set(Object.fromEntries(DRAFT_SLICES.filter((k) => draft[k] !== undefined).map((k) => [k, { ...s[k], [sessionId]: draft[k] }])) as Partial<AppState>);
+      // The returning draft replaces the old one, including anything removed in the other window.
+      const changes: Record<string, Record<string, unknown>> = {};
+      for (const k of DRAFT_SLICES) {
+        if (s[k][sessionId] === draft[k]) continue;
+        const slice = { ...s[k] };
+        if (draft[k] === undefined) delete slice[sessionId];
+        else slice[sessionId] = draft[k];
+        changes[k] = slice;
+      }
+      if (Object.keys(changes).length) set(changes as Partial<AppState>);
     };
     /** The screen this window last showed of each space (`SpaceScreen`), stored beside its view and
      *  keyed the same way, so a relaunch and a second window each bring back their own. */
@@ -5720,6 +5729,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     storeApi.subscribe((s, prev) => {
       if (s.focusedLeafId !== prev.focusedLeafId && s.focusedLeafId && s.view && layoutHydrated) schedulePersist();
     });
+    // A native close can tear down the renderer before pagehide reaches the other window.
+    // Keep the hand-off current as the detached draft changes. Unrelated store updates
+    // (including streamed replies) leave storage alone.
+    storeApi.subscribe((s, prev) => {
+      const id = s.windowSession;
+      if (!id || !s.booted) return;
+      if (DRAFT_SLICES.some((k) => s[k][id] !== prev[k][id])) giveSession(localStorage, id, s);
+    });
     /* A session coming on screen takes the draft and place its own window left, however it was opened:
        that window may have closed while no page had the session loaded. Taken here, ahead of the render,
        so the transcript mounts at its place. */
@@ -5730,7 +5747,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     storeApi.subscribe((s, prev) => {
       if (s.layout === prev.layout && s.peek === prev.peek && s.items === prev.items) return;
       const before = new Set(sessionsShown(prev));
-      for (const id of sessionsShown(s)) if (!before.has(id)) takeHandoff(id);
+      for (const id of sessionsShown(s)) {
+        if (!before.has(id) && !s.sessionWindows.includes(id)) takeHandoff(id);
+      }
     });
 
     /* ── The window's trail ──────────────────────────────────────────────────────────────────────

@@ -19,10 +19,10 @@ export function SessionWindowBridge() {
   useEffect(() => { if (own && item) window.realm?.windows?.setSessionTitle?.(item.title); }, [own, item?.title]);
   useEffect(() => { if (own && booted && (!item || item.archived)) window.close(); }, [own, booted, item]);
   useEffect(() => {
-    if (!own) return;
+    if (!own || !booted) return;
     const handOff = () => store.getState().handOffWindowSession();
-    window.addEventListener("pagehide", handOff);
-    return () => window.removeEventListener("pagehide", handOff);
-  }, [own, store]);
+    window.addEventListener("beforeunload", handOff);
+    return () => window.removeEventListener("beforeunload", handOff);
+  }, [own, booted, store]);
   return null;
 }

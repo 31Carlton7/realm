@@ -79,6 +79,22 @@ describe("Open in new window", () => {
     expect(allItems(store.getState().layout!)).not.toContain("i-s");
   });
 
+  it("returns the latest detached draft even without pagehide and leaves removed chips behind", async () => {
+    const main = createAppStore(data());
+    await main.getState().boot();
+    main.setState({ drafts: { se1: "original", se2: "other" }, draftLinks: { se1: [] } });
+    await main.getState().openSessionInWindow("se1");
+    await main.getState().applySessionWindows(["se1"]);
+    const detached = createAppStore(data({ sessionWindow: { sessionId: "se1", spaceId: "s1" } }));
+    await detached.getState().boot();
+    expect(detached.getState().drafts.se1).toBe("original");
+    detached.setState({ drafts: { se1: "original and more" }, draftLinks: {} });
+    await main.getState().applySessionWindows([]);
+    expect(main.getState().drafts).toMatchObject({ se1: "original and more", se2: "other" });
+    expect(main.getState().draftLinks.se1).toBeUndefined();
+    expect(localStorage.getItem("realm.sessionHandoff:se1")).toBeNull();
+  });
+
   it("back from its own window, the session's draft comes with it", async () => {
     const { store } = await mount();
     await store.getState().applySessionWindows(["se1"]);

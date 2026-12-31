@@ -247,9 +247,10 @@ try {
   }
 
   /* ── Closing stops nothing ────────────────────────────────────────────────────────────────── */
-  await win.ev(`(() => { const ta = document.querySelector(".composer-input"); ta?.focus(); return !!ta; })()`);
+  await until(() => win.ev(`(() => { const ta = document.querySelector(".composer-input"); if (!ta) return false;
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return document.activeElement === ta; })()`), 5_000, "the detached prompter to take focus");
   await sessionPage.send("Input.insertText", { text: " and more" });
-  await sleep(300);
+  await until(() => win.state(`s.drafts[${JSON.stringify(session.id)}] === ${JSON.stringify(DRAFT + " and more")}`), 5_000, "the appended draft before closing");
   await sessionPage.eval(`window.close()`).catch(() => {});
   sessionPage.close(); sessionPage = null;
   await until(() => mainWin.state(`s.sessionWindows.length === 0`), 10_000, "main to hear the window closed");
@@ -259,7 +260,10 @@ try {
   row("closed, the session stays and a click opens it in the main window with what was typed over there", stillThere && back === `${DRAFT} and more`, { stillThere, back });
 
   /* ── Move back to main window ─────────────────────────────────────────────────────────────── */
-  await mainWin.ev(`(async () => { await ${STORE}.getState().openSessionInWindow(${JSON.stringify(session.id)}); return true; })()`);
+  await mainWin.ev(`(async () => { const open = () => ${STORE}.getState().openSessionInWindow(${JSON.stringify(session.id)});
+    await Promise.all([open(), open()]); return true; })()`);
+  const reopened = await sessionWindows();
+  row("concurrent opens create a single detached window", reopened.length === 2, reopened);
   const again = await attachSessionWindow(session.id);
   await until(() => again.state(`s.booted && !!document.querySelector(${JSON.stringify(TITLE_BTN)})`), 30_000, "the session window again");
   await until(() => mainWin.state(`!JSON.stringify(s.layout).includes(${JSON.stringify(mine.id)})`), 10_000, "the pane to leave again");
