@@ -2,8 +2,8 @@ import { mkdir, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import {
-  documentTemplate, isSecretPath, MEETINGS_DIR, newId, progressSidecarPath, recordGuideAttempt,
-  type DocumentEntry, type DocumentKind, type DocumentWorkspace, type GuideProgress,
+  documentTemplate, isImageMime, isSecretPath, MEETINGS_DIR, mimeForPath, newId, progressSidecarPath, recordGuideAttempt,
+  type DocumentEntry, type DocumentKind, type DocumentWorkspace, type GuideProgress, type PdfShow,
 } from "@realm/contracts";
 import type { DocumentPreviewServer } from "./preview";
 import type { Db } from "../db/database";
@@ -96,7 +96,7 @@ export class DocumentService {
    * stay: a folder is not a tab, a file that exists to hold a secret (`isSecretPath`) is not opened
    * outside the root, and nothing outside the root is ever written through this pane.
    */
-  async openPath(p: { spaceId: string; environmentId?: string; path: string; base?: string; openedBy?: string }): Promise<{ documentsId: string; itemId: string; environmentId: string; path: string; line: number | null }> {
+  async openPath(p: { spaceId: string; environmentId?: string; path: string; base?: string; openedBy?: string; pdf?: PdfShow }): Promise<{ documentsId: string; itemId: string; environmentId: string; path: string; line: number | null }> {
     const { documentsId, itemId } = this.open({ spaceId: p.spaceId, environmentId: p.environmentId });
     const ws = this.get(documentsId);
     const root = this.rootOf(ws);
@@ -109,8 +109,19 @@ export class DocumentService {
     if (inside === null) this.named.add(found.abs);
     const openPaths = ws.openPaths.includes(tab) ? ws.openPaths : [...ws.openPaths, tab];
     await this.setTabs(documentsId, openPaths, tab);
-    this.d.rpc.broadcast("documents.openRequested", { spaceId: ws.spaceId, environmentId: ws.environmentId, documentsId, itemId, path: tab, ...(p.openedBy ? { openedBy: p.openedBy } : {}) });
+    this.d.rpc.broadcast("documents.openRequested", { spaceId: ws.spaceId, environmentId: ws.environmentId, documentsId, itemId, path: tab, ...(p.openedBy ? { openedBy: p.openedBy } : {}), ...(p.pdf ? { pdf: p.pdf } : {}) });
     return { documentsId, itemId, environmentId: ws.environmentId, path: tab, line: found.line };
+  }
+
+  /** Drops a session's `docs_mark` marks on a PDF in every pane of the space that has it open, without
+   *  opening it or changing the tab. */
+  clearPdfMarks(spaceId: string, abs: string, by: string): void {
+    for (const item of this.d.items.list(spaceId)) {
+      const ws = item.kind === "documents" && !item.archived ? this.d.documents.get(item.refId) : null;
+      if (!ws) continue;
+      const tab = relInRoot(this.rootOf(ws), abs) ?? abs;
+      if (ws.openPaths.includes(tab)) this.d.rpc.broadcast("documents.pdfMarksCleared", { documentsId: ws.id, path: tab, by });
+    }
   }
 
   /** Whether this workspace may READ an absolute path outside its root: one a session recorded, or
@@ -123,19 +134,22 @@ export class DocumentService {
 
   /**
    * Whether this workspace may read an absolute path because it sits in the folder of an outside
-   * `.html` page open on its tab strip: the stylesheets, scripts and pictures the page links to
-   * relatively. Only that folder and below, and only while the page's tab is open. Both sides are
-   * compared after `realpath`, so a symlink in the folder that points out of it is refused, and a
-   * page opened straight from a broad folder (`isBroadFolder`) grants nothing beyond itself.
+   * page open on its tab strip: for an `.html` page, the stylesheets, scripts and pictures it links
+   * to relatively; for a Markdown file, its pictures and nothing else (#1621), both the path asked
+   * for and the file it really is. Only that folder and below, and only while the page's tab is open
+   * — a tab `setTabs` and `openPath` already let this workspace read. Both sides are compared after
+   * `realpath`, so a symlink in the folder that points out of it is refused, and a page opened
+   * straight from a broad folder (`isBroadFolder`) grants nothing beyond itself.
    */
   async readsBesidePage(documentsId: string, abs: string): Promise<boolean> {
     const ws = this.d.documents.get(documentsId);
     if (!ws || !isAbsolute(abs) || abs.includes("\0") || isSecretPath(abs)) return false;
     const real = await realpath(abs).catch(() => null);
     if (real === null || isSecretPath(real)) return false;
+    const picture = isImageMime(mimeForPath(abs)) && isImageMime(mimeForPath(real));
     const home = await realpath(homedir()).catch(() => homedir());
     for (const page of ws.openPaths) {
-      if (!isAbsolute(page) || !/\.html?$/i.test(page)) continue;
+      if (!isAbsolute(page) || !(/\.html?$/i.test(page) || (picture && /\.(md|markdown)$/i.test(page)))) continue;
       const folder = await realpath(dirname(page)).catch(() => null);
       if (folder !== null && !isBroadFolder(folder, home) && real.startsWith(folder + sep)) return true;
     }

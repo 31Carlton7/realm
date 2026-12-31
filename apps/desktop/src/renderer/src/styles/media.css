@@ -418,55 +418,44 @@ body[data-media-viewer] .app .media-viewer .media-el { visibility: visible; }
 .md-media-ref { display: block; margin: 10px 0; }
 .tool-media { margin-top: 6px; }
 
-/* ── The generating canvas ─────────────────────────────────────────────────
-   A placeholder the SHAPE of the thing being made, so the transcript holds still when it lands: a
-   quiet well, the kind's glyph at its centre in quiet ink, and one soft arc turning slowly round
-   the glyph. Nothing else moves and nothing is drawn across the well — the dotted lattice this
-   replaced was busy enough to read as content of its own (the owner, 10-23: "something cleaner"). */
-.gen-wrap { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 2px; }
-/* No max-width/max-height pair here: `aspect-ratio` clamps each side independently against them and
-   stops preserving the ratio, which turned a 9:16 canvas square. The width is computed from the
-   ratio in `genWidthPx`; `max-width` alone lets a narrow column shrink it with the shape intact. */
-.gen-canvas {
-  position: relative; max-width: 100%; overflow: hidden;
-  display: grid; place-items: center;
-  border-radius: var(--r-row); corner-shape: var(--corner-md); background: var(--page); box-shadow: var(--shadow-hairline);
+/* What a read looked at, small, under its line (ToolThumbs.tsx): the reply's picture strip at the
+   shelf's height, set from the row's name with a hairline down from its glyph, as a folded run's own
+   rows hang off its line. Each picture keeps its own shape and wears its edge on its own curve, the
+   picture outline traced inside the clip. Nothing is drawn until a picture has come, and a file with
+   none takes no room at all. */
+/* off-ladder: the strip's height is the turn's 72px file square (`.made`), and a picture's `shelf`
+   thumbnail is minted at twice it. */
+.fc-strip.tool-thumbs { --strip-h: 72px; --thumb-rule: calc(var(--tool-inset) + var(--tool-lead) / 2); --thumb-x: calc(var(--tool-inset) + var(--tool-lead) + 8px);
+  margin: var(--sp-1) 0 var(--sp-2) var(--thumb-rule); padding-left: calc(var(--thumb-x) - var(--thumb-rule)); border-left: var(--hairline-w) solid var(--line); }
+.fc-strip.tool-thumbs[hidden] { display: none; }
+/* In a transcript the rows sit 10px in with a 10px gap before the name (session.css). */
+:is(.subagent-view, .transcript-col) .fc-strip.tool-thumbs { --thumb-rule: calc(10px + var(--tool-lead) / 2); --thumb-x: calc(20px + var(--tool-lead)); }
+.tool-thumbs .fc-pic { position: relative; }
+.fc-pic-edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none;
+  fill: none; stroke: var(--picture-outline); stroke-width: calc(var(--hairline-w) * 2); }
+
+/* ── A picture or a video on its way ──────────────────────────────────────
+   No canvas: the generator's own row says it (ToolCard). Its lead glyph is a frame in the shape of
+   what is coming, a square or 16 by 10, whose inside fills with the accent from its foot. Three fills,
+   then the frame stands empty and the row's spinner carries on: each fill fades as it tops out, and
+   with no fill-mode the last one ends on the empty frame, because a frame left full reads as done.
+   One `scaleY` and one `opacity` on a 13px element, so it costs the compositor nothing. Under Reduce
+   motion the app's `animation: none` leaves the empty frame, and the row shows its spinner at once. */
+.gen-frame {
+  --gen-frame-radius: 3px;
+  position: relative; display: block; box-sizing: border-box; width: 13px; height: 13px;
+  border: 1.5px solid var(--ink-3); border-radius: var(--gen-frame-radius); overflow: hidden;
 }
-/* The mark carries the ring's numbers, so it is the same loader wherever a picture is on its way —
-   the canvas's centre, or the icon picker's tile (`--gen-ring` set smaller there). */
-.gen-mark {
-  --gen-ring: 44px; --gen-ring-w: 1.5px; --gen-turn: 1.8s; --gen-arc: var(--ink);
-  position: relative; display: grid; place-items: center; width: var(--gen-ring); height: var(--gen-ring); color: var(--ink-3);
+.gen-frame[data-kind="video"] { width: 16px; height: 10px; --gen-frame-radius: 2.5px; }
+.gen-frame > i {
+  position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 45%, transparent);
+  transform: scaleY(0); transform-origin: 50% 100%;
+  animation: gen-fill 1.4s var(--ease-in-out-strong) 3;
 }
-.gen-glyph { grid-area: 1 / 1; }
-/* The ring: a faint track on the fill rung (`--mark`, so it holds on both faces) with a third of a
-   turn fading in behind the arc's head. One element, masked to a ring and turned by `rotate`, so the loop
-   is a compositor transform — no paint per frame, unlike a sweep of `background-position`. Linear,
-   because an eased turn surges once a revolution, and a surge is what reads as a busy spinner. */
-.gen-spin {
-  grid-area: 1 / 1; width: 100%; height: 100%; border-radius: var(--r-pill); corner-shape: round;
-  background: conic-gradient(transparent 0deg 250deg, var(--gen-arc) 360deg), var(--fill-3);
-  mask-image: radial-gradient(farthest-side, transparent calc(100% - var(--gen-ring-w) - 0.5px), #000 calc(100% - var(--gen-ring-w)));
-  animation: gen-turn var(--gen-turn) linear infinite;
-}
-@keyframes gen-turn { to { rotate: 1turn; } }
-/* The arc's head is a rung brighter on the dark face: light ink on a near-black well loses more of
-   its fading tail than dark ink on near-white, and at the light face's rung the dark ring read as
-   standing still (the coordinator, 10-23). The track stays on `--mark` in both. */
-:root[data-mode="light"] .gen-mark { --gen-arc: var(--ink-2); }
-/* Simply drawn: a ring frozen mid-turn reads as a hang (A-L5), so it goes and the glyph stays — the
-   still form that carries the same state. The global `* { animation: none }` alone would leave it. */
-@media (prefers-reduced-motion: reduce) { .gen-spin { display: none; } }
-/* The frame size, when the command actually stated one. Machine state, so mono and tabular, and
-   plain words in the corner: nothing runs under it to stand clear of. */
-.gen-res {
-  position: absolute; top: 8px; right: 10px;
-  font-family: var(--font-mono); font-size: var(--t-micro); font-variant-numeric: tabular-nums;
-  color: var(--ink-3);
-}
-.gen-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: var(--t-meta); }
-.gen-label { flex: none; }
-.gen-detail { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes gen-fill { 0% { transform: scaleY(0); } 70% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+:root[data-quiet] .gen-frame > i { animation-play-state: paused; }
+/* The frame size, when the input actually stated one. Machine state, so mono and tabular. */
+.gen-res { font-size: var(--t-meta); line-height: var(--t-meta-line); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 
 /* ——— Settings → Appearance: the background transparency slider ——————————————————————
    A native range on the app's accent, with the value beside it in tabular figures so the number does

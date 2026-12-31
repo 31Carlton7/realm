@@ -390,6 +390,7 @@ export class MobileApi {
         }
         case "session.stop": await rpc.call("sessions.interrupt", { id: p.id as string }); return { ok: true };
         case "session.seen": await rpc.call("sessions.markSeen", { id: p.id as string, seq: this.seenUpTo(ctx, p.id as string, p.seq as number) }); return { ok: true };
+        case "session.unread": await rpc.call("sessions.markUnread", { id: p.id as string }); return { ok: true };
         case "session.create": return await this.create(rpc, p as MobileParams<"session.create">);
         case "session.changes": {
           const { checkpointId, files, totalFiles } = await this.turnChanges(rpc, p.id as string, p.checkpointId as string);
@@ -939,13 +940,11 @@ export class MobileApi {
     return row(listed.find((s) => s.id === id) ?? await rpc.call("sessions.get", { id }));
   }
 
-  /** A fork of the session as it is now: a checkpoint taken for it this moment, then the desktop's own
-   *  Fork… from that checkpoint, onto `agent` where it names another. */
+  /** A fork of the session as it is now (`sessions.forkNow`), onto `agent` where it names another. */
   private async fork(rpc: RpcPort, p: MobileParams<"session.fork">): Promise<MobileResult<"session.fork">> {
     const s = await rpc.call("sessions.get", { id: p.id });
     const agentKind = p.agent === undefined ? undefined : desktopNames(undefined, p.agent).agentKind;
-    const checkpoint = await refusable(rpc.call("checkpoints.capture", { environmentId: s.environmentId, sessionId: s.id, label: "Fork" }));
-    const { session } = await refusable(rpc.call("sessions.fork", { checkpointId: checkpoint.id, ...(agentKind && agentKind !== s.agentKind ? { agentKind } : {}) }));
+    const { session } = await refusable(rpc.call("sessions.forkNow", { id: s.id, ...(agentKind && agentKind !== s.agentKind ? { agentKind } : {}) }));
     return { session: await this.listedRow(rpc, session.id) };
   }
 

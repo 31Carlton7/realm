@@ -136,16 +136,12 @@
   pointer-events: none;
 }
 /* The column is opaque for now (the owner, 12-05: "I don't want any more transparent elements in the
-   app for now", glass included; maybe later). It stands on `--page`, the ground `--sidebar-ground`
-   comes to at 100% and under Reduce Transparency, so the Sidebar translucency slider still moves the
-   rail and the title row beside it and no longer the column. To bring the see-through column back,
-   put `--sidebar-ground` back in both rules. */
+   app for now", glass included; maybe later). It stands on `--canvas`, the panes' own face, so the
+   three sheets in the frame are one colour (the owner, 12-29: "the same color as the session and
+   documents pane"). To bring the see-through column back, put `--sidebar-ground` here. */
 .sidebar::before {
   inset: var(--frame-top) var(--sidebar-gap) var(--pane-gap) 0;
-  background: var(--page); border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
-}
-:root[data-mode="dark"] .sidebar::before {
-  background: linear-gradient(var(--fill-1), var(--fill-1)), var(--page);
+  background: var(--canvas); border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 /* The panes are a sheet of their own, floating as the side panel does (the owner, 12-24: "bottom
    corners here and margins similar to the right side"): the pane's corner on all four, the frame's
@@ -350,7 +346,7 @@ input.sb-space-name { flex: 1; }
 .sb-mate-tile { position: relative; display: grid; place-items: center; width: 40px; height: 40px;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); }
 .sb-mate-state { position: absolute; top: -3px; right: -3px; }
-.sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: var(--shadow-badge-cutout); }
+.sb-mate-state.status-dot { width: 8px; height: 8px; box-shadow: var(--shadow-dot-cutout); }
 .sb-mate-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--t-meta); color: var(--ink-2); }
 .sb-mate[data-unread] .sb-mate-name { color: var(--ink); font-weight: var(--t-weight-semibold); }
@@ -446,9 +442,11 @@ input.sb-space-name { flex: 1; }
 /* The profile's spaces (RailSpaces), under a divider: a tile each in the space's own colour, the one
    the column shows lit as a destination is, with a mark at the rail's edge as Slack marks its
    workspace. The group scrolls on its own when there are more spaces than the window has room for,
-   so the foot never moves. */
+   so the foot never moves. `no-drag` because the rail is a window-drag region: over a gap between
+   tiles macOS hands the wheel to the window, not the page, and the strip stops whenever a gap sits
+   under a still pointer. */
 .rail-spaces { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
-  width: 100%; margin-block: -3px; padding-block: 3px; overflow-y: auto; scrollbar-width: none; }
+  width: 100%; margin-block: -3px; padding-block: 3px; overflow-y: auto; scrollbar-width: none; -webkit-app-region: no-drag; }
 .rail-divider { flex: none; width: 20px; height: 1px; margin: 2px 0; background: var(--line); }
 .rail-btn { flex: none; }
 .rail-space > .sb-badge { top: -3px; right: -3px; color: var(--on-media); background: var(--orange); box-shadow: none;
@@ -733,6 +731,22 @@ input.sb-space-name { flex: 1; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2);
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .sb-more::before { content: ""; width: 16px; flex: none; }
+/* Sessions | Scheduled: the one segmented control (controls.css) in the caption's place, inside the
+   head's 28px, so the list under it does not move. This family states only its size. The side not
+   showing wears the unread dot, a size down to sit beside a word. */
+.sb-section-head[data-side-switch] { align-items: center; container: sb-side-head / inline-size; }
+/* Under the Team list the head sits a spacing step clear of the last teammate, in the one list and in
+   the "Where it runs" group, where the head is the section's own child. */
+.sb-team + .sb-sessions > .sb-section-head[data-side-switch], .sb-team + .sb-section-head[data-side-switch] { margin-top: var(--sp-2); }
+.sb-side-seg { --seg-h: 26px; }
+.sb-side-seg > .seg-opt { display: inline-flex; align-items: center; gap: var(--sp-1-5); padding: 3px 10px;
+  font-size: var(--t-small); line-height: var(--t-small-line); }
+.sb-side-seg .status-dot[data-status="unseen"] { width: 6px; height: 6px; }
+/* Toward the column's narrowest the switch steps down to the meta rung, so it and the "+" still fit
+   side by side rather than running past the column's edge. */
+@container sb-side-head (max-width: 210px) {
+  .sb-side-seg > .seg-opt { gap: var(--sp-1); padding: 3px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); }
+}
 .sb-start { color: var(--ink-3); }
 /* How long ago a row last moved, in the slot its state takes while it has one: quiet, and in figures
    that line up down the column. */

@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dirname, extname, join, resolve, sep } from "node:path";
-import { DOCUMENT_MAX_BYTES, isPreviewKind } from "@realm/contracts";
+import { documentMaxBytes, isPreviewKind } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 import { resolveInRoot } from "./paths";
 import { GUIDE_BOOT, GUIDE_CSS, GUIDE_JS } from "./guide-runtime";
@@ -69,6 +69,7 @@ const MIME: Record<string, string> = {
   json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8",
   csv: "text/csv; charset=utf-8", tsv: "text/tab-separated-values; charset=utf-8",
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp",
+  avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon",
   pdf: "application/pdf",
   woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf",
   mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4",
@@ -205,8 +206,10 @@ export class DocumentPreviewServer {
        of the byte-streaming path below because streaming a `.docx` to a frame would hand the browser
        a zip it can only offer to download — which is the "opens in the OS, not in Realm" outcome
        this replaces. A generator that declined answers 415 rather than an empty image: the pane can
-       say "macOS could not preview this" and offer to open it elsewhere, which a blank frame cannot. */
-    if (isPreviewKind(abs)) {
+       say "macOS could not preview this" and offer to open it elsewhere, which a blank frame cannot.
+       A picture the browser draws itself (a `MIME` entry) is streamed as it is, as an `<img>` in a
+       guide or a Markdown file wants it: whole, animated, and without a Quick Look render per file. */
+    if (isPreviewKind(abs) && !mime.startsWith("image/")) {
       const png = await this.quickLook.png(abs);
       if (!png) return this.fail(res, 415, "no preview available for this file");
       res.writeHead(200, { "content-type": "image/png", "content-length": png.length });
@@ -214,7 +217,7 @@ export class DocumentPreviewServer {
       return;
     }
     if (ext === "html" || ext === "htm") {
-      if (st.size > DOCUMENT_MAX_BYTES) return this.fail(res, 413, "document too large to preview");
+      if (st.size > documentMaxBytes(abs)) return this.fail(res, 413, "document too large to preview");
       const raw = await readFile(abs, "utf8");
       const base = `/p/${this.token}/_realm`;
       const html = this.visNetworkDir === null ? raw : localizeVisNetwork(raw, base);

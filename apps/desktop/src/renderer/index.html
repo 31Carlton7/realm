@@ -15,53 +15,58 @@
     <title>Realm</title>
     <!-- The boot mark. Inline — style AND geometry — because this exists to cover the gap BEFORE the
          bundle runs, and anything it had to fetch would arrive on the far side of the gap it is for.
-         The renderer's CSP allows inline style; it allows no inline script, and this needs none. -->
+         The renderer's CSP allows inline style; it allows no inline script, and this needs none: its
+         colours arrive as custom properties the preload puts in before the first paint
+         (main/boot-colors.ts), the theme's page as the ground and a tint of it as the mark. -->
     <style>
+      /* The ground is there from the first frame, so nothing of the window shows under it while Realm
+         is put together. Every app window is handed colours, Realm's own theme when none are kept;
+         the quick chat panel, which stands on the desktop, is not, so it has no ground and the mark is
+         the flat mark in its own blue. */
       #boot {
         position: fixed; inset: 0; display: grid; place-items: center;
         pointer-events: none; z-index: 2147483647;
-        /* Held back 200ms on purpose: a warm launch paints before that and shows nothing at all,
-           which is better than a logo that flashes for a single frame. */
-        animation: boot-in 240ms cubic-bezier(.23, 1, .32, 1) 200ms both;
+        background: var(--boot-ground, transparent);
       }
       #boot[data-done] { animation: boot-out 200ms ease-in both; }
       #boot[data-held] { display: none; }
+      /* The mark is held back 200ms on purpose: a warm launch paints before that and shows the ground
+         alone, which is better than a logo that flashes for a single frame. On the way out it grows
+         a little as the ground clears, into the app (the attachment's scale, `--travel` from motion.css,
+         which is loaded by then); a transition, so a mark still waiting to appear stays unseen. */
+      .boot-mark {
+        width: 64px; height: auto; overflow: visible; color: var(--boot-mark, #4f8cf5);
+        animation: boot-in 240ms cubic-bezier(.23, 1, .32, 1) 200ms both;
+        transition: transform 200ms ease-in;
+      }
+      #boot[data-done] .boot-mark { transform: scale(calc(1 + .2 * var(--travel, 1))); }
       @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
       @keyframes boot-out { from { opacity: 1; } to { opacity: 0; } }
-      .boot-mark { width: 64px; height: auto; }
-      /* The house shimmer's sweep (1.4s linear — styles.css `.shimmer-text`), spent as a white
-         glow swept across the mark rather than across text. Clipped to the mark's own shape, and
-         blooming only where it crosses it, so the sweep is never a band crossing an empty window.
-         At half strength the white read as a paler blue (the owner, 12-05: "it's a blue shimmer"),
-         and near-solid white was too bright (12-17), so it is a soft white glow, short of solid. The
-         mark's three blues read on a light desktop and a dark one alike, so it needs no second
-         treatment for either. LoadingMark.tsx and library.css carry the same values. */
-      .boot-glow { filter: drop-shadow(0 0 2px rgb(255 255 255 / .4)); }
+      /* The house shimmer's sweep (1.4s linear — styles.css `.shimmer-text`), spent across the mark
+         rather than across text: the quiet ink over the mark's tint, clipped to the mark's own shape
+         so the sweep is never a band crossing an empty window. */
+      .boot-shine-stop { stop-color: var(--boot-shine, #fff); }
       .boot-shine { animation: boot-sweep 1.4s linear infinite; }
       @keyframes boot-sweep { from { transform: translateX(0); } to { transform: translateX(84px); } }
       /* The sweep is decoration and goes. The mark stays, because it is the content. */
       @media (prefers-reduced-motion: reduce) {
         .boot-shine { display: none; }
-        #boot, #boot[data-done] { animation-duration: 1ms; animation-delay: 0ms; }
+        #boot[data-done], .boot-mark { animation-duration: 1ms; animation-delay: 0ms; transition-duration: 1ms; }
       }
     </style>
   </head>
   <body><div id="boot" aria-hidden="true"><svg class="boot-mark" viewBox="0 0 40 48" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <clipPath id="b-shape"><path clip-rule="evenodd" d="M0.5196 24.9A1.8 1.8 0 0 1 0.5196 23.1L9.4804 7.5795A1.8 1.8 0 0 1 11.0392 6.6795L28.9608 6.6795A1.8 1.8 0 0 1 30.5196 7.5795L39.4804 23.1A1.8 1.8 0 0 1 39.4804 24.9L30.5196 40.4205A1.8 1.8 0 0 1 28.9608 41.3205L11.0392 41.3205A1.8 1.8 0 0 1 9.4804 40.4205ZM24.4 20.8823L28.2 14.3005L35.9 27.6373L32.1 34.2191Z"/></clipPath>
+        <clipPath id="b-shape"><path clip-rule="evenodd" d="M0.5196 24.9A1.8 1.8 0 0 1 0.5196 23.1L9.4804 7.5795A1.8 1.8 0 0 1 11.0392 6.6795L28.9608 6.6795A1.8 1.8 0 0 1 30.5196 7.5795L39.4804 23.1A1.8 1.8 0 0 1 39.4804 24.9L30.5196 40.4205A1.8 1.8 0 0 1 28.9608 41.3205L11.0392 41.3205A1.8 1.8 0 0 1 9.4804 40.4205ZM24.8 20.8823L28.2 14.9933L33.4 24L30 29.889Z"/></clipPath>
         <linearGradient id="b-shine" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#fff" stop-opacity="0"/>
-          <stop offset=".3" stop-color="#fff" stop-opacity=".12"/>
-          <stop offset=".5" stop-color="#fff" stop-opacity=".65"/>
-          <stop offset=".7" stop-color="#fff" stop-opacity=".12"/>
-          <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          <stop class="boot-shine-stop" offset="0" stop-opacity="0"/>
+          <stop class="boot-shine-stop" offset=".3" stop-opacity=".12"/>
+          <stop class="boot-shine-stop" offset=".5" stop-opacity=".65"/>
+          <stop class="boot-shine-stop" offset=".7" stop-opacity=".12"/>
+          <stop class="boot-shine-stop" offset="1" stop-opacity="0"/>
         </linearGradient>
       </defs>
-      <g clip-path="url(#b-shape)">
-        <path fill="#9cc1ff" d="M20 24L0 24L10 6.6795L30 6.6795Z"/>
-        <path fill="#4f8cf5" d="M20 24L30 41.3205L10 41.3205L0 24Z"/>
-        <path fill="#2457c4" d="M20 24L30 6.6795L40 24L30 41.3205Z"/>
-      </g>
-      <g class="boot-glow"><g clip-path="url(#b-shape)"><rect class="boot-shine" x="-44" y="-4" width="44" height="56" fill="url(#b-shine)"/></g></g>
+      <path fill="currentColor" fill-rule="evenodd" d="M0.5196 24.9A1.8 1.8 0 0 1 0.5196 23.1L9.4804 7.5795A1.8 1.8 0 0 1 11.0392 6.6795L28.9608 6.6795A1.8 1.8 0 0 1 30.5196 7.5795L39.4804 23.1A1.8 1.8 0 0 1 39.4804 24.9L30.5196 40.4205A1.8 1.8 0 0 1 28.9608 41.3205L11.0392 41.3205A1.8 1.8 0 0 1 9.4804 40.4205ZM24.8 20.8823L28.2 14.9933L33.4 24L30 29.889Z"/>
+      <g clip-path="url(#b-shape)"><rect class="boot-shine" x="-44" y="-4" width="44" height="56" fill="url(#b-shine)"/></g>
     </svg></div><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

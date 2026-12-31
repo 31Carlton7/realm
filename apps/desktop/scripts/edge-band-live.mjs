@@ -50,7 +50,7 @@ function rpc(port, token) {
 }
 
 const COLUMN = `document.querySelector(".settings-page-pane .page-content")`;
-const app = await launchLiveApp({ name: "edge-band", args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"] });
+const app = await launchLiveApp({ name: "edge-band", env: { REALM_FAKE_STANDS_IN: "claude,codex" }, args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"] });
 const page = app.page;
 
 const read = () => page.eval(`(() => {

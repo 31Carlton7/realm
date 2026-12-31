@@ -159,7 +159,13 @@ type Ctx = {
   markdown: (src: string) => string;
 };
 
-export function buildSharePage(session: SharedSession, options: ShareOptions = DEFAULT_SHARE_OPTIONS): SharePage {
+/**
+ * The session as one HTML page. `print` is the form Share prints to a PDF: always the light face on
+ * white, with no script, no Appearance switch and no folds to open, since the window that prints it
+ * runs no script; its fonts are put in by main, which its policy allows as data.
+ */
+export function buildSharePage(session: SharedSession, options: ShareOptions = DEFAULT_SHARE_OPTIONS, form: "web" | "print" = "web"): SharePage {
+  const print = form === "print";
   /** Every string the page draws goes through here first: the stand-in stripped, keys and tokens
    *  hidden, and the home folder written as `~` when asked. */
   const scrub = (s: string): { text: string; hidden: number } => {
@@ -201,25 +207,28 @@ export function buildSharePage(session: SharedSession, options: ShareOptions = D
   const foot = renderFoot(session.now, hidden);
 
   const body = [
-    `<button type="button" class="theme" hidden>Appearance: auto</button>`,
-    `<main class="page">`, head, outline, `<div class="log">${log}</div>`, foot, `</main>`,
+    ...(print ? [] : [`<button type="button" class="theme" hidden>Appearance: auto</button>`]),
+    `<main class="page">`, head, print ? "" : outline, `<div class="log">${log}</div>`, foot, `</main>`,
   ].join("\n");
+  const policy = print
+    ? "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'"
+    : `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src '${PAGE_SCRIPT_HASH}'; base-uri 'none'; form-action 'none'`;
   const html = [
     "<!doctype html>",
-    `<html lang="en">`,
+    print ? `<html lang="en" data-theme="light">` : `<html lang="en">`,
     "<head>",
     `<meta charset="utf-8">`,
     `<meta name="viewport" content="width=device-width, initial-scale=1">`,
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src '${PAGE_SCRIPT_HASH}'; base-uri 'none'; form-action 'none'">`,
+    `<meta http-equiv="Content-Security-Policy" content="${policy}">`,
     `<meta name="referrer" content="no-referrer">`,
-    `<meta name="color-scheme" content="light dark">`,
+    `<meta name="color-scheme" content="${print ? "light" : "light dark"}">`,
     `<meta name="generator" content="Realm">`,
     `<title>${attr(title)}</title>`,
-    `<style>${pageStyle()}</style>`,
+    `<style>${pageStyle(form)}</style>`,
     "</head>",
     `<body>`,
     body.replaceAll(SECRET, SECRET_NOTE),
-    `<script>${PAGE_SCRIPT}</script>`,
+    ...(print ? [] : [`<script>${PAGE_SCRIPT}</script>`]),
     "</body>",
     "</html>",
     "",

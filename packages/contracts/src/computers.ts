@@ -14,7 +14,7 @@ export type DriverId = z.infer<typeof DriverIdSchema>;
 export const DriverKindSchema = z.enum(["machine", "attach"]);
 export type DriverKind = z.infer<typeof DriverKindSchema>;
 
-export const OptionTypeSchema = z.enum(["string", "number", "boolean", "choice", "size", "duration", "labels", "secret"]);
+export const OptionTypeSchema = z.enum(["string", "number", "boolean", "choice", "size", "duration", "date", "labels", "secret"]);
 export type OptionType = z.infer<typeof OptionTypeSchema>;
 
 export const DriverChoiceSchema = z.object({ value: z.string(), label: z.string(), detail: z.string().optional() });
@@ -123,7 +123,8 @@ export type SetupStepId = z.infer<typeof SetupStepIdSchema>;
 export const SetupStepStateSchema = z.enum(["waiting", "running", "done", "failed", "skipped"]);
 export type SetupStepState = z.infer<typeof SetupStepStateSchema>;
 
-/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`. */
+/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`; on a
+ *  done step it is what the person should know, such as a Mac that sleeps. */
 export const SetupStepSchema = z.object({
   step: SetupStepIdSchema,
   state: SetupStepStateSchema,
@@ -231,8 +232,24 @@ export const ComputerStateSchema = z.object({
   price: z.object({ perHour: z.number().nonnegative(), perMonthStopped: z.number().nonnegative(), perHourBySize: z.record(z.number().nonnegative()).optional() }).nullable(),
   removes: z.array(RemovedThingSchema),
   keeps: z.string().nullable(),
+  /** Realm will not log in to it because the host key it offers is not the one Realm trusted, in setup
+   *  or since. `computers.hostKey.check` shows the two. */
+  identityChanged: z.boolean().optional(),
 });
 export type ComputerState = z.infer<typeof ComputerStateSchema>;
+
+/** One host key: `line` is `type key`, as `computers.hostKey.trust` takes it back. */
+export const HostKeySchema = z.object({ type: z.string(), fingerprint: z.string(), line: z.string() });
+export type HostKey = z.infer<typeof HostKeySchema>;
+
+/** The keys Realm trusted for a computer and the ones it offers now. `provider` is whether the keys its
+ *  cloud shows for the machine are the offered ones, null where it shows none. */
+export const HostKeyCheckSchema = z.object({
+  trusted: z.array(HostKeySchema),
+  offered: z.array(HostKeySchema),
+  provider: z.enum(["match", "mismatch"]).nullable(),
+});
+export type HostKeyCheck = z.infer<typeof HostKeyCheckSchema>;
 
 /** A computer's own setting for stop when idle (SPEC 5.4): the minutes with no turn and no client
  *  before realm serve there powers it off, 0 or unset being never. The Mac writes it there, at setup's

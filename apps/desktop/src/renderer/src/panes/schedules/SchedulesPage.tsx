@@ -1,5 +1,6 @@
 import { Icon } from "@realm/ui";
 import { SearchField } from "../../components/SearchField";
+import { useFindShortcut } from "../../components/use-find-shortcut";
 import { Card } from "../../components/Card";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isOnce, type Item, type Run, type Schedule } from "@realm/contracts";
@@ -71,6 +72,8 @@ export function SchedulesPage({ item, visible, focused = false }: PaneProps) {
   usePageSection(sel?.scheduleId ?? "");
   const columnBody = useRef<HTMLDivElement>(null);
   useDissolve(columnBody);
+  const searchField = useRef<HTMLInputElement>(null);
+  useFindShortcut(searchField, focused, () => setSearching(true), columnBody);
 
   // Every space of the profile, once: a task can run in any of them.
   const spaceIds = spaces.map((s) => s.id).join(",");
@@ -119,6 +122,14 @@ export function SchedulesPage({ item, visible, focused = false }: PaneProps) {
   });
   const defaultKind = lastAgentKind ?? FALLBACK_AGENT;
   const openNew = () => setModal({ draft: blankDraft(vantage, defaultKind) });
+  // The sidebar's "+" on a space's Scheduled side: this page's own New task, in that space.
+  const scheduleTaskFor = useApp((s) => s.scheduleTaskFor);
+  const takeScheduleTask = useApp((s) => s.takeScheduleTask);
+  useEffect(() => {
+    if (!scheduleTaskFor) return;
+    const spaceId = takeScheduleTask();
+    if (spaceId) setModal({ draft: blankDraft(spaceId, defaultKind) });
+  }, [scheduleTaskFor, takeScheduleTask, defaultKind]);
 
   return (
     <div className="page schedules-page">
@@ -133,7 +144,7 @@ export function SchedulesPage({ item, visible, focused = false }: PaneProps) {
           </div>
           {searching && (
             <div className="sched-col-search">
-              <SearchField aria-label="Search tasks" placeholder="Search tasks" autoFocus value={query}
+              <SearchField ref={searchField} aria-label="Search tasks" placeholder="Search tasks" autoFocus value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setSearching(false); setQuery(""); } }} />
             </div>

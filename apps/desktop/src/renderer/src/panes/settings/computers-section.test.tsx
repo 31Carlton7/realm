@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { DEFAULT_CLOUD_HOST_SPECS, PAGE_REF_IDS, type CloudStatus, type ComputerState, type Host } from "@realm/contracts";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { DEFAULT_CLOUD_HOST_SPECS, PAGE_REF_IDS, type CloudStatus, type ComputerState, type Host, type HostKeyCheck } from "@realm/contracts";
 import { EditComputerSheet } from "../../components/EditComputerSheet";
 import { SettingsPage } from "./SettingsPage";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -123,6 +123,20 @@ describe("Settings ▸ Devices ▸ Computers", () => {
     await waitFor(() => expect(api.calls).toContain("computerRemove:h3"));
   });
 
+  it("says on its row that a sandbox is restarting after an Edit, and when it never answered", async () => {
+    const sandbox = host({ id: "h3", kind: "blaxel", driver: { name: "Blaxel", logo: "blaxel" }, name: "sandbox-7", region: "us-pdx-1", state: "running" });
+    const { store } = await devices({ hosts: [sandbox] });
+    const state = () => computers().getByRole("listitem", { name: "sandbox-7" }).querySelector(".account-state");
+    act(() => store.setState({ cloudRestarts: { h3: "restarting" } }));
+    expect(state()).toHaveTextContent("Restarting");
+    expect(state()).not.toHaveAttribute("data-tone");
+    act(() => store.setState({ cloudRestarts: { h3: "unreachable" } }));
+    expect(state()).toHaveTextContent("Didn't answer after restarting");
+    expect(state()).toHaveAttribute("data-tone", "warning");
+    act(() => store.setState({ cloudRestarts: {} }));
+    expect(state()).toBeNull();
+  });
+
   it("lists an AWS machine by the driver it carries while Add leaves AWS out", async () => {
     await devices({ hosts: [vm({ kind: "aws", driver: { name: "AWS", logo: "aws" }, name: "realm-aws1", region: "us-east-1" })], cloud: { ...fakeApi().data.cloud, aws: null } });
     expect(caption("realm-aws1")).toBe("AWS · us-east-1 · Running");
@@ -158,5 +172,104 @@ describe("Settings ▸ Devices ▸ Computers: machines left billing", () => {
     expect(buttons("build-box")).toEqual(["Stop", "Retry setup", "Remove"]);
     fireEvent.click(rowOf("build-box").getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(api.calls).toContain("computerStop:h1"));
+  });
+});
+
+describe("a computer whose host key changed", () => {
+  const OLD_FP = "SHA256:Q2hhbmdlZEtleU9sZE9sZE9sZE9sZE9sZE9sZE9sZE9sZA";
+  const NEW_FP = "SHA256:TmV3S2V5TmV3TmV3TmV3TmV3TmV3TmV3TmV3TmV3TmV3TmV";
+  const NEW_LINE = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINEW";
+  const CHECK: HostKeyCheck = {
+    trusted: [{ type: "ssh-ed25519", fingerprint: OLD_FP, line: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOLD" }],
+    offered: [{ type: "ssh-ed25519", fingerprint: NEW_FP, line: NEW_LINE }],
+    provider: null,
+  };
+  const changed = (check: HostKeyCheck = CHECK, over: Partial<Host> = {}) => devices({
+    hosts: [host({ setup: "failed", identityChanged: true, ...over })],
+    computerStates: { h1: stateOf({ identityChanged: true }) },
+    hostKeyChecks: { h1: check },
+  });
+  const step = async () => within(await screen.findByRole("dialog", { name: "Check the new key" }));
+
+  it("says so on its row in plain words, with Check the new key in place of Retry setup", async () => {
+    await changed();
+    expect(caption("lab")).toBe("A computer you have · Its host key changed");
+    expect(rowOf("lab").getByText("Realm won't connect to lab until you check the key it offers now.")).toBeInTheDocument();
+    expect(buttons("lab")).toContain("Check the new key");
+    expect(buttons("lab")).not.toContain("Retry setup");
+  });
+
+  it("shows the key Realm trusted and the one offered now, whole, and Cancel changes nothing", async () => {
+    const { api, store } = await changed();
+    fireEvent.click(rowOf("lab").getByRole("button", { name: "Check the new key" }));
+    expect(store.getState().sheet).toEqual({ kind: "edit-computer", hostId: "h1", hostKey: true });
+    const sheet = await step();
+    expect(await sheet.findByText(NEW_FP)).toBeInTheDocument();
+    expect(sheet.getByText(OLD_FP)).toBeInTheDocument();
+    expect(sheet.getByText(/may have been rebuilt or reinstalled, or something else may be answering at its address/)).toBeInTheDocument();
+
+    const trust = sheet.getByRole("button", { name: "Trust this key" });
+    expect(trust).toHaveAttribute("data-no-agent");
+    expect(trust).not.toHaveClass("primary");
+    expect(trust).not.toHaveFocus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
+    fireEvent.click(sheet.getByRole("button", { name: "Cancel" }));
+    expect(store.getState().sheet).toBeNull();
+    expect(api.calls.some((c) => c.startsWith("computerHostKeyTrust"))).toBe(false);
+    expect(caption("lab")).toBe("A computer you have · Its host key changed");
+  });
+
+  it("trusts exactly the keys it showed, and the row stops saying so", async () => {
+    const { api, store } = await changed();
+    fireEvent.click(rowOf("lab").getByRole("button", { name: "Check the new key" }));
+    const sheet = await step();
+    await sheet.findByText(NEW_FP);
+    fireEvent.click(sheet.getByRole("button", { name: "Trust this key" }));
+    await waitFor(() => expect(store.getState().sheet).toBeNull());
+    expect(api.calls).toContain(`computerHostKeyTrust:h1:${NEW_LINE}`);
+    await waitFor(() => expect(caption("lab")).not.toMatch(/host key/));
+  });
+
+  it("keeps the window open with the server's refusal when the key changed again", async () => {
+    const { api } = await changed();
+    api.computerHostKeyTrust = async () => { throw new Error("The key changed again. Check the new key once more before you trust it."); };
+    fireEvent.click(rowOf("lab").getByRole("button", { name: "Check the new key" }));
+    const sheet = await step();
+    await sheet.findByText(NEW_FP);
+    fireEvent.click(sheet.getByRole("button", { name: "Trust this key" }));
+    expect(await sheet.findByText(/^The key changed again/)).toBeInTheDocument();
+  });
+
+  it("says strongly when Google Cloud shows a different key, and plainly when it shows the same one", async () => {
+    const gcp = fakeApi().data.computerDrivers.find((d) => d.id === "gcp")!;
+    const onGcp = (provider: HostKeyCheck["provider"]) => devices({
+      hosts: [vm({ setup: "failed", identityChanged: true })],
+      computerStates: { h1: stateOf({ name: "build-box", driver: gcp, identityChanged: true }) },
+      hostKeyChecks: { h1: { ...CHECK, provider } },
+    });
+    await onGcp("mismatch");
+    fireEvent.click(rowOf("build-box").getByRole("button", { name: "Check the new key" }));
+    let sheet = await step();
+    expect(await sheet.findByText("Google Cloud shows a different key for this machine")).toBeInTheDocument();
+    expect(sheet.getByText(/Don't trust this key/)).toBeInTheDocument();
+    cleanup();
+
+    await onGcp("match");
+    fireEvent.click(rowOf("build-box").getByRole("button", { name: "Check the new key" }));
+    sheet = await step();
+    expect(await sheet.findByText("Google Cloud shows the same key for this machine")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: "Trust this key" })).toBeEnabled();
+  });
+
+  it("says so in Edit for a computer that was working, and Cancel goes back to Edit", async () => {
+    const { store } = await devices({
+      hosts: [host({ setup: "ready" })], computerStates: { h1: stateOf({ setup: "ready", identityChanged: true }) }, hostKeyChecks: { h1: CHECK },
+    });
+    store.getState().openSheet({ kind: "edit-computer", hostId: "h1" });
+    const edit = within(await screen.findByRole("dialog", { name: "lab" }));
+    expect(await edit.findByText("Realm won't connect to lab: its host key changed")).toBeInTheDocument();
+    fireEvent.click(edit.getByRole("button", { name: "Check the new key" }));
+    fireEvent.click((await step()).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("dialog", { name: "lab" })).toBeInTheDocument();
   });
 });

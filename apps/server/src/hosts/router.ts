@@ -1,11 +1,14 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { LOCAL_HOST, sessionEvent, type AskAnswers, type SessionHeld, type ComputerAgent, type DelegatedChild, type DelegatedRun, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { ComputerSignInSchema, LOCAL_HOST, sessionEvent, type ComputerSignIn, type AskAnswers, type SessionHeld, type ComputerAgent, type DelegatedChild, type DelegatedRun, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { CtlError, type CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
 import type { Held, HostOutboxStore, OutboxMethod } from "../store/host-outbox";
 import type { HostSession, HostSessionsStore } from "../store/host-sessions";
 import type { SendMessage } from "../sessions/service";
+import { signInCommand } from "../computers/clone";
+import type { TerminalProcess } from "../terminals/manager";
+import { relayTerminal } from "./relayed-terminal";
 
 type Remote = StoredSessionEvent & { ephemeral: boolean };
 type Delegation = { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true };
@@ -165,6 +168,8 @@ export class HostRouter {
   private runs = new Map<string, DelegatedRun[]>();
   /** Hosts their provider last said are stopped. */
   private stopped = new Set<string>();
+  /** Sign-in terminals open on each host, whose link is kept while they run. */
+  private signingIn = new Map<string, number>();
   /** Each host's name as last read, for the note on a call that was held for it when it is removed. */
   private names = new Map<string, string>();
   private readonly startedAt = Date.now();
@@ -276,6 +281,34 @@ export class HostRouter {
     });
   }
 
+  /**
+   * A terminal on the computer running one sign-in, relayed to a pane here. Only `what` crosses, and
+   * the command is `signInCommand(what)`, so this is no way to run any other command there. The link
+   * is kept while it runs: the person may be minutes in a browser, and a computer that pauses when
+   * nobody is connected (Blaxel) would otherwise sleep under them.
+   */
+  async signIn(hostId: string, localSpaceId: string, what: ComputerSignIn, size: { cols: number; rows: number }): Promise<TerminalProcess> {
+    const command = signInCommand(ComputerSignInSchema.parse(what));
+    this.signingIn.set(hostId, (this.signingIn.get(hostId) ?? 0) + 1);
+    let held = true;
+    const release = () => {
+      if (!held) return;
+      held = false;
+      const left = this.signingIn.get(hostId)! - 1;
+      if (left > 0) this.signingIn.set(hostId, left);
+      else this.signingIn.delete(hostId);
+      this.letGoLater(hostId);
+    };
+    try {
+      const c = await this.link(hostId);
+      const spaceId = await this.makeSpace(c, hostId, localSpaceId);
+      return await relayTerminal(c, { spaceId, command, ...size, name: this.d.hostName?.(hostId) ?? "The computer", onEnd: release });
+    } catch (e) {
+      release();
+      throw e;
+    }
+  }
+
   /** `call` on the host's link, which is not let go while it runs. */
   private use<T>(hostId: string, call: (c: CtlClient) => Promise<T>): Promise<T> {
     return this.busy(hostId, async () => call(await this.link(hostId)));
@@ -305,12 +338,13 @@ export class HostRouter {
     this.hold(sessionId, "sessions.send", { text, ...(attachments.length > 0 ? { attachments } : {}), delivery, ...(relayed !== undefined ? { relayed } : {}) });
   }
 
-  async interrupt(sessionId: string): Promise<void> {
+  /** `subAgents: "only"` (Stop all) is for the sub-agents alone, and leaves the session's own turn be. */
+  async interrupt(sessionId: string, subAgents?: "only"): Promise<void> {
     // A Stop pressed mid-turn is for that turn: one the mirror sees start after this seq is a later one.
     // When it is pressed, so a sub-agent started there after it is left be (`drainNow`).
-    const running = ACTIVE.has(this.d.session(sessionId)?.status ?? "idle");
+    const running = subAgents !== "only" && ACTIVE.has(this.d.session(sessionId)?.status ?? "idle");
     const pressedAt = Date.now();
-    const held = this.hold(sessionId, "sessions.interrupt", { local: running ? { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0, pressedAt } : { pressedAt } });
+    const held = this.hold(sessionId, "sessions.interrupt", { local: running ? { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0, pressedAt } : { pressedAt, ...(subAgents ? { subAgents } : {}) } });
     const wait = setTimeout(() => {
       this.waits.delete(wait);
       if (!this.d.outbox.has(held.id)) return;
@@ -431,14 +465,15 @@ export class HostRouter {
   /**
    * What a held Stop stops. One pressed mid-turn is for the turn running then, and one pressed while
    * nothing ran is for the turn a message held before it has just started in this drain; each also
-   * stops the sub-agents under the session there. With no such turn, a host at `ADOPTS_FROM` still
-   * stops those sub-agents, adopted here or not, and an older one is sent nothing.
+   * stops the sub-agents under the session there. Stop all is for no turn. With no such turn, a host
+   * at `ADOPTS_FROM` still stops those sub-agents, adopted here or not, and an older one is sent nothing.
    */
   private stopFor(sessionId: string, hostId: string, held: Held, startedTurn: boolean): "too" | "only" | "plain" | "none" {
     const adopts = (this.protocols.get(hostId) ?? 1) >= ADOPTS_FROM;
-    const turnAfter = (held.params.local as { turnAfter?: number } | undefined)?.turnAfter;
-    const forTurn = turnAfter === undefined ? startedTurn
-      : ACTIVE.has(this.d.session(sessionId)?.status ?? "idle") && (this.turnStarts.get(sessionId) ?? 0) <= turnAfter;
+    const local = held.params.local as { turnAfter?: number; subAgents?: "only" } | undefined;
+    const turnAfter = local?.turnAfter;
+    const forTurn = local?.subAgents !== "only" && (turnAfter === undefined ? startedTurn
+      : ACTIVE.has(this.d.session(sessionId)?.status ?? "idle") && (this.turnStarts.get(sessionId) ?? 0) <= turnAfter);
     if (forTurn) return adopts ? "too" : "plain";
     return adopts ? "only" : "none";
   }
@@ -586,6 +621,7 @@ export class HostRouter {
 
   /** Tells each session with something held for the host that it changed. */
   private changed(hostId: string): void {
+    if (this.closed) return;
     for (const w of this.d.outbox.waiting()) if (w.hostId === hostId) this.d.heldChanged?.(w.sessionId);
   }
 
@@ -849,14 +885,17 @@ export class HostRouter {
     }
   }
 
-  /** Whether a session there is mid-turn, a call waits to go to it or is going, or a call is on its link. */
+  /** Whether a session there is mid-turn, a call waits to go to it or is going, a call is on its link,
+   *  or a sign-in runs there. */
   private inUse(hostId: string): boolean {
     const on = (sessionId: string) => (this.d.store.get(sessionId)?.hostId ?? this.d.session(sessionId)?.host) === hostId;
-    return this.needed().has(hostId) || this.using.has(hostId) || [...this.draining.keys(), ...this.attaching.keys()].some(on);
+    return this.needed().has(hostId) || this.using.has(hostId) || this.signingIn.has(hostId) || [...this.draining.keys(), ...this.attaching.keys()].some(on);
   }
 
   private dropped(hostId: string, c: CtlClient): void {
     if (this.open.get(hostId) === c) { this.open.delete(hostId); this.links.delete(hostId); }
+    // close() lets go of its links without waiting, so a socket's close can land after the database is shut.
+    if (this.closed) return;
     this.d.log?.(`[host ${hostId}] connection dropped`);
     this.changed(hostId);
     this.retryIfNeeded(hostId);

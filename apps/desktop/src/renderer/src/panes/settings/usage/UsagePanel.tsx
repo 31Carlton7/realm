@@ -1,6 +1,6 @@
 import {
   AGENT_META, USAGE_BUCKETS, USAGE_DIMENSIONS, USAGE_RANGES, defaultBucketFor, formatTokens, formatUsd,
-  parseUsageBudget, totalTokens,
+  parseUsageBudget, totalTokens, WATER_SOURCES, formatWater, waterEstimateMl,
   type UsageBreakdownRow, type UsageBucketKind, type UsageBudget, type UsageDimension, type UsageOutside, type UsageRangeId, type UsageSummary,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
@@ -207,12 +207,32 @@ function Stats({ data }: { data: UsageSummary }) {
     ? `${Math.round((b.monthSpendUsd / Math.max(b.budget.monthlyUsd, 1e-9)) * 100)}% of the ${formatUsd(b.budget.monthlyUsd)} budget`
     : b.projectedUsd !== null ? `On pace for about ${formatUsd(b.projectedUsd)} this month.` : "Too early to project";
   return (
+    <>
     <div className="sp-card sp-stats" style={{ marginTop: 12 }} data-usage-ready="">
       <div className="sp-stat"><div className="k">Spend{info(spendTip + outsideTip)}</div><div className="v">{formatUsd(t.costUsd)}</div></div>
       <div className="sp-stat"><div className="k">Tokens{info(tokenTip)}</div><div className="v">{tokens > 0 ? <Figure text={formatTokens(tokens)} /> : "—"}</div></div>
       <div className="sp-stat"><div className="k">Sessions{info(sessionTip)}</div><div className="v">{t.sessions.toLocaleString()}</div></div>
       <div className="sp-stat"><div className="k">{monthName} so far{info(monthTip)}</div><div className="v">{formatUsd(b.monthSpendUsd)}</div></div>
     </div>
+    <Water totals={t} />
+    </>
+  );
+}
+
+/** Water for the tokens above, as the range two published figures give (`water.ts`). Absent with no tokens. */
+function Water({ totals }: { totals: UsageSummary["totals"] }) {
+  const ml = waterEstimateMl(totals);
+  if (!ml) return null;
+  return (
+    <details className="sp-card sp-water" data-setting="usage-water">
+      <summary>Water, about {formatWater(ml.low)} to {formatWater(ml.high)} (estimate)</summary>
+      <p>
+        How this is worked out: two published figures for one response. Google's 0.26 mL (low end) counts
+        data-centre cooling only. Mistral's 45 mL (high end) also counts the electricity and hardware
+        behind it. Mistral's is for 400 tokens; Google gives no length, so 400 is assumed. Output tokens count in full, uncached input a quarter, cache reads a fortieth, roughly as list prices weigh them.
+        Sources: {WATER_SOURCES.map((x, i) => <span key={x.url}>{i > 0 && ", "}<a href={x.url} target="_blank" rel="noreferrer">{x.label}</a></span>)}.
+      </p>
+    </details>
   );
 }
 

@@ -204,6 +204,37 @@ describe("documentImageSrc", () => {
     }
   });
 
+  describe("in a file outside the space (#1621)", () => {
+    const beside = "http://127.0.0.1:4321/p/tok/doc1/";
+    const at = (src: string, doc = "/Users/me/Downloads/notes/readme.md") => documentImageSrc(src, doc, root, beside);
+
+    it("resolves a picture against the file's own folder, through the workspace's preview address", () => {
+      expect(at("shot.png")).toBe(`${beside}/Users/me/Downloads/notes/shot.png`);
+      expect(at("./img/my%20shot.png?v=2")).toBe(`${beside}/Users/me/Downloads/notes/img/my%20shot.png`);
+      expect(at("../up.png")).toBe(`${beside}/Users/me/Downloads/up.png`);
+      expect(documentImageSrc("shot.png", "/tmp/out/readme.md", null, beside)).toBe(`${beside}/tmp/out/shot.png`);
+    });
+
+    it("encodes each segment, so a ? or # in a name cannot cut the address short", () => {
+      expect(at("a%3Fb%23c.png")).toBe(`${beside}/Users/me/Downloads/notes/a%3Fb%23c.png`);
+    });
+
+    it("stops a climb at the top of the disk rather than writing it into the address", () => {
+      expect(at("../../../../../../etc/x.png")).toBe(`${beside}/etc/x.png`);
+    });
+
+    it("leaves alone a leading slash, which has no space folder to mean, and a Windows file", () => {
+      expect(at("/img/shot.png")).toBe("/img/shot.png");
+      expect(at("%2Fimg/shot.png")).toBe("%2Fimg/shot.png");
+      expect(at("%5Cimg/shot.png")).toBe("%5Cimg/shot.png");
+      expect(documentImageSrc("shot.png", "C:\\Users\\me\\readme.md", root, beside)).toBe("shot.png");
+    });
+
+    it("still draws a file inside the space from the space folder", () => {
+      expect(spaceImageFromMediaUrl(documentImageSrc("pic.png", "notes/a.md", root, beside))).toEqual({ root, path: "notes/pic.png" });
+    });
+  });
+
   it("reads backslashes as folder separators in the document's path and in the src", () => {
     expect(shown("./pic.png", "notes\\week 1.md")).toEqual({ root, path: "notes/pic.png" });
     expect(shown("../pic.png", "notes\\week 1.md")).toEqual({ root, path: "pic.png" });

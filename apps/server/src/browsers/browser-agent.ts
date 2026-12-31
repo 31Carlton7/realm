@@ -5,8 +5,9 @@ import type { DelegationEngine } from "../delegation/engine";
 import { childPermissionMode } from "../delegation/dispatch";
 import type { AgentRunService } from "../delegation/agent-run";
 import { taskName } from "../delegation/dispatch";
-import { AGENT_RUN_FAMILY, AGENT_RUN_TOOL_NAME, TITLE_DESCRIPTION, legacyTitle, AGENT_START_TOOL_NAME, AGENT_STATUS_TOOL, AGENT_STATUS_TOOL_NAME, AGENT_WAIT_TOOL, AGENT_WAIT_TOOL_NAME } from "../delegation/agent-run";
+import { AGENT_RUN_FAMILY, AGENT_RUN_TOOL_NAME, TITLE_DESCRIPTION, legacyTitle, AGENT_SEND_TOOL, AGENT_SEND_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_STATUS_TOOL, AGENT_STATUS_TOOL_NAME, AGENT_STOP_TOOL, AGENT_STOP_TOOL_NAME, AGENT_WAIT_TOOL, AGENT_WAIT_TOOL_NAME } from "../delegation/agent-run";
 import type { ReviewService } from "../delegation/review";
+import { AGENT_REPLY_TOOL, AGENT_REPLY_TOOL_NAME, type ChildRequests } from "../delegation/requests";
 import { AGENT_REVIEW_TOOL, AGENT_REVIEW_TOOL_NAME } from "../delegation/review";
 import type { AskService } from "../delegation/ask";
 import { AGENT_ANSWER_TOOL, AGENT_ANSWER_TOOL_NAME, AGENT_ASK_TOOL, AGENT_ASK_TOOL_NAME, AGENT_PEERS_TOOL, AGENT_PEERS_TOOL_NAME } from "../delegation/ask";
@@ -332,7 +333,7 @@ export class BrowserAgentService {
  * Both shapes are enforced twice over, here and at the gateway's `sessionToolset` — and a third time
  * inside each tool. Nothing about the budget loosens that.
  */
-export function createRealmAgentProvider(service: BrowserAgentService, mcp: { providerEnabled(spaceId: string, name: string): boolean }, agentRuns?: AgentRunService, reviews?: ReviewService, asks?: AskService): RealmToolProvider {
+export function createRealmAgentProvider(service: BrowserAgentService, mcp: { providerEnabled(spaceId: string, name: string): boolean }, agentRuns?: AgentRunService, reviews?: ReviewService, asks?: AskService, childRequests?: ChildRequests): RealmToolProvider {
   /** A child of a shape that stays depth-1: nothing here is for it. */
   const isFlatChild = (sessionId: string): boolean =>
     service.isChild(sessionId) || (reviews?.isChild(sessionId) ?? false);
@@ -345,17 +346,19 @@ export function createRealmAgentProvider(service: BrowserAgentService, mcp: { pr
     (agentRuns?.isChild(sessionId) ?? false) && (agentRuns?.canDelegate(sessionId) ?? false);
 
   const askTools = asks ? [AGENT_PEERS_TOOL, AGENT_ASK_TOOL, AGENT_ANSWER_TOOL] : [];
+  /** Beside the agent_run family: a session that may start sub-agents may answer them. */
+  const replyTools = agentRuns && childRequests ? [AGENT_REPLY_TOOL] : [];
   /** Rebuilt per listing: agent_run and agent_start name the models a caller can ask for, and those
    *  are whatever the agents on this Mac last reported. */
-  const runFamily = (): Tool[] => agentRuns ? [...agentRuns.spawnTools(), AGENT_WAIT_TOOL, AGENT_STATUS_TOOL] : [];
+  const runFamily = (): Tool[] => agentRuns ? [...agentRuns.spawnTools(), AGENT_WAIT_TOOL, AGENT_STATUS_TOOL, AGENT_SEND_TOOL, AGENT_STOP_TOOL] : [];
   const toolNames = (): string => [RUN_TOOL_NAME, ...(agentRuns ? AGENT_RUN_FAMILY : []), ...(reviews ? [AGENT_REVIEW_TOOL_NAME] : []), ...askTools.map((t) => t.name)].join(", ");
   return {
     name: REALM_AGENT_PROVIDER_NAME,
     async tools(ctx: ProviderCallContext): Promise<Tool[]> {
       if (!mcp.providerEnabled(ctx.spaceId, REALM_AGENT_PROVIDER_NAME)) return [];
       if (isBlockedChild(ctx.sessionId)) return [];
-      if (isBudgetedChild(ctx.sessionId)) return runFamily();
-      return [RUN_TOOL, ...runFamily(), ...(reviews ? [AGENT_REVIEW_TOOL] : []), ...askTools];
+      if (isBudgetedChild(ctx.sessionId)) return [...runFamily(), ...replyTools];
+      return [RUN_TOOL, ...runFamily(), ...replyTools, ...(reviews ? [AGENT_REVIEW_TOOL] : []), ...askTools];
     },
     async call(ctx: ProviderCallContext, tool: string, args: unknown): Promise<CallToolResult> {
       if (!mcp.providerEnabled(ctx.spaceId, REALM_AGENT_PROVIDER_NAME))
@@ -366,9 +369,9 @@ export function createRealmAgentProvider(service: BrowserAgentService, mcp: { pr
       // DELIBERATELY: a delegated child can never be asked, so it can never hold a valid requestId,
       // and leaving it callable would be a surface with no legitimate use.
       const isDelegationTool = tool === RUN_TOOL_NAME || tool === AGENT_REVIEW_TOOL_NAME
-        || tool === AGENT_ASK_TOOL_NAME || tool === AGENT_ANSWER_TOOL_NAME || tool === AGENT_PEERS_TOOL_NAME
+        || tool === AGENT_ASK_TOOL_NAME || tool === AGENT_ANSWER_TOOL_NAME || tool === AGENT_PEERS_TOOL_NAME || tool === AGENT_REPLY_TOOL_NAME
         || (AGENT_RUN_FAMILY as readonly string[]).includes(tool);
-      const isRunFamily = (AGENT_RUN_FAMILY as readonly string[]).includes(tool);
+      const isRunFamily = (AGENT_RUN_FAMILY as readonly string[]).includes(tool) || tool === AGENT_REPLY_TOOL_NAME;
       if (isBlockedChild(ctx.sessionId) && isDelegationTool)
         return err("refused: a delegated agent may not delegate further — delegation is depth-1 only.");
       if (isBudgetedChild(ctx.sessionId) && isDelegationTool && !isRunFamily)
@@ -379,10 +382,13 @@ export function createRealmAgentProvider(service: BrowserAgentService, mcp: { pr
         if (tool === AGENT_START_TOOL_NAME && agentRuns) return await agentRuns.start(ctx, args);
         if (tool === AGENT_WAIT_TOOL_NAME && agentRuns) return await agentRuns.wait(ctx, args);
         if (tool === AGENT_STATUS_TOOL_NAME && agentRuns) return agentRuns.status(ctx);
+        if (tool === AGENT_SEND_TOOL_NAME && agentRuns) return await agentRuns.send(ctx, args);
+        if (tool === AGENT_STOP_TOOL_NAME && agentRuns) return await agentRuns.stop(ctx, args);
         if (tool === AGENT_REVIEW_TOOL_NAME && reviews) return await reviews.runTool(ctx, args);
         if (tool === AGENT_PEERS_TOOL_NAME && asks) return asks.peers(ctx);
         if (tool === AGENT_ASK_TOOL_NAME && asks) return await asks.ask(ctx, args);
         if (tool === AGENT_ANSWER_TOOL_NAME && asks) return asks.answer(ctx, args);
+        if (tool === AGENT_REPLY_TOOL_NAME && childRequests) return await childRequests.reply(ctx, args);
         return err(`unknown tool "${tool}" — this provider has: ${toolNames()}`);
       } catch (e) {
         return err(e instanceof Error ? e.message : String(e));

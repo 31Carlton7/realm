@@ -1,5 +1,5 @@
 import type { DelegatedRun, Item, Profile, Session, SessionListRow, SessionStatus, Space } from "@realm/contracts";
-import { agentsAtWork, isChild, isLive, liveItems, listedIds, nestChildren, rootLeadOf, sessionItems, sessionOf, spaceOfSession } from "@realm/view";
+import { agentsAtWork, isChild, isLive, liveItems, listedIds, nestChildren, rootLeadOf, runUnread, sessionItems, sessionOf, spaceOfSession } from "@realm/view";
 import { isUnread, STATUS_LABEL } from "../../state/attention";
 import { spaceActivity } from "../../state/store";
 import type { SessionSubagent } from "../../panes/session/session-subagents";
@@ -215,13 +215,15 @@ export function listedSessions(s: SidebarState): SessionRow[] {
 export function sessionRowOf(s: SidebarState, item: Item, waiting: ReturnType<typeof agentsWaiting> = agentsWaiting(s),
   atWork: ReadonlySet<string> = agentsAtWork(s)): SessionRow {
   const session = sessionOf(s, item.refId);
+  const scheduled = session?.dispatchedBy?.kind === "run";
   return {
     kind: "session", id: item.refId, item, session,
     title: item.title || session?.title || "",
     spaceId: s.sessionSpace[item.refId] ?? item.spaceId,
     status: s.sessionStatus[item.refId] ?? session?.status,
-    unread: session ? isUnread(session) && !atWork.has(item.refId) : false,
-    scheduled: session?.dispatchedBy?.kind === "run",
+    // A run nobody has opened is unread, as on the Scheduled page; a session somebody started is not.
+    unread: session ? (scheduled ? runUnread(session) : isUnread(session)) && !atWork.has(item.refId) : false,
+    scheduled,
     at: s.sessionActivityAt[item.refId] ?? session?.activityAt ?? item.createdAt,
     createdAt: session?.createdAt ?? item.createdAt,
     agentsWaiting: waiting.get(item.refId)?.count ?? 0,
@@ -320,6 +322,24 @@ export function rowsBySpace(rows: readonly SessionRow[]): Map<string, ListRow[]>
 /** The rows a space's Sessions list shows: the ones that moved last, a fan-out folded into one. */
 export function newestRows(rows: readonly SessionRow[], limit = SECTION_ROWS): ListRow[] {
   return spaceRows(rows).sort((a, b) => b.at - a.at).slice(0, limit);
+}
+
+/** The two sides of a space's Sessions | Scheduled switch. */
+export type SessionSide = "sessions" | "scheduled";
+
+/** A space's rows by side: the runs a schedule started on Scheduled, everything else (a fan-out
+ *  included, which no schedule starts) on Sessions. Each keeps the order it was given. */
+export function splitBySide(rows: readonly ListRow[]): Record<SessionSide, ListRow[]> {
+  const out: Record<SessionSide, ListRow[]> = { sessions: [], scheduled: [] };
+  for (const r of rows) out[r.kind === "session" && r.scheduled ? "scheduled" : "sessions"].push(r);
+  return out;
+}
+
+/** Whether a side not showing has something new on it: a row unread and resting, that Needs you
+ *  (`asking`) is not already listing. For a run, unread counts one never opened (`sessionRowOf`). */
+export function newRunsOn(rows: readonly ListRow[], asking: ReadonlySet<string>): boolean {
+  const fresh = (r: SessionRow) => r.unread && r.status !== "running" && r.status !== "waiting_permission" && !asking.has(r.id);
+  return rows.some((r) => (r.kind === "session" ? fresh(r) : r.sessions.some(fresh)));
 }
 
 /**

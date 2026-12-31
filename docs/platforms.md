@@ -23,7 +23,7 @@ One table answers whether this OS has a thing: `platformCapabilities(platform)` 
 
 | Capability | Mac | Linux | Windows | What reads it |
 |---|---|---|---|---|
-| `windowMaterial` | yes | no | no | window chrome (vibrancy) |
+| `windowMaterial` | yes | no | no | window chrome (vibrancy); without it the panes and sidebar are solid (`theme/useTheme.ts`) |
 | `insetTrafficLights` | yes | no | no | window chrome, renderer's head row (`data-window-controls`) |
 | `accessibility` | yes | no | no | Settings ▸ Computer use, Permissions |
 | `simulators` | yes | no | no | side panel "+", new-tab page, palette, Settings ▸ Lab |

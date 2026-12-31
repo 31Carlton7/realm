@@ -1,5 +1,5 @@
-import { Profiler } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Profiler, Suspense } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { Item } from "@realm/contracts";
 import type { PdfSource } from "./pdf-source";
@@ -21,7 +21,7 @@ const fire = (event: string, p: unknown) => { act(() => { for (const cb of [...(
    pages whose text is known. */
 type FakeRuns = { str: string; eol: boolean }[];
 const opened: PdfSource[] = [];
-let next: { pages: number; size?: { w: number; h: number }; text?: (i: number) => FakeRuns } | { fail: "password" | "corrupt"; reason: string } = { pages: 12 };
+let next: { pages: number; size?: { w: number; h: number }; text?: (i: number) => FakeRuns; opens?: Promise<void> } | { fail: "password" | "corrupt"; reason: string } = { pages: 12 };
 vi.mock("./pdf-source", () => {
   class PdfOpenError extends Error { constructor(readonly kind: string, reason: string) { super(reason); } }
   return {
@@ -33,7 +33,7 @@ vi.mock("./pdf-source", () => {
       const text = spec.text ?? ((i: number) => [{ str: `Page ${i + 1}`, eol: true }]);
       return {
         cancel: () => {},
-        promise: Promise.resolve({
+        promise: (spec.opens ?? Promise.resolve()).then(() => ({
           pages: spec.pages,
           size: async () => spec.size ?? { w: 816, h: 1056 },
           render: async () => {},
@@ -47,17 +47,20 @@ vi.mock("./pdf-source", () => {
           resolve: async () => null,
           release: () => {},
           destroy: () => {},
-        }),
+        })),
       };
     },
   };
 });
 
 import { DocumentsPane } from "./DocumentsPane";
+import { PdfView } from "./PdfView";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item } from "../../state/store.test-fakes";
 import { PAD_Y, PAGE_GAP } from "./pdf-layout";
+import { MAP_PAD } from "./pdf-map";
 import { publishShownFile, useDocumentsMenuItems } from "./shown-file";
+import { applyPdfShow } from "./pdf-agent";
 
 const DOCS_ID = "docs1";
 const ENV = "env-s1";
@@ -77,7 +80,7 @@ function giveLayout() {
     return this.classList.contains("pdf-view") ? 600 : this.classList.contains("documents-head") ? 900
       : this.classList.contains("pdf-body") ? paneWidth : 0; } });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) {
-    return this.classList.contains("pdf-view") ? viewHeight : 0; } });
+    return this.classList.contains("pdf-view") ? viewHeight : this.classList.contains("pdf-map") ? 700 : 0; } });
   // A page jump scrolls, no further than the column goes: the last pages of a file cannot reach the top.
   HTMLElement.prototype.scrollTo = function (this: HTMLElement, o: ScrollToOptions | number) {
     const top = typeof o === "number" ? o : o.top ?? 0;
@@ -120,6 +123,7 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 
 let restore: () => void;
 beforeEach(() => {
+  localStorage.removeItem("realm.pdfMap");
   listeners.clear(); opened.length = 0; next = { pages: 12 }; paneWidth = 900; viewHeight = 600; landing = "at once"; aimedAt.length = 0;
   restore = giveLayout();
 });
@@ -260,9 +264,13 @@ describe("Realm's own PDF viewer", () => {
   it("scrolling within a page renders nothing", async () => {
     renderPdf();
     await waitFor(() => expect(field().value).toBe("1"));
-    await nextFrame();
-    commits = 0;
+    // The pages are redrawn 120 ms after opening, and React renders once more on the first scroll
+    // after that before it starts skipping. Both are over before the count starts.
+    await new Promise((r) => setTimeout(r, 200));
     const el = scroller();
+    el.scrollTop = 2; fireEvent.scroll(el);
+    await nextFrame(); await nextFrame();
+    commits = 0;
     for (let top = 5; top <= 100; top += 5) { el.scrollTop = top; fireEvent.scroll(el); }
     await nextFrame(); await nextFrame();
     expect(commits).toBe(0);
@@ -369,6 +377,17 @@ describe("Realm's own PDF viewer", () => {
     expect(document.querySelector(".pdf-page .textLayer")?.textContent).toContain("a needle here");
   });
 
+  /* THE mutant: a field two digits wide, which showed page 589 of 600 as "58". */
+  it("makes the page field as wide as the page count's digits", async () => {
+    for (const [pages, width] of [[1, "1ch"], [120, "3ch"], [1200, "4ch"]] as const) {
+      next = { pages };
+      const view = renderPdf();
+      await waitFor(() => expect(field().value).toBe("1"));
+      expect(field().style.width).toBe(width);
+      view.unmount();
+    }
+  });
+
   it("⌘F does nothing while the keyboard is somewhere else", async () => {
     renderPdf();
     await waitFor(() => expect(field().value).toBe("1"));
@@ -426,6 +445,177 @@ describe("the page strip", () => {
     fireEvent.click(thumb(3));
     await waitFor(() => expect(field().value).toBe("3"));
     expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+  });
+});
+
+describe("the page map", () => {
+  const map = () => screen.queryByRole("slider", { name: "Page map" });
+  const frame = () => document.querySelector<HTMLElement>(".pdf-map-frame")!;
+  /* 12 Letter pages in a 700px map are drawn at the map's width: 20 × 25.9, a page every 27.9. */
+  const mapTop = (n: number) => Math.round(MAP_PAD + (n - 1) * ((1056 * 20) / 816 + 2));
+  // jsdom has no PointerEvent, and a plain Event would drop the button and the pointer's height.
+  beforeAll(() => { if (!("PointerEvent" in window)) Object.assign(window, { PointerEvent: class extends MouseEvent { pointerId = 1; } }); });
+  const press = (type: "pointerDown" | "pointerMove" | "pointerUp", y: number) => fireEvent[type](map()!, { button: 0, pointerId: 1, clientY: y });
+
+  it("stands beside the pages as one slider for the file, with no stop per page", async () => {
+    renderPdf();
+    await waitFor(() => expect(map()).not.toBeNull());
+    expect(map()).toHaveAttribute("aria-valuetext", "Page 1 of 12");
+    expect(map()).toHaveAttribute("aria-controls", scroller().id);
+    expect(map()!.tabIndex).toBe(0);
+    expect(map()!.querySelectorAll("[tabindex], button, a")).toHaveLength(0);
+    // The file is one path, whatever its length.
+    expect(map()!.querySelectorAll(".pdf-map-pages")).toHaveLength(1);
+    expect(map()!.querySelector(".pdf-map-pages")!.getAttribute("d")!.match(/M/g)).toHaveLength(12);
+  });
+
+  /* THE mutants: a map for a one-page file, or one squeezed into a narrow pane beside the pages. */
+  it("is not drawn for one page, nor in a narrow pane", async () => {
+    next = { pages: 1 };
+    const one = renderPdf();
+    await waitFor(() => expect(field().value).toBe("1"));
+    expect(map()).toBeNull();
+    one.unmount();
+    next = { pages: 12 };
+    paneWidth = 480;
+    renderPdf();
+    await waitFor(() => expect(field().value).toBe("1"));
+    expect(map()).toBeNull();
+  });
+
+  /* THE mutant: the frame drawn by a React render — every scroll a commit of the pane. */
+  it("moves its frame with the reader's scroll, without rendering the pane", async () => {
+    renderPdf();
+    await waitFor(() => expect(map()).not.toBeNull());
+    await act(nextFrame);
+    expect(frame().style.transform).toBe(`translateY(${MAP_PAD}px)`);
+    const before = commits;
+    act(() => scrollTo(60));
+    await act(nextFrame);
+    expect(commits).toBe(before);
+    const y = Number.parseFloat(frame().style.transform.slice("translateY(".length));
+    expect(y).toBeGreaterThan(MAP_PAD);
+    expect(y).toBeLessThan(mapTop(2));
+  });
+
+  /* THE mutant: a press that scrolls to where the pointer is, not to the page under it. */
+  it("a press goes to the page under it; a drag of the frame scrolls with it", async () => {
+    renderPdf();
+    await waitFor(() => expect(map()).not.toBeNull());
+    await act(nextFrame);
+    press("pointerDown", mapTop(6) + 5);
+    press("pointerUp", mapTop(6) + 5);
+    expect(scroller().scrollTop).toBe(pageTop(6) - PAD_Y);
+    await waitFor(() => expect(field().value).toBe("6"));
+    await act(nextFrame);
+    // The frame now starts a little above page 6's shape; grab it and pull it down two pages.
+    const at = Number.parseFloat(frame().style.transform.slice("translateY(".length)) + 2;
+    press("pointerDown", at);
+    press("pointerMove", at + (mapTop(8) - mapTop(6)));
+    press("pointerUp", at + (mapTop(8) - mapTop(6)));
+    expect(Math.abs(scroller().scrollTop - (pageTop(8) - PAD_Y))).toBeLessThan(40);
+    // jsdom fires no scroll for a write to scrollTop; the app's scroller does.
+    fireEvent.scroll(scroller());
+    await waitFor(() => expect(field().value).toBe("8"));
+  });
+
+  it("steps a page at a time from the keyboard", async () => {
+    renderPdf();
+    await waitFor(() => expect(map()).not.toBeNull());
+    fireEvent.keyDown(map()!, { key: "ArrowDown" });
+    await waitFor(() => expect(field().value).toBe("2"));
+    fireEvent.keyDown(map()!, { key: "End" });
+    await waitFor(() => expect(field().value).toBe("12"));
+    expect(map()).toHaveAttribute("aria-valuenow", "12");
+  });
+
+  /* THE mutant: find's hits left off the map, or every hit drawn as the current one. */
+  it("marks find's hits, the current one apart", async () => {
+    next = { pages: 6, text: (i) => [{ str: `Page ${i + 1}`, eol: true }, { str: i % 2 === 0 ? "a needle here" : "hay", eol: false }] };
+    renderPdf();
+    await waitFor(() => expect(map()).not.toBeNull());
+    act(() => { scroller().focus(); });
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Find in PDF" }), { target: { value: "needle" } });
+    await waitFor(() => expect(screen.getByText("1 of 3")).toBeInTheDocument(), { timeout: 2000 });
+    expect(document.querySelector('.pdf-map-mark[data-kind="hit"]')!.getAttribute("d")!.match(/M/g)).toHaveLength(3);
+    expect(document.querySelector('.pdf-map-mark[data-kind="current"]')!.getAttribute("d")!.match(/M/g)).toHaveLength(1);
+  });
+
+  /* THE mutant: a choice that forgets itself, so the map is back on every file. */
+  it("is turned off from the document's More menu, and stays off", async () => {
+    const first = renderPdf();
+    await waitFor(() => expect(map()).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Page map" }));
+    expect(map()).toBeNull();
+    first.unmount();
+    renderPdf();
+    await waitFor(() => expect(field().value).toBe("1"));
+    expect(map()).toBeNull();
+  });
+});
+
+describe("an agent's page", () => {
+  const path = "slides/l4.pdf";
+
+  /* THE mutant: the ask taken as the view first renders. A view thrown away before the file is laid
+     out (a render React discards, a tab switch) used it up, and the next one opened on page 1. */
+  it("lands on a page asked for before the view mounted, even when the first view is thrown away", async () => {
+    let open!: () => void;
+    next = { pages: 12, opens: new Promise<void>((r) => { open = r; }) };
+    applyPdfShow(DOCS_ID, path, { page: 8 });
+    const first = renderPdf(path);
+    await screen.findByRole("region", { name: "PDF l4.pdf" });
+    first.unmount();
+    next = { pages: 12 };
+    open();
+    renderPdf(path);
+    await waitFor(() => expect(field().value).toBe("9"));
+    expect(scroller().scrollTop).toBeGreaterThan(pageTop(8));
+  });
+
+  /* The same, when React throws the view's first render away: here a sibling suspends as it mounts. */
+  it("lands there when the view's first render is discarded", async () => {
+    applyPdfShow(DOCS_ID, path, { page: 8 });
+    let ready = false;
+    const loaded = new Promise<void>((r) => setTimeout(() => { ready = true; r(); }, 20));
+    const Late = () => { if (!ready) throw loaded; return null; };
+    const store = createAppStore(fakeApi({ documentWorkspaces: {}, documentFiles: {} }));
+    render(
+      <StoreContext.Provider value={store}>
+        <Suspense fallback={null}>
+          <PdfView documentsId={DOCS_ID} path={path} version="v1" scrollKey="doc:test:discarded" head={document.body} filePath={null} />
+          <Late />
+        </Suspense>
+      </StoreContext.Provider>,
+    );
+    await waitFor(() => expect(field().value).toBe("9"));
+    expect(scroller().scrollTop).toBeGreaterThan(pageTop(8));
+  });
+
+  /* THE mutant: a note that cannot be moved off the words under it. */
+  it("folds a note to a marker and opens it again, from buttons the keyboard reaches", async () => {
+    applyPdfShow(DOCS_ID, path, { page: 0, mark: { id: "n1", by: "s", page: 0, note: "see the bound" } });
+    renderPdf(path);
+    // jsdom lays nothing out, so the note is never placed and stays hidden from role queries.
+    const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    await waitFor(() => expect(button("Fold the agent's note: see the bound")).not.toBeNull());
+    fireEvent.click(button("Fold the agent's note: see the bound")!);
+    fireEvent.click(button("Show the agent's note: see the bound")!);
+    expect(button("Fold the agent's note: see the bound")).toHaveTextContent("see the bound");
+  });
+
+  /* THE mutant: the ask kept for good, so every remount pulls the reader back from where they went. */
+  it("goes there once: after the reader scrolls, a remount keeps their place", async () => {
+    applyPdfShow(DOCS_ID, path, { page: 6 });
+    const first = renderPdf(path);
+    await waitFor(() => expect(field().value).toBe("7"));
+    scrollTo(pageTop(3));
+    await waitFor(() => expect(field().value).toBe("3"));
+    first.unmount();
+    renderPdf(path);
+    await waitFor(() => expect(field().value).toBe("3"));
   });
 });
 

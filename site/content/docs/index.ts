@@ -23,6 +23,12 @@ import subAgents from "./sub-agents"
 import teams from "./teams-and-review"
 import terminals from "./terminals"
 import troubleshooting from "./troubleshooting"
+import troubleshootingBrowser from "./troubleshooting-browser-and-devices"
+import troubleshootingComputers from "./troubleshooting-computers"
+import troubleshootingPermissions from "./troubleshooting-mac-permissions"
+import troubleshootingSessions from "./troubleshooting-sessions"
+import troubleshootingSignIn from "./troubleshooting-sign-in"
+import troubleshootingUpdates from "./troubleshooting-updates"
 
 /**
  * The docs, in reading order. Each page is its own module beside this one; the groups and their order
@@ -40,7 +46,19 @@ export const groups: DocGroup[] = [
   { title: "Work with agents", pages: [spaces, sessions, permissions, subAgents, teams, scheduled] },
   { title: "Beside the session", pages: [browser, documents, terminals, codeReview, computerUse, simulators] },
   { title: "Extend Realm", pages: [connections, mobile, commandLine, runOnAServer] },
-  { title: "Reference", pages: [settings, privacy, troubleshooting] },
+  { title: "Reference", pages: [settings, privacy] },
+  {
+    title: "Troubleshooting",
+    pages: [
+      troubleshooting,
+      troubleshootingSignIn,
+      troubleshootingSessions,
+      troubleshootingUpdates,
+      troubleshootingPermissions,
+      troubleshootingBrowser,
+      troubleshootingComputers,
+    ],
+  },
   { title: "About Realm", pages: [howRealmIsBuilt, status, benchmarks] },
 ]
 

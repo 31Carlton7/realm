@@ -92,6 +92,13 @@ button.panel-title { text-align: left; padding: var(--sp-0-5) var(--sp-1-5); mar
    it clear of the chevron. */
 .panel-crumb-sep + button.panel-title { margin-left: calc(-1 * var(--sp-0-5)); }
 button.panel-title:hover { background: var(--fill-2); }
+/* A session's title is its menu's button: the words keep the place they had, and a small chevron
+   after them says what a press does. The words give way to an ellipsis; the chevron never does. It
+   stays lit while its menu is open. */
+button.panel-title-menu { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; }
+.panel-title-menu .panel-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-title-menu .panel-title-chevron { flex: none; color: var(--ink-3); }
+button.panel-title[aria-expanded="true"] { background: var(--fill-2); }
 .panel-rename { display: flex; min-width: 120px; max-width: 280px; }
 /* A session's breadcrumb (Plan 27): the space it works in, its icon in the space's colour and its
    name, then the title. The title is the unbounded part and takes the slack; the space's name keeps a
@@ -124,8 +131,8 @@ button.panel-title:hover { background: var(--fill-2); }
 :root:not([data-overlay-scrollbars]) .pane-tabs[data-dissolve-x] { scrollbar-width: none; }
 /* The same for every other strip that keeps no bar — the documents pane's open files, a page's rail
    lying down in a narrow pane (and a skill's contents, which keep none standing up either), the
-   activity calendar: the dissolve hands each its bar back, and each already says it runs on by fading. */
-:root:not([data-overlay-scrollbars]) :is(.documents-tabs-scroll, .page-rail, .cal-scroll):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
+   activity calendar, a reply's pictures: the dissolve hands each its bar back, and each already says it runs on by fading. */
+:root:not([data-overlay-scrollbars]) :is(.documents-tabs-scroll, .page-rail, .cal-scroll, .fc-strip):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
 .pane-tabs-add { flex: none; color: var(--ink-3); }
 .pane-tabs-add[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
 /* The pinned tabs take their share of the strip at most and scroll past it, so however many there
@@ -182,8 +189,9 @@ button.panel-title:hover { background: var(--fill-2); }
 /* Between one session's run of tabs and the next, while several share the strip: a hairline, the
    strip's own boundary, at the height of a tab's label rather than the bar's. */
 .pane-tab-run { flex: none; align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
-/* After the pinned tabs, the same hairline: what is before it stays put. */
-.pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
+/* After the pinned tabs, the same hairline: what is before it stays put. 8 from the last pin; the 3px
+   the next strip is padded by already gives the first tab nearly as much on the other side. */
+.pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; margin-left: var(--sp-1); background: var(--line-strong); }
 /* A pin is as wide as its name, up to its own cap, and never takes a share. */
 .pane-tab[data-pinned] { flex: none; width: auto; min-width: 0; max-width: var(--tab-w-pinned); }
 /* Show all tabs, after the "+", once the tabs are at their minimum and the strip scrolls. */
@@ -195,13 +203,13 @@ button.panel-title:hover { background: var(--fill-2); }
    its menu still closes it. */
 @container (max-width: 520px) {
   .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
-  .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
+  .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; mask-image: none; }
   .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
   .pane-tab[data-pinned] .pane-tab-close, .pane-tab[data-pinned] .pane-tab-sound { display: none; }
 }
 /* And at any width, once the pins with their names would take more than their share (usePinsCrowd). */
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
-.pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; mask-image: none; }
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] :is(.pane-tab-close, .pane-tab-sound) { display: none; }
 /* The glyph and the name are centred in the tab, as Safari's titles are; a name too long for the tab
@@ -216,13 +224,18 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tab :is(.pane-tab-sound, .pane-tab-close, .pane-tab-confirm) { z-index: var(--z-local-control); }
 .panel-bar[data-subagents] .pane-tab-label { white-space: nowrap; }
 .pane-tab[data-active] .pane-tab-label > svg { color: var(--ink-2); }
-/* The title clears its end for the × on the ×'s own fade: a registered number in a mask that is on at
-   rest, since a gradient swapped in on hover would cut in. */
+/* A background tab clears the ×'s spot on the ×'s own fade: a registered number in a mask that is on
+   at rest, since a gradient swapped in on hover would cut in. The mask is on the label, which ends at
+   the tab's 6px end padding where the × does, so only a name that runs under the × fades; on the
+   centred title it took the end of a short name with the × far away. Clear for the × (12px) and its
+   hover disc (3px more), back to full over 12px. Clipped to the label, a mask would also clip the click
+   layer that fills the tab (#1241), so it is not. A tab with sound has its × in the row, and the
+   selector keeps the label's weight so a pin cut to its glyph can drop the mask. */
 @property --tab-veil { syntax: "<number>"; inherits: false; initial-value: 0; }
-.pane-tab:not([data-active]) .pane-tab-title {
-  mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--tab-veil))) 12px, #000 24px);
-  transition: --tab-veil var(--dur-hover) var(--ease-out); }
-.pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-title { --tab-veil: 1; }
+.pane-tab:where(:not([data-active], [data-sound])) .pane-tab-label { mask-clip: no-clip;
+  mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--tab-veil))) 16px, #000 28px); }
+.pane-tab:not([data-active]) .pane-tab-label { transition: --tab-veil var(--dur-hover) var(--ease-out); }
+.pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-label { --tab-veil: 1; }
 .pane-tab[data-active] .pane-tab-label { color: var(--ink); }
 /* The glyph is a column of its own, never a share of the shortfall. Left to the flex default it shrank
    with the title — an SVG's automatic minimum width is zero, since the UA clips its overflow — so every

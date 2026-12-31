@@ -7,6 +7,7 @@ import * as groupModule from "./tool-group";
 import { GROUP_MIN, formatCallDuration, formatDuration, formatToolRun, groupTranscript, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "./tool-group";
 import { stampLabel, stampTitle } from "./timestamps";
 import { Transcript } from "./Transcript";
+import { Finding } from "../../find/fold";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 import { waitingToolIds, type Block, type PendingPermission, type Transcript as TranscriptModel } from "./transcript-model";
@@ -878,34 +879,75 @@ describe("a run's head names the work, not only how long it took", () => {
   });
 });
 
-describe("a media call in flight draws the generating canvas for its kind", () => {
-  it("wears the image glyph for an image, the video glyph for a video, and goes when the result lands", () => {
-    const { container, rerender } = render(<ToolCard sessionStatus="running"
-      block={tool("g1", "mcp__media__generate_image", { prompt: "a calm mountain lake at dawn" }, 0, false)} />);
-    expect(container.querySelector(".gen-canvas")).toHaveAttribute("data-kind", "image");
-    expect(container.querySelector(".gen-detail")).toHaveTextContent("a calm mountain lake at dawn");
-    rerender(<ToolCard sessionStatus="running" block={tool("g2", "text_to_video", { prompt: "a drone shot" }, 0, false)} />);
-    expect(container.querySelector(".gen-canvas")).toHaveAttribute("data-kind", "video");
-    rerender(<ToolCard sessionStatus="running" block={tool("g2", "text_to_video", { prompt: "a drone shot" }, 0, true)} />);
-    expect(container.querySelector(".gen-canvas")).toBeNull();
-  });
-
-  it("leaves a media command its ordinary Running row: no canvas, the row's own spinner", () => {
+describe("a generator call says what it is making in its own row", () => {
+  it("runs as \"Generating image\" with the prompt, the stated size and a square frame, and draws no card", () => {
     const { container } = render(<ToolCard sessionStatus="running"
-      block={tool("f1", "Bash", { command: "ffmpeg -v error -y -ss 1.2 -i rec.mov -frames:v 1 f1.png" }, 0, false)} />);
-    expect(container.querySelector(".gen-canvas")).toBeNull();
-    expect(container.querySelector(".tool-row .spinner")).not.toBeNull();
+      block={tool("g1", "mcp__media__generate_image", { prompt: "a calm mountain lake at dawn", size: "1024x1024" }, Date.now(), false)} />);
+    const row = screen.getByRole("button", { name: "mcp__media__generate_image tool call" });
+    expect(row.querySelector(".tool-name")).toHaveTextContent("Generating image");
+    expect(row.querySelector(".tool-object")).toHaveTextContent("a calm mountain lake at dawn");
+    expect(row.querySelector(".gen-res")).toHaveTextContent("1024 × 1024");
+    expect(row.querySelector(".tool-status .gen-frame")).toHaveAttribute("data-kind", "image");
+    // THE MUTANT: the old 320px card back under the row.
+    expect(container.querySelector(".gen-canvas, .gen-wrap, .gen-spin")).toBeNull();
+    expect(container.querySelector(".tool-card")!.children[0]).toBe(row);
   });
 
-  it("is the call's one loader: the row keeps its glyph while the canvas turns, and an ordinary call turns its own", () => {
-    // The owner: a calm loader rather than "that square with dots". THE MUTANT: the row's orb turning
-    // beside the canvas's ring, two loaders for one picture.
-    const { container, rerender } = render(<ToolCard sessionStatus="running" block={tool("ig_1", "image_generation", { prompt: "a logo" }, 0, false)} />);
-    expect(container.querySelector(".gen-canvas")).not.toBeNull();
-    expect(container.querySelector(".tool-row .spinner")).toBeNull();
-    expect(screen.getByRole("button", { name: "image_generation tool call" })).toHaveTextContent("Generate image");
-    rerender(<ToolCard sessionStatus="running" block={tool("c1", "Bash", { command: "pnpm test" }, 0, false)} />);
+  it("fills its frame first, then hands over to the spinner every running row has", () => {
+    const { container } = render(<ToolCard sessionStatus="running"
+      block={tool("g2", "text_to_video", { prompt: "a drone shot" }, Date.now(), false)} />);
+    const card = container.querySelector(".tool-card")!;
+    expect(card.querySelector(".tool-status .gen-frame")).toHaveAttribute("data-kind", "video");
+    expect(card).toHaveAttribute("data-gen", "filling");
+    expect(card.querySelector(".tool-row-meta .spinner")).toBeNull();
+    // THE MUTANT: the frame left as the only sign, full, once its fills end.
+    fireEvent.animationEnd(card.querySelector(".gen-frame > i")!);
+    expect(card).toHaveAttribute("data-gen", "held");
+    expect(card.querySelector(".tool-row-meta .spinner")).not.toBeNull();
+  });
+
+  it("starts on the spinner when it is drawn again past its fills", () => {
+    const { container } = render(<ToolCard sessionStatus="running"
+      block={tool("g3", "image_generation", { prompt: "a logo" }, Date.now() - 10_000, false)} />);
+    expect(container.querySelector(".tool-card")).toHaveAttribute("data-gen", "held");
     expect(container.querySelector(".tool-row-meta .spinner")).not.toBeNull();
+  });
+
+  it("under Reduce motion opens on the empty frame and the spinner, with no fill to wait for", () => {
+    // THE MUTANT: the row waits on a fill that `animation: none` never runs, so no spinner ever shows.
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+      ({ matches: q.includes("prefers-reduced-motion"), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+    try {
+      const { container } = render(<ToolCard sessionStatus="running"
+        block={tool("g5", "mcp__media__generate_image", { prompt: "a logo" }, Date.now(), false)} />);
+      expect(container.querySelector(".tool-card")).toHaveAttribute("data-gen", "held");
+      expect(container.querySelector(".tool-status .gen-frame")).not.toBeNull();
+      expect(container.querySelector(".tool-row-meta .spinner")).not.toBeNull();
+    } finally {
+      media.mockRestore();
+    }
+  });
+
+  it("turns into \"Generated image\" in the same row when the call ends, and a failure is a failed row", () => {
+    const block = tool("g4", "mcp__media__generate_image", { prompt: "a calm mountain lake at dawn" }, Date.now(), false);
+    const { container, rerender } = render(<ToolCard sessionStatus="running" block={block} />);
+    rerender(<ToolCard sessionStatus="running" block={{ ...block, result: { content: "saved lake.png", isError: false }, endedAt: Date.now() }} />);
+    const card = container.querySelector(".tool-card")!;
+    expect(card).toHaveAttribute("data-state", "ok");
+    expect(card).not.toHaveAttribute("data-gen");
+    expect(card.querySelector(".tool-name")).toHaveTextContent("Generated image");
+    expect(card.querySelector(".gen-frame, .tool-row-meta .spinner")).toBeNull();
+    rerender(<ToolCard sessionStatus="running" block={{ ...block, result: { content: "quota exceeded", isError: true }, endedAt: Date.now() }} />);
+    expect(card.querySelector(".tool-name")).not.toHaveTextContent(/^Generat(ing|ed) image$/);
+    expect(card.querySelector(".tool-failed")).not.toBeNull();
+  });
+
+  it("leaves a media command its ordinary Running row: no frame, the row's own spinner", () => {
+    const { container } = render(<ToolCard sessionStatus="running"
+      block={tool("f1", "Bash", { command: "ffmpeg -v error -y -ss 1.2 -i rec.mov -frames:v 1 f1.png" }, Date.now(), false)} />);
+    expect(container.querySelector(".gen-frame")).toBeNull();
+    expect(container.querySelector(".tool-card")).not.toHaveAttribute("data-gen");
+    expect(container.querySelector(".tool-row .spinner")).not.toBeNull();
   });
 });
 
@@ -957,6 +999,12 @@ describe("a call Full access ran without asking", () => {
   it("says nothing on an ordinary call", () => {
     render(<ToolCard block={block("ran")} sessionStatus="idle" />);
     expect(screen.queryByText("Ran without asking")).toBeNull();
+  });
+
+  it("says a call its lead allowed was the lead's answer, with the lead's note", () => {
+    render(<ToolCard block={{ ...block("ran"), answeredByLead: { title: "Theme migration", note: "inside the task", decision: "allow" } }} sessionStatus="idle" />);
+    const word = screen.getByText("Allowed by its lead");
+    expect(word.getAttribute("title")).toBe("Theme migration allowed it: inside the task");
   });
 
   const head = () => screen.getByRole("button", { name: /tool calls/ });
@@ -1024,16 +1072,16 @@ describe("a long run's rows and their entrance", () => {
   it("plays each row's entrance once, not again when find opens and closes", async () => {
     const calls = Array.from({ length: 45 }, (_, i) => tool(`r${i}`, "Read", { file_path: `/f${i}.ts` }, i * 10));
     const live = calls.map((b) => ({ key: b.toolUseId, block: b, enter: true, nested: [] }));
-    const { container } = render(<div className="transcript-wrap"><ToolGroup steps={live} sessionStatus="running" /></div>);
-    const wrap = container.querySelector(".transcript-wrap")!;
+    const run = (finding: boolean) => <Finding.Provider value={finding}><ToolGroup steps={live} sessionStatus="running" /></Finding.Provider>;
+    const { container, rerender } = render(run(false));
     const opener = container.querySelector<HTMLElement>(".tool-group-row, [aria-expanded]");
     if (opener && opener.getAttribute("aria-expanded") === "false") fireEvent.click(opener);
     const entering = () => container.querySelectorAll(".tool-group-steps [data-enter]").length;
     expect(container.querySelectorAll(".tool-group-steps [data-tool-use-id]").length).toBeGreaterThan(0);
     expect(entering()).toBeGreaterThan(0);
-    await act(async () => { wrap.setAttribute("data-finding", ""); await Promise.resolve(); });
+    rerender(run(true));
     expect(entering()).toBe(0);
-    await act(async () => { wrap.removeAttribute("data-finding"); await Promise.resolve(); });
+    rerender(run(false));
     expect(entering()).toBe(0);
   });
 

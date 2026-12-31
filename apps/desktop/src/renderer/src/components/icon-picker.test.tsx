@@ -5,7 +5,7 @@ import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item } from "../state/store.test-fakes";
 
 describe("an icon being generated", () => {
-  it("waits as a tile where it will land, turning the transcript's calm ring rather than the dotted orb", async () => {
+  it("waits as a tile where it will land, filling the frame a generating row leads with rather than the dotted orb", async () => {
     // The owner: "change image generation loader from that square with dots to something cleaner".
     // THE MUTANT: the orb spinner back in the Generate button, with nothing where the icon lands.
     const api = fakeApi();
@@ -18,7 +18,7 @@ describe("an icon being generated", () => {
     fireEvent.click(screen.getByRole("button", { name: "Generate" }));
 
     const pending = await screen.findByRole("img", { name: "Generating an icon" });
-    expect(pending.querySelectorAll(".gen-spin")).toHaveLength(1);
+    expect(pending.querySelectorAll(".gen-frame")).toHaveLength(1);
     expect(screen.getByRole("dialog", { name: "Choose an icon" }).querySelector(".spinner")).toBeNull();
     expect(screen.getByRole("button", { name: "Generating…" })).toHaveAttribute("aria-busy", "true");
 

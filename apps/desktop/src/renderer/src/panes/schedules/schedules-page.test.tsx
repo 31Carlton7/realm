@@ -84,6 +84,20 @@ describe("the Scheduled page", () => {
   });
 });
 
+describe("Cmd+F", () => {
+  it("opens the task search and focuses it, and refocuses it once open", async () => {
+    await mount({ schedules: [schedule()] });
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    expect(screen.queryByLabelText("Search tasks")).toBeNull();
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(screen.getByLabelText("Search tasks")).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    expect(screen.getByLabelText("Search tasks")).toHaveFocus();
+    vi.restoreAllMocks();
+  });
+});
+
 describe("a task's runs", () => {
   const GOAL = "Read the new issues and group them by area.";
   const ran = (id: string, at: number, extra: Partial<Run> = {}) =>
@@ -180,6 +194,17 @@ describe("the Schedule a task modal", () => {
     fireEvent.click(within(column()).getByRole("button", { name: "New task" }));
     return screen.findByRole("dialog", { name: "Schedule a task" });
   };
+
+  it("opens on the space the sidebar's Scheduled + asked for, once", async () => {
+    // THE MUTANTS: the ask never taken; taken but the modal on the page's own space; left set, so
+    // the sheet comes back each time the page is opened.
+    const { store } = await mount();
+    act(() => store.getState().scheduleTaskIn("s2"));
+    const dialog = await screen.findByRole("dialog", { name: "Schedule a task" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advanced" }));
+    expect(within(dialog).getByLabelText("Space")).toHaveValue("s2");
+    expect(store.getState().scheduleTaskFor).toBeNull();
+  });
 
   it("stacks its fields as a Sheet's shared form body", async () => {
     await mount();

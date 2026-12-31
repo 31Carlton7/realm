@@ -169,6 +169,38 @@ describe("the space's team", () => {
     expect(order).toEqual([{ id: "lead", group: null }, { id: "research", group: "Strat" }, { id: "cto", group: "Strat" }]);
   });
 
+  const moveMenu = async (name: string) => {
+    const row = (await screen.findByRole("button", { name: new RegExp(`^${name}`) })).closest(".sb-teammate") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: `More for ${name}` }));
+    fireEvent.click(within(await screen.findByRole("menu", { name })).getByRole("menuitem", { name: "Move to group" }));
+    return await screen.findByRole("menu", { name: "Move to group" });
+  };
+  const rows = (menu: HTMLElement) => [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+
+  it("moves a teammate into a group from Move to group, last in it, in one write", async () => {
+    // THE MUTANT: the pick written as the drag's before-a-row order, or not at all.
+    const { api } = await mount();
+    fireEvent.click(within(await moveMenu("cto")).getByRole("menuitemcheckbox", { name: "Design" }));
+    await waitFor(() => expect(api.calls.filter((c) => c.startsWith("teammatesReorder:"))).toHaveLength(1));
+    const order = JSON.parse(api.calls.find((c) => c.startsWith("teammatesReorder:"))!.slice("teammatesReorder:".length));
+    expect(order).toEqual([{ id: "lead", group: null }, { id: "research", group: "Strat" }, { id: "cto", group: "Design" }]);
+  });
+
+  it("offers No group, the team's groups with the current one ticked, then the starters not yet used", async () => {
+    // THE MUTANTS: a starter listed twice beside the group already named for it; the tick on the wrong row.
+    await mount({ teammates: [...team().teammates!.filter((t) => t.id !== "research"), teammate("research", "s1", { name: "research", group: "Engineering", sortOrder: 2 })] });
+    const menu = await moveMenu("research");
+    expect(rows(menu).map((r) => r.textContent)).toEqual(["No group", "Engineering", "Design", "Product", "Business", "Marketing"]);
+    expect(rows(menu).filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.textContent)).toEqual(["Engineering"]);
+  });
+
+  it("keeps a Lead that has a group first, with the ungrouped, above the groups", async () => {
+    // THE MUTANT: the Lead drawn inside its group, under the line.
+    const { container } = await mount({ teammates: team().teammates!.map((t) => (t.id === "lead" ? { ...t, group: "Strat" } : t)) });
+    await waitFor(() => expect(titles()).toEqual(["Lead", "cto", "Strat", "research"]));
+    expect([...container.querySelectorAll(".sb-team-top .item-title")].map((t) => t.textContent)).toEqual(["Lead", "cto"]);
+  });
+
   it("offers the first teammate from an empty space, beside a new session", async () => {
     const { store } = await mount({ items: { s1: [] }, sessions: [], teammates: [] });
     fireEvent.click(await screen.findByRole("button", { name: "Team options" }));
@@ -213,6 +245,20 @@ describe("the Team header's ··· and a teammate's own ···", () => {
     fireEvent.click(menu.getByRole("menuitem", { name: "Team settings" }));
     expect(store.getState().pageOverlay).toMatchObject({ kind: "space-page", refId: "s1" });
     expect(store.getState().spacePageTab.s1).toBe("team");
+  });
+
+  it("turns the group lines on from a ticked Show dividers row, and writes the choice", async () => {
+    // THE MUTANTS: the lines always on; the row not reflecting the setting; the choice never written.
+    const { menu, api } = await openHead();
+    expect(teamList()).not.toHaveAttribute("data-dividers");
+    const row = menu.getByRole("menuitemcheckbox", { name: "Show dividers" });
+    expect(row).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(row);
+    await waitFor(() => expect(teamList()).toHaveAttribute("data-dividers"));
+    expect(api.calls).toContain("setSetting:ui.sidebarTeamDividers=true");
+    await exited();
+    fireEvent.click(within(teamList()).getByRole("button", { name: "Team options" }));
+    expect(within(await screen.findByRole("menu", { name: "Team" })).getByRole("menuitemcheckbox", { name: "Show dividers" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("gives a row the same menu from its ··· as from its right-click, in the same order", async () => {

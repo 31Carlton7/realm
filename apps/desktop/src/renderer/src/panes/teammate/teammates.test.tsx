@@ -10,7 +10,7 @@ import { reduceAll } from "../session/transcript-model";
 import { mentionOptions, mentionRows, refFor } from "../session/mention-sources";
 import { ComputerPane } from "./ComputerPane";
 import { TeammateSheet } from "./TeammateSheet";
-import { commandKind, dayLabel, groupTeammates, plainTitle, sessionTree, teammateMark, todayLine } from "./teammate-model";
+import { commandKind, dayLabel, groupTeammates, moveToGroup, plainTitle, sessionTree, teammateMark, todayLine } from "./teammate-model";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -44,8 +44,27 @@ describe("teammate-model", () => {
 
   it("puts the ungrouped first and each group where its first teammate stands", () => {
     const g = groupTeammates([teammate("lead", "s1", { lead: true }), teammate("r", "s1", { group: "Strat" }), teammate("cto", "s1"), teammate("d", "s1", { group: "Strat" })]);
-    expect(g.top.map((t) => t.id)).toEqual(["lead", "cto"]);
+    expect(g.lead?.id).toBe("lead");
+    expect(g.top.map((t) => t.id)).toEqual(["cto"]);
     expect(g.groups).toEqual([["Strat", [expect.objectContaining({ id: "r" }), expect.objectContaining({ id: "d" })]]]);
+  });
+
+  it("keeps a Lead that has a group on top, out of its group", () => {
+    // THE MUTANT: no Lead branch, and the Lead is listed inside Engineering.
+    const g = groupTeammates([teammate("speed", "s1", { lead: true, group: "Engineering" }), teammate("oncall", "s1", { group: "Engineering" }), teammate("scout", "s1")]);
+    expect(g.lead?.id).toBe("speed");
+    expect(g.top.map((t) => t.id)).toEqual(["scout"]);
+    expect(g.groups).toEqual([["Engineering", [expect.objectContaining({ id: "oncall" })]]]);
+  });
+
+  it("moves a teammate last into its new group, keeping everyone else's place and group", () => {
+    // THE MUTANT: the moved teammate appended at the end of the whole list.
+    const all = [teammate("lead", "s1", { lead: true }), teammate("a", "s1", { group: "Engineering" }), teammate("b", "s1", { group: "Design" }), teammate("c", "s1")];
+    expect(moveToGroup(all, "c", "Engineering")).toEqual([
+      { id: "lead", group: null }, { id: "a", group: "Engineering" }, { id: "c", group: "Engineering" }, { id: "b", group: "Design" }]);
+    expect(moveToGroup(all, "a", null)).toEqual([
+      { id: "lead", group: null }, { id: "b", group: "Design" }, { id: "c", group: null }, { id: "a", group: null }]);
+    expect(moveToGroup(all, "lead", "Marketing").slice(-1)[0]).toEqual({ id: "lead", group: "Marketing" });
   });
 
   it("takes only a teammate's own handle off a title", () => {

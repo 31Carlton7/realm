@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
+import { GUIDE_MAX_BYTES } from "@realm/contracts";
 import { DocumentPreviewServer, GUIDE_CSP, defaultKatexDir, defaultVisNetworkDir, injectHelpers, localizeVisNetwork, wantsKatex } from "./preview";
-import { GUIDE_BOOT } from "./guide-runtime";
+import { GUIDE_BOOT, GUIDE_CSS } from "./guide-runtime";
 import { makePdf } from "./test-pdf";
 
 const servers: DocumentPreviewServer[] = [];
@@ -79,6 +80,14 @@ describe("DocumentPreviewServer", () => {
     const svg = await get(`${base}/ws1/fig.svg`);
     expect(svg.headers.get("content-type")).toBe("image/svg+xml");
     expect(svg.text).not.toContain("guide.js");
+  });
+
+  it("serves an 11.6 MB page, the size the owner hit, and refuses one past the HTML ceiling", async () => {
+    const { root, get, base } = await boot(null);
+    writeFileSync(join(root, "page.html"), `<p>${"x".repeat(11_600_000)}</p>`);
+    writeFileSync(join(root, "huge.html"), "x".repeat(GUIDE_MAX_BYTES + 1));
+    expect((await get(`${base}/ws1/page.html`, { method: "HEAD" })).status).toBe(200);
+    expect((await get(`${base}/ws1/huge.html`, { method: "HEAD" })).status).toBe(413);
   });
 
   it("answers HEAD without a body and rejects other methods", async () => {
@@ -249,5 +258,25 @@ describe("injectHelpers / wantsKatex", () => {
     expect(wantsKatex('<meta name="realm-helpers" content="mermaid">')).toBe(false);
     expect(wantsKatex('<meta name="other" content="katex">')).toBe(false);
     expect(wantsKatex("<p>katex</p>")).toBe(false);
+  });
+});
+
+describe("the guide stylesheet draws from the theme", () => {
+  /** What is stated outside `:root` is drawn from the --rg-* variables the pane fills with the theme. */
+  const drawn = GUIDE_CSS.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\n)\s*:root\s*\{[^}]*\}/g, "").replace(/@media[^{]*\{\s*:root\s*\{[^}]*\}\s*\}/g, "");
+
+  it("states no colour of its own beside the fallbacks", () => {
+    expect(drawn).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(drawn).not.toMatch(/\brgba?\(/);
+  });
+
+  it("casts no shadow and draws no corner as a bare number", () => {
+    expect(drawn).not.toMatch(/box-shadow\s*:\s*(?!none)/);
+    expect(drawn).not.toMatch(/border-radius\s*:[^;]*\b\d+px/);
+  });
+
+  it("falls back to Realm's default dark under a dark system and answers to the pane's colour scheme", () => {
+    expect(GUIDE_CSS).toContain("prefers-color-scheme: dark");
+    expect(GUIDE_CSS).toContain("--rg-accent-fill");
   });
 });

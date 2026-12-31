@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import { realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type RemovedThing, type SetupState } from "@realm/contracts";
-import { useApp } from "../state/store";
+import { BLAXEL_LOGGING_VARIABLE, isRealmVariable, realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type HostKey, type HostKeyCheck, type RemovedThing, type SetupState } from "@realm/contracts";
+import { CLOUD_RESTART_LIMIT_MS, useApp } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { Frame, Status } from "./AddComputerSheet";
 import { IdleStopRow } from "./IdleStopRow";
@@ -43,15 +43,51 @@ export function parseLabels(text: string): ComputerLabels | string {
 
 const labelsText = (labels: ComputerLabels) => Object.entries(labels).map(([k, v]) => `${k}=${v}`).join(", ");
 
-/** An option's value as the read-only line says it. */
+/** An option's value as the read-only line says it. A list says each item by its choice's word, or
+ *  each port by its number and protocol. */
 function shown(option: DriverOption, value: unknown): string | null {
   if (value === null || value === undefined || value === false || value === "") return null;
+  if (Array.isArray(value)) {
+    return value.length === 0 ? null : value.map((item: string | { target: number; protocol: string }) => (typeof item === "string"
+      ? option.choices?.find((c) => c.value === item)?.label ?? item : `${item.target} ${item.protocol}`)).join(", ");
+  }
   if (option.type === "size") return `${String(value)} GB`;
   if (value === true) return "Yes";
   return option.choices?.find((c) => c.value === String(value))?.label ?? String(value);
 }
 
-type Draft = { name: string; labels: string; options: Record<string, string>; idle: number | null };
+/** A variable in Edit. One it `had` shows no value, since Realm keeps none: left empty, Blaxel keeps its own. */
+type Var = { name: string; value: string; secret: boolean; had: boolean };
+
+type Draft = { name: string; labels: string; options: Record<string, string>; vars: Var[]; idle: number | null };
+
+function localDate(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** An option's value as its field holds it: a date as the local day, nothing as empty. */
+function fieldText(option: DriverOption | undefined, value: unknown): string {
+  if (value === null || value === undefined) return "";
+  return option?.type === "date" ? localDate(String(value)) : String(value);
+}
+
+/** What Save sends for a field: a size as a number, a day as its local midnight, empty as none. */
+function sent(option: DriverOption, text: string): unknown {
+  if (option.type === "size") return Number(text);
+  if (option.type === "choice") return text;
+  if (text === "") return null;
+  return option.type === "date" ? new Date(`${text}T00:00`).toISOString() : text;
+}
+
+const varsOf = (c: ComputerState): Var[] => (Array.isArray(c.options.envs) ? c.options.envs as { name: string; secret: boolean }[] : [])
+  .map((e) => ({ name: e.name, value: "", secret: e.secret, had: true }));
+
+const varsChanged = (vars: Var[], c: ComputerState) => vars.some((v) => !v.had || v.value !== "") || vars.length !== varsOf(c).length;
+
+/** "memory, image and variables". */
+const listed = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0] ?? "");
 
 
 /**
@@ -63,11 +99,12 @@ type Draft = { name: string; labels: string; options: Record<string, string>; id
 export function EditComputerSheet() {
   const sheet = useApp((s) => s.sheet);
   const opened = sheet?.kind === "edit-computer" ? sheet : null;
-  return opened ? <EditComputer hostId={opened.hostId} remove={opened.remove ?? false} /> : null;
+  return opened ? <EditComputer hostId={opened.hostId} remove={opened.remove ?? false} hostKey={opened.hostKey ?? false} /> : null;
 }
 
-/** `remove` opens straight on Remove's confirm, whose Cancel then closes the window. */
-function EditComputer({ hostId, remove }: { hostId: string; remove: boolean }) {
+/** `remove` opens straight on Remove's confirm, and `hostKey` on Check the new key, whose Cancel then
+ *  closes the window. */
+function EditComputer({ hostId, remove, hostKey }: { hostId: string; remove: boolean; hostKey: boolean }) {
   const readComputer = useApp((s) => s.readComputer);
   const closeSheet = useApp((s) => s.closeSheet);
   const run = useApp((s) => s.run);
@@ -75,6 +112,7 @@ function EditComputer({ hostId, remove }: { hostId: string; remove: boolean }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState(remove);
+  const [checkingKey, setCheckingKey] = useState(hostKey);
 
   useEffect(() => {
     let live = true;
@@ -94,24 +132,34 @@ function EditComputer({ hostId, remove }: { hostId: string; remove: boolean }) {
       : <Status tone="neu" glyph={<Spinner size={16} />} title="Asking for its state…" />} />;
   }
   if (removing) return <RemoveConfirm computer={computer} onCancel={remove ? closeSheet : () => setRemoving(false)} />;
-  return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onClose={closeSheet} run={run} />;
+  if (checkingKey) {
+    const back = hostKey ? closeSheet : () => setCheckingKey(false);
+    return <HostKeyStep computer={computer} onCancel={back} onTrusted={() => { setComputer({ ...computer, identityChanged: false }); back(); }} />;
+  }
+  return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onCheckKey={() => setCheckingKey(true)} onClose={closeSheet} run={run} />;
 }
 
 const idleOf = (c: ComputerState) => (typeof c.options.idleStopMinutes === "number" ? c.options.idleStopMinutes : null);
 
 function draftOf(c: ComputerState): Draft {
-  return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(Object.entries(c.options).map(([k, v]) => [k, String(v)])), idle: idleOf(c) };
+  const options = Object.entries(c.options).filter(([, v]) => typeof v !== "object" || v === null)
+    .map(([k, v]) => [k, fieldText(c.driver.options.find((o) => o.key === k), v)]);
+  return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(options), vars: varsOf(c), idle: idleOf(c) };
 }
 
-function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onClose, run }: {
+function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onCheckKey, onClose, run }: {
   computer: ComputerState; problem: string | null; draft: Draft; setDraft: (d: Draft) => void;
-  onComputer: (c: ComputerState) => void; onRemove: () => void; onClose: () => void; run: (fn: () => Promise<unknown>) => void;
+  onComputer: (c: ComputerState) => void; onRemove: () => void; onCheckKey: () => void; onClose: () => void; run: (fn: () => Promise<unknown>) => void;
 }) {
   const powerComputer = useApp((s) => s.powerComputer);
   const editComputer = useApp((s) => s.editComputer);
   const openComputerLog = useApp((s) => s.openComputerLog);
   const openSettingsPage = useApp((s) => s.openSettingsPage);
+  const readComputer = useApp((s) => s.readComputer);
+  const awaitCloudRestart = useApp((s) => s.awaitCloudRestart);
+  const restart = useApp((s) => s.cloudRestarts[computer.id]);
   const [busy, setBusy] = useState<"start" | "stop" | "save" | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const { driver, name, status } = computer;
   const now = Date.now();
 
@@ -128,9 +176,25 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
     return value === null ? [] : [{ label: o.label, value }];
   });
   const labels = labelled ? parseLabels(draft.labels) : computer.labels;
-  const changed = changeable.filter((o) => draft.options[o.key] !== String(computer.options[o.key]));
+  const changed = changeable.filter((o) => (o.type === "secret" ? varsChanged(draft.vars, computer)
+    : draft.options[o.key] !== fieldText(o, computer.options[o.key])));
   // A computer Realm stops and starts itself takes a new size while stopped, and stays stopped.
   const restarts = changed.some((o) => o.mutable === "restart") && !(driver.capabilities.stop && status === "stopped");
+  const restartWords = listed(changed.filter((o) => o.mutable === "restart").map((o) => o.label.toLowerCase()));
+  // Blaxel's docs: a new image or memory redeploys the sandbox and loses its state; new variables do
+  // only on its older generation.
+  const lost = changed.some((o) => o.mutable === "restart" && o.type !== "secret") ? " Anything installed outside its volume is lost."
+    : changed.some((o) => o.type === "secret") ? " On some sandboxes, anything installed outside its volume is lost too." : "";
+  const problemId = useId();
+  // Each problem belongs to one field and is said right under it.
+  const problems: Record<string, string> = {};
+  for (const o of changeable) {
+    if (o.type === "size" && Number(draft.options[o.key]) < Number(computer.options[o.key])) problems[o.key] = `${o.label} only grows: ${String(computer.options[o.key])} GB or more.`;
+    if (o.type !== "secret") continue;
+    if (draft.vars.some((v) => !v.had && isRealmVariable(v.name))) problems[o.key] = `Realm sets ${BLAXEL_LOGGING_VARIABLE} itself, so ${driver.name} keeps no log of what runs there.`;
+    else if (draft.vars.some((v) => !v.had && (v.name.trim() === "" || v.value === ""))) problems[o.key] = "A new variable needs a name and a value.";
+  }
+  const fieldProblem = Object.keys(problems).length > 0;
   const resized = changed.some((o) => o.key === "size") ? computer.price?.perHourBySize?.[draft.options.size ?? ""] ?? null : null;
   const renamed = driver.capabilities.rename && draft.name.trim() !== name && draft.name.trim() !== "";
   const relabelled = typeof labels !== "string" && labelsText(labels) !== labelsText(computer.labels);
@@ -140,18 +204,32 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
     setBusy(what);
     run(() => fn().then(onComputer).finally(() => setBusy(null)));
   };
-  const save = () => act("save", async () => {
-    const saved = await editComputer(computer.id, {
+  const setVar = (i: number, patch: Partial<Var>) => setDraft({ ...draft, vars: draft.vars.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
+  // A VM's refused save is a notice, as before. A sandbox's save makes several calls and can stop part
+  // way, so its failure stays in the window with what changed read back.
+  const save = () => {
+    setBusy("save");
+    setFailure(null);
+    const sandboxRestarts = restarts && !driver.capabilities.stop;
+    editComputer(computer.id, {
       ...(renamed ? { name: draft.name.trim() } : {}),
       ...(relabelled && typeof labels !== "string" ? { labels } : {}),
       ...(changed.length > 0 || idleChanged ? { options: {
-        ...Object.fromEntries(changed.map((o) => [o.key, draft.options[o.key]])),
+        ...Object.fromEntries(changed.map((o) => [o.key, o.type === "secret"
+          ? draft.vars.map((v) => ({ name: v.name.trim(), ...(v.value !== "" && { value: v.value }), secret: v.secret }))
+          : sent(o, draft.options[o.key] ?? "")])),
         ...(idleChanged ? { idleStopMinutes: draft.idle } : {}),
       } } : {}),
-    });
-    setDraft(draftOf(saved));
-    return saved;
-  });
+    }).then((saved) => {
+      onComputer(saved);
+      setDraft(draftOf(saved));
+      if (sandboxRestarts) void awaitCloudRestart(computer.id);
+    }, (e: unknown) => {
+      if (driver.capabilities.stop) return run(() => Promise.reject(e));
+      setFailure(e instanceof Error ? e.message : String(e));
+      return readComputer(computer.id).then(onComputer, () => {});
+    }).finally(() => setBusy(null));
+  };
 
   const running = status === "running" || status === "busy";
   const facts = (
@@ -180,6 +258,13 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       <p className="cc-lede">{driver.name}{computer.account ? ` · ${computer.account}` : ""}</p>
       {facts}
       {problem && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={problem} />}
+      {restart === "restarting" && <Status tone="neu" glyph={<Spinner size={16} />} title={`Restarting ${name}`} line="Waiting for Realm on it to answer." />}
+      {restart === "unreachable" && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`${name} didn't answer after restarting`}
+        line={`Realm on it did not answer within ${CLOUD_RESTART_LIMIT_MS / 60_000} minutes.`}
+        act={<button type="button" className="btn sm" onClick={() => void awaitCloudRestart(computer.id)}>Check again</button>} />}
+      {computer.identityChanged && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`Realm won't connect to ${name}: its host key changed`}
+        line="The key it offers is not the one Realm trusted, so Realm logs in to nothing there until you check it."
+        act={<button type="button" className="btn sm" onClick={onCheckKey}>Check the new key</button>} />}
       <UpdateRow computer={computer} />
       <div className={labelled ? "cc-two" : undefined}>
         <label className="cc-fld"><span className="cc-lb">Name</span>
@@ -192,26 +277,42 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       {changeable.map((o) => {
         const value = draft.options[o.key] ?? "";
         const isChanged = changed.includes(o);
+        const head = <span className="cc-lb">{o.type === "size" ? `${o.label}, GB` : o.label}{isChanged && <span className="cc-hint">· changed</span>}</span>;
+        const set = (text: string) => setDraft({ ...draft, options: { ...draft.options, [o.key]: text } });
+        const describedBy = problems[o.key] === undefined ? undefined : `${problemId}-${o.key}`;
+        const said = describedBy && <p id={describedBy} className="cc-quiet" data-tone="bad" role="alert">{problems[o.key]}</p>;
+        if (o.type === "secret") return <Variables key={o.key} label={head} vars={draft.vars} problem={said} describedBy={describedBy} onVar={setVar} onVars={(vars) => setDraft({ ...draft, vars })} />;
+        // A duration it was given that the list does not offer is still its own.
+        const choices = o.choices && o.type === "duration" && !o.choices.some((c) => c.value === value) ? [...o.choices, { value, label: value }] : o.choices;
         return (
-          <label key={o.key} className="cc-fld"><span className="cc-lb">{o.label}{isChanged && <span className="cc-hint">· changed</span>}</span>
-            {o.choices ? (
+          <div key={o.key} className="cc-fld"><label className="cc-fld">{head}
+            {choices && (o.type === "choice" || o.type === "duration") ? (
               <span className="cc-selwrap">
-                <select className="cc-inp" value={value} onChange={(e) => setDraft({ ...draft, options: { ...draft.options, [o.key]: e.target.value } })}>
-                  {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                <select className="cc-inp" value={value} onChange={(e) => set(e.target.value)}>
+                  {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
                 <Icon name="chevronDown" size={16} />
               </span>
+            ) : o.type === "size" ? (
+              <input className="cc-inp" type="number" min={Number(computer.options[o.key])} step={1} value={value} aria-invalid={describedBy !== undefined || undefined} aria-describedby={describedBy} onChange={(e) => set(e.target.value)} />
+            ) : o.type === "date" ? (
+              <input className="cc-inp" type="date" value={value} onChange={(e) => set(e.target.value)} />
             ) : (
-              <input className="cc-inp" value={value} onChange={(e) => setDraft({ ...draft, options: { ...draft.options, [o.key]: e.target.value } })} />
+              <>
+                <input className="cc-inp" value={value} spellCheck={false} list={choices ? `${o.key}-choices` : undefined} onChange={(e) => set(e.target.value)} />
+                {choices && <datalist id={`${o.key}-choices`}>{choices.map((c) => <option key={c.value} value={c.value} />)}</datalist>}
+              </>
             )}
-          </label>
+          </label>{said}</div>
         );
       })}
       {idleOption && <IdleStopRow option={idleOption} minutes={draft.idle} changed={idleChanged} onChange={(idle) => setDraft({ ...draft, idle })}
         disabled={computer.setup !== "ready" ? `Update Realm on ${name} first to change when it stops itself.`
           : status === "running" ? undefined : `Start ${name} to change when it stops itself.`} />}
       {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`}
-        line={driver.capabilities.stop ? "Realm stops it, changes it and starts it again, and not while a turn runs there. Files on its disk stay." : "A running turn stops, and files on its disk stay."} />}
+        line={driver.capabilities.stop ? "Realm stops it, changes it and starts it again, and not while a turn runs there. Files on its disk stay."
+          : `Changing its ${restartWords} restarts it. Save is refused while a turn is running there. Files on its volume stay.${lost}`} />}
+      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="Save didn't finish" line={failure} />}
       {fixed.length > 0 && (
         <div className="cc-rorow">
           {fixed.map((f) => <span key={f.label}>{f.label} <b>{f.value}</b></span>)}
@@ -234,10 +335,41 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
         : status === "stopped" ? <>Stopped, only its disk bills: <b>about {usd(computer.price.perMonthStopped)} a month</b>.</>
         : restarts ? "" : <><b>About {usd(computer.price.perHour)} an hour</b> while on.</>}</span>
       <button type="button" className="btn lg ghost" onClick={onClose}>Cancel</button>
-      <button type="button" className="btn lg primary" disabled={!dirty || typeof labels === "string" || busy !== null} onClick={save}>
+      <button type="button" className="btn lg primary" disabled={!dirty || typeof labels === "string" || fieldProblem || busy !== null} onClick={save}>
         {busy === "save" && <Spinner size={14} />}{restarts ? "Save and restart" : "Save"}
       </button>
     </>} />
+  );
+}
+
+/**
+ * A sandbox's variables. One it has shows its name and no value: Realm keeps none, so a value left
+ * empty stays as it is on Blaxel and is not sent. Whether one is secret changes with a new value.
+ */
+function Variables({ label, vars, problem, describedBy, onVar, onVars }: {
+  label: ReactNode; vars: Var[]; problem: ReactNode; describedBy: string | undefined; onVar: (i: number, patch: Partial<Var>) => void; onVars: (vars: Var[]) => void;
+}) {
+  // The new variable's own field that the problem is about.
+  const flag = (bad: boolean) => (describedBy !== undefined && bad ? { "aria-invalid": true, "aria-describedby": describedBy } : {});
+  return (
+    <div className="cc-fld" role="group" aria-label="Variables" aria-describedby={describedBy}>{label}
+      {vars.map((v, i) => (
+        <div key={i} className="blaxel-pair">
+          <input className="cc-inp" aria-label={`Variable ${i + 1} name`} value={v.name} placeholder="NAME" spellCheck={false}
+            readOnly={v.had} data-ro={v.had ? "" : undefined} {...flag(!v.had && (v.name.trim() === "" || isRealmVariable(v.name)))} onChange={(e) => onVar(i, { name: e.target.value })} />
+          <input className="cc-inp" aria-label={`Variable ${i + 1} value`} type={v.secret ? "password" : "text"} value={v.value}
+            placeholder={v.had ? "Unchanged" : "value"} spellCheck={false} autoComplete="off" {...flag(!v.had && v.value === "" && !isRealmVariable(v.name))} onChange={(e) => onVar(i, { value: e.target.value })} />
+          <label className="blaxel-secret" title={v.had && v.value === "" ? "Give it a new value to change this" : "Kept secret on the sandbox"}>
+            <input type="checkbox" className="checkbox" checked={v.secret} disabled={v.had && v.value === ""}
+              onChange={(e) => onVar(i, { secret: e.target.checked })} />Secret
+          </label>
+          <button type="button" className="icon-btn" aria-label={`Remove variable ${i + 1}`} title="Remove"
+            onClick={() => onVars(vars.filter((_, j) => j !== i))}><Icon name="close" size={12} /></button>
+        </div>
+      ))}
+      {problem}
+      <p className="cc-linkline"><button type="button" className="cc-link" onClick={() => onVars([...vars, { name: "", value: "", secret: false, had: false }])}>Add a variable</button></p>
+    </div>
   );
 }
 
@@ -267,6 +399,72 @@ function UpdateRow({ computer }: { computer: ComputerState }) {
     row = <Status tone="neu" glyph={<Spinner size={16} />} title={`Updating Realm on ${computer.name}`} line="It waits until no turn is running there." act={log} />;
   }
   return row;
+}
+
+/** Each key type with its trusted and offered fingerprints, side by side. */
+function pairs(check: HostKeyCheck): { type: string; trusted: string | null; offered: string | null }[] {
+  const types = [...new Set([...check.offered, ...check.trusted].map((k) => k.type))];
+  const of = (keys: HostKey[], type: string) => keys.find((k) => k.type === type)?.fingerprint ?? null;
+  return types.map((type) => ({ type, trusted: of(check.trusted, type), offered: of(check.offered, type) }));
+}
+
+/**
+ * Check the new key, in the window's place: the key Realm trusted and the one the computer offers now,
+ * whole, and what a changed key can mean. Trusting is its own button, never the default and never
+ * pressed by Return, and pins exactly the keys shown here; Cancel changes nothing.
+ */
+function HostKeyStep({ computer, onCancel, onTrusted }: { computer: ComputerState; onCancel: () => void; onTrusted: () => void }) {
+  const checkHostKey = useApp((s) => s.checkHostKey);
+  const trustHostKey = useApp((s) => s.trustHostKey);
+  const [check, setCheck] = useState<HostKeyCheck | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [trusting, setTrusting] = useState(false);
+  const read = () => {
+    setCheck(null);
+    setFailure(null);
+    checkHostKey(computer.id).then(setCheck, (e: unknown) => setFailure(e instanceof Error ? e.message : String(e)));
+  };
+  useEffect(read, [computer.id, checkHostKey]);
+  const trust = () => {
+    if (!check) return;
+    setTrusting(true);
+    setFailure(null);
+    trustHostKey(computer.id, check.offered.map((k) => k.line)).then(onTrusted, (e: unknown) => {
+      setFailure(e instanceof Error ? e.message : String(e));
+      setTrusting(false);
+    });
+  };
+  const provider = computer.driver.name;
+  return (
+    <Frame title="Check the new key" mark={<HostMark logo={computer.driver.logo} size={22} />} onCancel={onCancel} body={<>
+      <p className="cc-body-line">{computer.name} offers a host key that is not the one Realm trusted. It may have been rebuilt or reinstalled, or something else may be answering at its address.</p>
+      {check?.provider === "mismatch" && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`${provider} shows a different key for this machine`}
+        line="Something other than your machine may be answering at its address. Don't trust this key." />}
+      {check?.provider === "match" && <Status tone="ok" glyph={<Icon name="checkCircle" size={18} />} title={`${provider} shows the same key for this machine`}
+        line="The new key is the one your provider shows. It is still yours to trust." />}
+      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={failure}
+        act={check === null ? <button type="button" className="btn sm" onClick={read}>Check again</button> : undefined} />}
+      {check === null && failure === null && <Status tone="neu" glyph={<Spinner size={16} />} title={`Reading the key ${computer.name} offers…`} line="Realm only asks for its key, and logs in to nothing." />}
+      {check && (
+        <div className="cc-keys">
+          {pairs(check).map((p) => (
+            <div key={p.type}>
+              <span className="cc-k">{p.type}</span>
+              <span className="cc-keyrow"><span className="cc-k">Trusted</span><code>{p.trusted ?? "None"}</code></span>
+              <span className="cc-keyrow"><span className="cc-k">Offered now</span><code>{p.offered ?? "None"}</code></span>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="cc-quiet cc-advice">Trust it only if you know why it changed. Ask whoever runs {computer.name}, or compare it with the key the computer shows itself.</p>
+    </>} foot={<>
+      <span className="cc-price" />
+      <button type="button" className="btn lg ghost" onClick={onCancel}>Cancel</button>
+      <button type="button" className="btn lg" data-no-agent="host-key" disabled={check === null || trusting} onClick={trust}>
+        {trusting && <Spinner size={14} />}Trust this key
+      </button>
+    </>} />
+  );
 }
 
 /** What a Remove that stopped short leaves: the machine may still bill, and its provider's page says.
