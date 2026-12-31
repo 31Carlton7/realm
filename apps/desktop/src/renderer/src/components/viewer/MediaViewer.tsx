@@ -5,12 +5,15 @@ import { basenameOf, formatAttachmentSize, isOpenableArtifact, isOpenablePath } 
 import { useApp } from "../../state/store";
 import { type FileProvenance, type ViewerState } from "../../state/viewer";
 import { Menu, type MenuItem } from "../Menu";
+import { FileInfo, getInfoItem } from "../FileInfo";
 import { SpaceTile } from "../SpaceIcon";
 import { canQuickLook, canShare, quickLook, shareFile } from "../file-actions";
 import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
 import { ViewerChat } from "./ViewerChat";
 import { ViewerStage, typingIn } from "./ViewerStage";
+import { emptyPrompter } from "../../panes/session/ComposerInput";
 import { FileManagerMark } from "../FileManagerMark";
+import { useFreshFile } from "./fresh-version";
 
 /** What main said about the file on show. `null` is "not there"; facts of null are a renderer with no
  *  bridge to ask, which shows the file rather than calling it gone. */
@@ -54,7 +57,7 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
     return () => { delete document.body.dataset["mediaViewer"]; };
   }, []);
   useEffect(() => {
-    (ref.current?.querySelector<HTMLElement>("textarea.composer-input") ?? ref.current)?.focus();
+    (ref.current?.querySelector<HTMLElement>(".composer-input") ?? ref.current)?.focus();
     // A playing video goes on playing behind an overlay, and its sound does not care that it cannot be seen.
     for (const v of Array.from(document.querySelectorAll<HTMLVideoElement>(".app video"))) v.pause();
     const back = opener.current;
@@ -101,8 +104,7 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
          caret, the scrubber seeks. The prompter starts empty and focused, so from the first frame they
          walk — and stop the moment there is a word to edit. */
       const t = e.target;
-      const emptyPrompter = t instanceof HTMLTextAreaElement && t.value === "" && t.closest(".media-viewer-chat") !== null;
-      if (typingIn(t) && !emptyPrompter) return;
+      if (typingIn(t) && !(emptyPrompter(t) && t.closest(".media-viewer-chat"))) return;
       // A video with the keyboard seeks with them, as every player does; the step buttons still walk.
       if (t instanceof Element && t.closest(".video-player")) return;
       e.preventDefault();
@@ -112,11 +114,13 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [closeViewer, stepViewer, setViewerMarks]);
 
-  /* What is on disk, asked again whenever a turn of the exchange ends: an agent rewriting the file in
-     place moves its modification time, and that is the version the stage reads. */
+  /* What is on disk, looked at every second and whenever a turn of the exchange ends. The stage keeps
+     the version it opened: a newer one waits behind "Refresh for latest", so the file never changes
+     under the person reading it (the owner, 12-29). */
   const [beat, setBeat] = useState(0);
   const settled = useCallback(() => setBeat((n) => n + 1), []);
-  const facts = useFacts(file.path, beat);
+  const fresh = useFreshFile(file.path, beat);
+  const facts: Facts | undefined = fresh.shown;
   // A picture's pixels, known once it has loaded; the head says them beside its size on disk.
   const [pixels, setPixels] = useState<{ path: string; w: number; h: number } | null>(null);
 
@@ -143,6 +147,7 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
       <ViewerHead viewer={viewer} facts={facts} pixels={pixels?.path === file.path ? pixels : null} onClose={closeViewer} />
       <div ref={body} className="media-viewer-body">
         <div className="media-viewer-stagewrap">
+          {fresh.newer && <RefreshPill onRefresh={fresh.refresh} onDismiss={fresh.dismiss} />}
           {facts !== undefined && (
             <ViewerStage key={file.path} file={file} gone={facts === null} version={facts?.mtimeMs ?? null} onBackdrop={closeViewer}
               onNatural={(size) => setPixels({ path: file.path, ...size })} />
@@ -180,20 +185,20 @@ function ViewerCrumb({ viewer, name }: { viewer: ViewerState; name: string }) {
   );
 }
 
-/** The file's size and modification time, or null when it is not on disk. Undefined while asked:
- *  collapsing that into null would flash "no longer on disk" over every file for one stat. */
-function useFacts(path: string, beat: number): Facts | undefined {
-  const [facts, setFacts] = useState<{ path: string; facts: Facts } | null>(null);
-  useEffect(() => {
-    let live = true;
-    const stat = window.realm?.files?.stat;
-    if (!stat) { setFacts({ path, facts: { size: null, mtimeMs: null } }); return; }
-    void stat(path).catch(() => null).then((s) => {
-      if (live) setFacts({ path, facts: s ? { size: s.size, mtimeMs: s.mtimeMs } : null });
-    });
-    return () => { live = false; };
-  }, [path, beat]);
-  return facts && facts.path === path ? facts.facts : undefined;
+/** A newer version of the open file is on disk: a pill floating at the top of the stage, which puts
+ *  it on the stage, and a × that leaves the version shown and puts the pill away until the next change.
+ *  It stands over the file the way the prompter does, so it takes the prompter's lift. */
+function RefreshPill({ onRefresh, onDismiss }: { onRefresh: () => void; onDismiss: () => void }) {
+  return (
+    <div className="media-viewer-fresh" role="status">
+      <button type="button" className="media-viewer-fresh-go" onClick={onRefresh} title="Show the version on disk now">
+        <Icon name="reload" size={14} />Refresh for latest
+      </button>
+      <button type="button" className="icon-btn media-viewer-fresh-x" aria-label="Keep this version" title="Keep this version" onClick={onDismiss}>
+        <Icon name="close" size={12} />
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -218,6 +223,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
   const homeId = [file.from?.sessionId, viewer.sessionId, viewer.started].find((id) => id && sessions[id]);
   const environmentId = homeId ? sessions[homeId]!.environmentId ?? null : null;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [info, setInfo] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
 
   const gone = facts === null;
@@ -229,6 +235,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
   const toApp = () => { void window.realm?.openAttachment?.(file.path); };
 
   const items: MenuItem[] = [
+    getInfoItem(() => setInfo(true)),
     ...(canQuickLook() ? [{ label: "Quick Look", kbd: "Space", onSelect: () => quickLook(file.path) } as MenuItem] : []),
     ...(canShare() ? [{ label: "Share…", noAgent: "share", onSelect: () => shareFile(file.path, more.current) } as MenuItem] : []),
     ...(canQuickLook() || canShare() ? [{ kind: "separator" } as MenuItem] : []),
@@ -284,7 +291,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
               <Icon name="settingsImport" size={16} />
             </button>
             <button ref={more} type="button" className="icon-btn" aria-label="More actions" title="More actions"
-              aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+              aria-haspopup="menu" aria-expanded={menuOpen || info} onClick={() => { setInfo(false); setMenuOpen(true); }}>
               <Icon name="more" size={16} />
             </button>
           </>
@@ -295,6 +302,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
         </button>
       </div>
       {menuOpen && <Menu items={items} anchorRef={more} align="right" onClose={() => setMenuOpen(false)} label={name} />}
+      {info && !gone && <FileInfo key={file.path} path={file.path} anchorRef={more} pixels={pixels} onClose={() => setInfo(false)} />}
     </header>
   );
 }

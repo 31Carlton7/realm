@@ -46,6 +46,7 @@ import { capabilities } from "../../platform";
 import { visibleAgentsSession } from "../../state/view-room";
 import { FindBar } from "../../find/FindBar";
 import { HomeGroups } from "../../components/home/HomeGroups";
+import { ToolThumbOpen } from "./ToolThumbs";
 
 /** Stable empty array: a fresh `[]` from the selector on every render makes useSyncExternalStore
  *  re-render (and warn) forever. */
@@ -217,10 +218,20 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
   const run = useApp((s) => s.run);
   const openSheet = useApp((s) => s.openSheet);
   const moveTargets = useMoveTargets(item);
+  const started = useApp((s) => (s.sessions[item.refId]?.lastEventSeq ?? 0) > 0 || (s.transcripts[item.refId]?.lastSeq ?? 0) > 0);
+  const openSideChat = useApp((s) => s.openSideChat);
+  const forkSessionNow = useApp((s) => s.forkSessionNow);
   return useMemo(() => {
     if (item.kind !== "session") return [];
     /* Beside Rename: like it, an act on the session itself rather than on the pane showing it. */
     const share: MenuItem = { label: "Share as web page…", icon: <Icon name="browser" size={14} />, noAgent: "session share", onSelect: () => shareSession(item.refId) };
+    /* Both carry the conversation so far, so before the first message there is nothing to carry. */
+    const branch: MenuItem[] = started ? [
+      { label: "Side chat", icon: <Icon name="comment" size={14} />, title: "Ask about this session beside it, starting in Plan",
+        onSelect: () => run(() => openSideChat(item.refId)) },
+      { label: "Fork", icon: <Icon name="fork" size={14} />, title: "A new session in a new worktree, at this session's files as they are now",
+        onSelect: () => run(() => forkSessionNow(item.refId)) },
+    ] : [];
     /* Three rows that act as one choice, fenced off as a group, the one in force ticked. */
     const views = SESSION_VIEWS.map((v): MenuItem => ({ label: SESSION_VIEW_COPY.options[v], icon: <Icon name={VIEW_ICONS[v]} size={14} />,
       checked: view === v, onSelect: () => run(() => setSessionView(item.refId, v)) }));
@@ -231,12 +242,13 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
           newWorktree: () => openSheet({ kind: "move-session", sessionId: item.refId, to: { kind: "worktree" } }) }) }]
       : [];
     const overflow = actions.slice(keep);
-    if (overflow.length === 0) return [share, ...move, { kind: "separator" }, ...views];
+    if (overflow.length === 0) return [share, ...move, ...branch, { kind: "separator" }, ...views];
     /* Fenced on both sides: these are the bar's cluster, continued, and without the leading rule they
        read as a continuation of the views instead. */
     return [
       share,
       ...move,
+      ...branch,
       { kind: "separator" },
       ...views,
       { kind: "separator" },
@@ -249,7 +261,7 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
       })),
       { kind: "separator" },
     ];
-  }, [actions, keep, item.kind, item.refId, shareSession, view, setSessionView, run, moveTargets, openSheet]);
+  }, [actions, keep, item.kind, item.refId, shareSession, view, setSessionView, run, moveTargets, openSheet, started, openSideChat, forkSessionNow]);
 }
 
 /**
@@ -263,6 +275,29 @@ function PeekBar({ spaceName, elsewhere, onOpen }: { spaceName: string; elsewher
       <span className="peek-where"><Icon name="peek" size={14} /><span className="peek-where-text">{elsewhere ? `Peek · ${spaceName}` : "Peek"}</span></span>
       <button type="button" className="btn" onClick={onOpen}
         title={elsewhere ? `Switches to ${spaceName} and opens it there` : "Keeps it as a tab here"}>Open session</button>
+    </div>
+  );
+}
+
+/**
+ * A side chat's head: whose side chat it is, and Add to chat, which puts this side chat into that
+ * session's prompter as a chip. The person still decides what to send with it.
+ */
+function SideChatHead({ sessionId, sourceId }: { sessionId: string; sourceId: string }) {
+  const source = useApp((s) => s.sessions[sourceId]);
+  const self = useApp((s) => s.sessions[sessionId]);
+  const added = useApp((s) => s.draftSessionRefs[sourceId]?.some((r) => r.sessionId === sessionId) ?? false);
+  const addSessionRef = useApp((s) => s.addSessionRef);
+  return (
+    <div className="side-chat-head" role="group" aria-label="Side chat">
+      <span className="peek-where"><Icon name="comment" size={14} /><span className="peek-where-text">{source ? `Side chat of ${source.title}` : "Side chat"}</span></span>
+      {source && self && (
+        <button type="button" className="btn" disabled={added}
+          title={added ? `In ${source.title}'s prompter` : `Puts this side chat in ${source.title}'s prompter, to send when you choose`}
+          onClick={() => addSessionRef(sourceId, { sessionId, title: self.title, agent: self.agentKind })}>
+          {added ? "Added" : "Add to chat"}
+        </button>
+      )}
     </div>
   );
 }
@@ -375,6 +410,10 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const readTo = entry?.lastSeq ?? 0;
   const windowActive = useApp((s) => s.windowActive);
   useEffect(() => { if (focused && windowActive && readTo > 0) void run(() => markSessionSeen(id)); }, [focused, windowActive, readTo, id, markSessionSeen, run]);
+  /* "Mark as unread" on a session being looked at holds it unread until the person leaves it: the pane
+     losing the keyboard, closing, or this one showing another session. Coming back reads it as usual. */
+  const releaseUnreadHold = useApp((s) => s.releaseUnreadHold);
+  useEffect(() => () => releaseUnreadHold(id), [id, focused, releaseUnreadHold]);
   // Store-owned, keyed by session id (A-M9): layout reshapes/remounts never lose typed text, and a
   // suggestion chip in the empty state can fill the draft without sending it. The pane only WRITES it;
   // the composer reads it (`DraftedComposer`), so a keystroke re-renders the composer and not this.
@@ -553,6 +592,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const exportSession = useApp((s) => s.exportSession);
   const shareSession = useApp((s) => s.shareSession);
   const submitKey = useApp((s) => s.submitKey);
+  const formatAsYouType = useApp((s) => s.formatAsYouType);
   const easterEggs = useApp((s) => s.easterEggs);
   const [sends, setSends] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<{ block: UserBlock; after: number } | null>(null);
@@ -586,6 +626,11 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const openFileAt = useCallback((path: string, line: number | null) => { run(() => openDocumentPath(path, ownEnvironmentId, null, { line: line ?? undefined, beside: { sessionId: id } })); },
     [run, openDocumentPath, ownEnvironmentId, id]);
   const checkout = useMemo(() => (checkoutRoot ? { root: checkoutRoot, onOpen: openFileAt } : null), [checkoutRoot, openFileAt]);
+  /* A read's thumbnail opens its file where a reply's picture does. None on another computer, whose
+     files this Mac cannot draw, and none in Terminal view, which prints what a terminal would. */
+  const toolThumbnails = useApp((s) => s.toolThumbnails);
+  const thumbsHere = toolThumbnails && (session?.host ?? LOCAL_HOST) === LOCAL_HOST && view !== "terminal";
+  const openThumb = useMemo(() => (thumbsHere ? (path: string) => openFileAt(path, null) : null), [thumbsHere, openFileAt]);
   /* The edit cards' half: every checkpoint in this checkout (whether a turn's Undo is honest), the
      turn's own diff for Review, and Undo through the checkpoint restore's own confirmation. */
   const envCheckpoints = useApp((s) => (ownEnvironmentId ? s.envCheckpoints[ownEnvironmentId] : undefined));
@@ -891,6 +936,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       {/* The first session shows the background Make it yours left, as every new session does. */}
       {!peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
       <FindBar itemId={item.id} sessionId={id} spaceId={session.spaceId} paneRef={paneRef} />
+      {session.dispatchedBy?.kind === "side_chat" && session.dispatchedBy.sessionId && <SideChatHead sessionId={id} sourceId={session.dispatchedBy.sessionId} />}
+      <ToolThumbOpen.Provider value={openThumb}>
       <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
@@ -920,6 +967,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onCancelMove={peek ? undefined : () => run(() => cancelSessionMove(id))}
         face={view === "terminal" ? "terminal" : "chat"} terminalHead={terminalHead}
         afterMessages={heldForHost && heldForHost.sends.length > 0 ? <HeldSends sends={heldForHost.sends} /> : undefined} />
+      </ToolThumbOpen.Provider>
       {peek
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
@@ -1001,7 +1049,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             connectors={connectors} onConnectorsOpened={() => run(() => refreshConnectors(session.spaceId))}
             onAddFolder={() => run(() => attachFoldersFromPicker(id))}
             onManageConnections={() => openSpacePage(session.spaceId, "connections")}
-            submitKey={submitKey}
+            submitKey={submitKey} formatAsYouType={formatAsYouType}
             eggs={easterEggs}
             hero={hero} workingSince={visible ? transcript.run?.startedAt ?? null : null} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceColor={space?.color} place={place}
             promptHint={waitingOnGroup || repliedAfterResults ? null : hint} usage={transcript.usage} slashCommands={slashCommands}

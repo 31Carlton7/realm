@@ -1,12 +1,11 @@
 import { Icon, TeammateIcon } from "@realm/ui";
 import { Fragment, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, type ChipRun, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
+import { type ChipRun, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
 import { AccessLine } from "./AccessLine";
 import { DesignEditLines } from "./DesignEditLines";
 import { SpaceMadeLine } from "./SpaceMadeLine";
 import { AttachmentTile } from "./AttachmentTile";
 import { UserTabs } from "./TabCards";
-import { fileMark } from "./mention-sources";
 import { CommandCopy } from "../../components/CommandCopy";
 import { rpc } from "../../rpc/client";
 import { useAppStoreMaybe, type AppState, type PermissionDecision } from "../../state/store";
@@ -23,11 +22,14 @@ import { AnsweredQuestion } from "./QuestionCard";
 import { ToolChanges } from "./rich/ToolViews";
 import { AgentViewMessage } from "./rich/ui-block-md";
 import { DrawnToolSteps, ToolCard, ToolCwd, ToolGroup, ToolWaiting, SubagentToolLedger } from "./ToolCard";
+import { ThoughtBlock } from "./ThoughtBlock";
+import { joinThoughts, withItsThought, type Joined } from "./thought-items";
 import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard, delegationGroupSize, type GroupCardActions } from "./DelegationGroupCard";
 import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
-import { NO_HANDLES, TeammateMentions, teammateHandles } from "./teammate-mentions";
+import { NO_HANDLES, TeammateMentions, sameMark, teammateHandles } from "./teammate-mentions";
+import { markUserTokens, tokenRun } from "./user-text";
 import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
 import { blockKey, creditOf, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type PendingPermission, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
@@ -39,6 +41,7 @@ import { turnEdits, undoOffer, type TurnEdits } from "./turn-edits";
 import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
+import { Finding, Fold, useFinding } from "../../find/fold";
 import { useEnterTracker } from "./transcript-enter";
 import { TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
@@ -57,6 +60,7 @@ import { useLeavingRequests } from "./leaving-requests";
 import { skipRowsWhileWidthMoves, type WidthSkip } from "./width-skip";
 import { isPermissionCard } from "./PendingRequest";
 import { followHold } from "./follow-hold";
+import { mergeBackNote, type MergeBackNote } from "./merge-back";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
 const permKey = (requestId: string) => `perm:${requestId}`;
@@ -98,7 +102,7 @@ export function windowStart(blocks: readonly Block[], want = WINDOW_BLOCKS, end 
   if (end <= want) return 0;
   const cut = end - want;
   for (let i = cut; i >= Math.max(0, cut - snap); i--) if (blocks[i]!.kind === "user") return i;
-  return cut;
+  return withItsThought(blocks, cut);
 }
 /** A turn's edit card, keyed off the run line it sits above. */
 const editKey = (runKey: string) => `edit:${runKey}`;
@@ -108,19 +112,6 @@ const inCardOrder = (c: TurnChanges, card: TurnEdits): TurnChanges => {
   const byPath = new Map(c.files.map((f) => [f.path, f]));
   return { ...c, files: card.files.map((f) => byPath.get(f.shown)).filter((f): f is TurnChanges["files"][number] => f !== undefined) };
 };
-
-/** `live` is a block the agent may still be writing: the last thing in a turn that is running. Any
- *  other says it in the past tense — an interrupted turn's open block read "Thinking…" between two
- *  finished runs, an ellipsis promising more from a turn that had long since stopped. */
-function Thinking({ text, enter, live }: { text: string; enter?: boolean; live: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="msg-thinking" data-enter={enter || undefined}>
-      <button className="thinking-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="idea" size={12} /><span>{live ? "Thinking…" : "Thought"}</span></button>
-      {open && <Markdown text={text} className="thinking-body" />}
-    </div>
-  );
-}
 
 /**
  * What a settled turn's line says about it. The run's own verb in the past tense — "Simmered for 4s"
@@ -181,16 +172,9 @@ function GoalTurn({ kind, text }: { kind: "continuation" | "budget"; text: strin
         {goalTurnLabel(kind)}
         <Icon name="chevronRight" size={12} className="msg-goal-caret" />
       </button>
-      {open && <div className="msg-user msg-goal-prompt">{text}</div>}
+      <Fold open={open} onOpen={() => setOpen(true)}><div className="msg-user msg-goal-prompt">{text}</div></Fold>
     </>
   );
-}
-
-/** What a named thing's chip says under the pointer: where the file is, what the app mention did. */
-function refTitle(ref: MentionRef): string {
-  if (ref.kind === "role") return ref.childId ? `${ref.label} — started as this session's sub-agent` : `${ref.label} — not started${ref.refused ? `: ${ref.refused}` : ""}`;
-  if (ref.kind === "agent") return ref.delivered ? `${ref.label} — passed this message too` : `${ref.label} — not passed on${ref.refused ? `: ${ref.refused}` : ""}`;
-  return ref.kind === "app" ? `${ref.name} — computer use for this session (${ref.bundleId})` : ref.path;
 }
 
 /** What a click on a token opens, or null when it names nothing that can be opened: a picked page
@@ -217,12 +201,25 @@ function useTokenOpen(onOpenSubagent: ((childId: string) => void) | undefined) {
 
 /** A token in the log. With somewhere to go it is a link there, opened by a click or Return; without,
  *  it is only its tone. */
-function Token({ open, children, ...attrs }: { open: (() => void) | null; children: ReactNode; title?: string;
-  "data-kind": string; "data-service"?: string; "data-ref"?: string }) {
+function Token({ open, children, ...attrs }: { open: (() => void) | null; children: ReactNode; title?: string; "data-kind": string }) {
   if (!open) return <span className="msg-token" {...attrs}>{children}</span>;
   return (
     <span className="msg-token" {...attrs} role="link" tabIndex={0} onClick={open}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); open(); } }}>{children}</span>
+  );
+}
+
+/** A fork's or side chat's result brought back: one line, which unfolds to the whole note. */
+function MergeBackTurn({ note }: { note: MergeBackNote }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="msg-user-from msg-goal-turn msg-merge-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="msg-merge-text">From {note.what} {note.title}: {note.firstLine}</span>
+        <Icon name="chevronRight" size={12} className="msg-goal-caret" />
+      </button>
+      {open && <div className="msg-user msg-goal-prompt" data-selectable>{note.note}</div>}
+    </>
   );
 }
 
@@ -238,53 +235,37 @@ function AskerToken({ from }: { from: { sessionId: string; title: string } }) {
 }
 
 /**
- * A user message's text, with what it names drawn as tokens.
+ * A user message's text, rendered as markdown with what it names drawn as tokens.
  *
  * A token is the prompter's chip at rest: its mark and its name in the accent ink, a weight up from
  * the words round it, and no fill (the owner, 12-05). One that points somewhere is a link to it, and
  * its name underlines under the pointer or the keyboard; one that does not is only its tone.
  *
- * The runs between tokens stay PLAIN TEXT, not markdown: the transcript's job is to show what the user
- * typed, markers and all, and parsing it would change the words in the record. `chipRuns` partitions
- * rather than rewrites, which is what makes drawing them safe at all.
+ * The text is drawn as a reply is: quotes, lists, code and links (the owner, 12-29: a sent quote
+ * read as raw `>` and `**`). It was plain text with its markers showing, to show the words in the
+ * record unchanged; the record still is: Copy and Quote take the text as typed, and the agent was sent
+ * exactly that. Line breaks are kept and a tag typed is shown as typed, since nobody writes either
+ * meaning it to vanish. Tokens are found in the rendered text, never inside code or a link.
  *
  * A mention is recognised against the LIVE library, exactly as the composer recognises it, so a skill
  * deleted since the message was sent goes back to being the `@name` the user typed — which is also
  * what the agent was told, the server having failed to resolve it too.
  */
 function UserText({ text, mentionIds, refs, appIcons, onOpenSubagent }: { text: string; mentionIds: readonly string[]; refs?: readonly MentionRef[]; appIcons: Readonly<Record<string, string | null>>; onOpenSubagent?: (childId: string) => void }) {
-  const runs = useMemo(() => chipRuns(text, mentionIds), [text, mentionIds]);
   const byLabel = useMemo(() => new Map((refs ?? []).map((r) => [r.label, r])), [refs]);
+  const handles = useContext(TeammateMentions);
   const openerFor = useTokenOpen(onOpenSubagent);
-  return (
-    <div className="msg-user">
-      {runs.map((r, i) => {
-        if (!r.chip) return r.text;
-        // A named file or app rides an element's `@[…]` token; the message's own refs say which.
-        const ref = r.chip.kind === "element" ? byLabel.get(r.chip.label) ?? null : null;
-        const appIcon = ref?.kind === "app" ? appIcons[ref.path] : null;
-        const icon = r.chip.kind === "link" && r.chip.service ? LINK_SERVICE_META[r.chip.service].icon
-          : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
-          : r.chip.kind === "element" ? "target"
-          : r.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles";
-        const title = r.chip.kind === "link" ? r.chip.url : ref ? refTitle(ref) : r.text;
-        // Every token is an icon and a name: a skill's spark, a picked element's target, a link's app
-        // mark, a file's type, an app's own icon, @mac's Apple mark — the picture the composer drew
-        // before send. A mention shows the characters the user typed, `@` included; an element shows
-        // its label alone, because `@[` and `]` are delimiters, and the whole token stays on the title.
-        const body = <>
-          {appIcon
-            ? <img src={appIcon} alt="" className="msg-token-mark msg-token-app" draggable={false} />
-            : <Icon name={icon} size={12} className="msg-token-mark" />}
-          <span className="msg-token-name">{r.chip.kind === "mention" ? r.text : r.chip.label}</span>
-        </>;
-        const attrs = { "data-kind": r.chip.kind, "data-service": r.chip.service, "data-ref": ref?.kind, title };
-        // A link opens the way a link in a reply does: the anchor, which main hands to the browser.
-        if (r.chip.kind === "link") return <a key={i} className="msg-token" {...attrs} href={r.chip.url} target="_blank" rel="noopener noreferrer">{body}</a>;
-        return <Token key={i} {...attrs} open={openerFor(r, ref)}>{body}</Token>;
-      })}
-    </div>
-  );
+  const mark = useCallback((html: string) => markUserTokens(html, {
+    mentionIds, refs: byLabel, appIcons, handles, opens: (run, ref) => openerFor(run, ref) !== null,
+  }), [mentionIds, byLabel, appIcons, handles, openerFor]);
+  const openToken = useCallback((at: EventTarget) => {
+    const raw = at instanceof Element ? at.closest("[data-chip]")?.getAttribute("data-chip") : null;
+    const found = raw ? tokenRun(raw, { mentionIds, refs: byLabel }) : null;
+    const open = found && openerFor(found.run, found.ref);
+    open?.();
+    return !!open;
+  }, [mentionIds, byLabel, openerFor]);
+  return <Markdown className="msg-user" text={text} typed mark={mark} openToken={openToken} />;
 }
 
 /**
@@ -316,10 +297,10 @@ function UserAttachments({ attachments }: { attachments: readonly { path: string
  * strip that appeared, changed and disappeared as the sentence completed would be worse than one
  * that waits for the full stop.
  */
-const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks, place = null }: {
+const AssistantMessage = memo(function AssistantMessage({ text, streaming, seq, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks, place = null }: {
   /** The session and message this reply is, so a view in it keeps its state. */
   place?: { sessionId: string; messageId: string } | null;
-  text: string; streaming: boolean; enter: boolean; cwd: string | null;
+  text: string; streaming: boolean; seq?: number; enter: boolean; cwd: string | null;
   /** The checkout, for the files this message names — handed over only once it has finished, for
    *  the media strip's reason: half a path is a different path. */
   fileLinks?: FileLinkContext;
@@ -343,7 +324,7 @@ const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter
   return (
     // `data-enter` rides the ROW, not the prose: §6's entrance rule reaches `.transcript-col`'s
     // direct children only, and the message stopped being one the moment it grew a wrapper.
-    <div className="msg-assistant-row" data-enter={enter || undefined}
+    <div className="msg-assistant-row" data-seq={seq} data-enter={enter || undefined}
       data-hover-actions={(!actions && hover) || undefined}
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
       <AgentViewMessage.Provider value={viewPlace}>
@@ -382,13 +363,15 @@ function TeammateSender({ from, fyi, teammates }: { from: { title: string; teamm
   return <span className="msg-teammate-head">{t && <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}{fyi ? creditOf({ fyi: true }, from.title) : t?.name ?? from.title}</span>;
 }
 
+type ChatItems = Joined<ReturnType<typeof groupDelegationStarts>[number]>[];
+
 function renderTranscriptItems(
-  items: ReturnType<typeof groupDelegationStarts>, viewer: boolean,
-  render: (item: ReturnType<typeof groupDelegationStarts>[number], index: number) => ReactNode,
+  items: ChatItems, viewer: boolean,
+  render: (item: ChatItems[number], index: number) => ReactNode,
 ): ReactNode[] {
   const rendered: ReactNode[] = [];
   const isTool = (item: (typeof items)[number] | undefined) =>
-    item?.kind === "group" || (item?.kind === "block" && item.block.kind === "tool");
+    item?.kind === "group" || item?.kind === "thought" || (item?.kind === "block" && item.block.kind === "tool");
   for (let i = 0; i < items.length;) {
     const item = items[i]!;
     if (!isTool(item)) {
@@ -635,7 +618,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const handlesRef = useRef(NO_HANDLES);
   const handles = useMemo(() => {
     const next = face === "terminal" ? NO_HANDLES : teammateHandles(teammates), held = handlesRef.current;
-    const same = next.size === held.size && [...next].every(([handle, id]) => held.get(handle) === id);
+    const same = next.size === held.size && [...next].every(([handle, m]) => sameMark(held.get(handle), m));
     return same ? held : (handlesRef.current = next);
   }, [teammates, face]);
   /* The newest answer in the transcript — the only message that wears an action bar.
@@ -1064,6 +1047,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     const col = colRef.current, scroller = ref.current;
     if (!col || !scroller) return;
     seenWidth.current = scroller.clientWidth;
+    const followInset = () => {
+      if (visibleRef.current && atBottom.current && restore.current === null && !stopLanding.current) stick(scroller);
+    };
+    scroller.addEventListener("transcript-inset-change", followInset);
     const ro = new ResizeObserver(() => {
       const el = ref.current; if (!el) return;
       const widthMoved = el.clientWidth !== seenWidth.current;
@@ -1081,7 +1068,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     });
     ro.observe(col);
     ro.observe(scroller);
-    return () => ro.disconnect();
+    return () => {
+      scroller.removeEventListener("transcript-inset-change", followInset);
+      ro.disconnect();
+    };
   }, []);
   useLayoutEffect(() => {
     widthSkip.current = skipRowsWhileWidthMoves(ref.current!, colRef.current!, wrap.current, () => atBottom.current);
@@ -1093,6 +1083,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      under the prompter. Without the top end a message scrolling up to the bar arrives at a hard cut. */
   useEdgeBlur(ref, useDissolve(ref, "y", () => !!colRef.current?.querySelector(LEAVING_ROWS)));
   const wrap = useRef<HTMLDivElement>(null);
+  const finding = useFinding(wrap);
   // The reader's day, for choosing how each timestamp is said — never for what time it says.
   const now = useNow();
   /* What a bare file name in the prose may resolve to. Kept as the SAME set while its contents hold:
@@ -1126,6 +1117,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const quote = onQuote ? quoteText : undefined;
 
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
+  const chatItems = face === "chat" ? joinThoughts(transcriptItems) : [];
   const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
     if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
     const fork = turnEditing?.onFork;
@@ -1149,6 +1141,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
       <div className="transcript" ref={ref} onScroll={onScroll} onWheel={cancelLanding} onPointerDown={cancelLanding} onKeyDown={cancelLanding} role="log" aria-live="polite" aria-label="Transcript">
         <LeadSessionContext.Provider value={sessionId}>
         <div className="transcript-col" ref={colRef}>
+        <Finding.Provider value={finding}>
         <ToolCwd.Provider value={cwd}>
         <DrawnToolSteps.Provider value={drawnToolSteps.current}>
         <ToolChanges.Provider value={onOpenChanges ?? null}>
@@ -1167,7 +1160,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             retryable={(id) => delegationGroups.some((group) => group.id === id && group.status === "retry")}
             openError={openError} onContinueOn={onContinueOn} />
         </div>}
-        {face === "chat" && renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
+        {face === "chat" && renderTranscriptItems(chatItems, subagentLedger, (it, i) => {
           if (it.kind === "delegation-starts") {
             return (
               <details key={it.key} className="delegation-starts">
@@ -1184,11 +1177,15 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               </details>
             );
           }
+          /* The turn ended on this run when nothing but its closing line (or the error that ended
+             it) follows — no word from the agent, no further call. */
+          const next = chatItems[i + 1];
+          const endsTurn = !next || (next.kind === "block" && (next.block.kind === "run" || next.block.kind === "error"));
+          if (it.kind === "thought") {
+            return <ThoughtBlock key={it.key} text={it.block.text} steps={withEnter(it.steps, isEntering)} sessionStatus={sessionStatus}
+              endsTurn={endsTurn} enter={isEntering(it.key)} />;
+          }
           if (it.kind === "group") {
-            /* The turn ended on this run when nothing but its closing line (or the error that ended
-               it) follows — no word from the agent, no further call. */
-            const next = transcriptItems[i + 1];
-            const endsTurn = !next || (next.kind === "block" && (next.block.kind === "run" || next.block.kind === "error"));
             // The group container itself never animates in: when a run crosses the grouping
             // threshold the cards it swallows are already on screen, and wrapping them in a fresh
             // entrance would replay motion for items the reader has been watching.
@@ -1202,16 +1199,17 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               return <DelegationGroupCard key={key} group={b.group} {...cardActions} onOpen={onOpenSubagent && openFromCard}
                 onReply={onOpenSubagent && cardActions.onReply} onFile={onPath && stablePath} onRetry={retry ? retryFromCard : undefined} />;
             }
-            case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-enter={enter || undefined}>{brief.node}</div>;
+            case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-seq={b.seq} data-enter={enter || undefined}>{brief.node}</div>;
               // Another teammate's message is that teammate talking, so it stands on the agents' side
               // under its sender, as prose like any reply, never in the person's bubble.
               if (b.from?.teammateId) return (
-                <div key={key} className="msg-teammate-row" data-prompt={key} data-enter={enter || undefined}>
+                <div key={key} className="msg-teammate-row" data-prompt={key} data-seq={b.seq} data-enter={enter || undefined}>
                   <TeammateSender from={b.from} fyi={b.fyi} teammates={teammates} />
                   <Markdown className="msg-assistant" text={teammateWords(b.text)} onPath={onPath} files={fileLinks} />
                   <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
                     aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
                 </div>);
+              const merged = b.from ? mergeBackNote(b.text, b.from) : null;
               return (
               // Attachments sit ABOVE the bubble, not inside it (and not below): what was sent was a
               // stack of files with a note under it, and the tiles are the subject rather than a
@@ -1219,13 +1217,13 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // degenerate cases — an attachment-only message has no bubble to sit inside, and a long
               // message would otherwise push its own files off the bottom of the card.
               <Fragment key={key}>
-                <div className="msg-user-row" data-prompt={key} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
+                <div className="msg-user-row" data-prompt={key} data-seq={b.seq} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
                   data-scheduled={b.scheduled ? "" : undefined} data-spoken={b.spoken ? "" : undefined}>
                   {/* A question another session asked is NOT the user's words. Rendering it as a plain
                       user bubble would have the user believing they typed it — a lie by omission — so
                       the bubble is attributed and styled apart. The fenced text itself is left exactly
                       as the peer received it: the user should see what the agent was actually handed. */}
-                  {b.from && <span className="msg-user-from">{b.board ? creditOf(b, b.from.title) : <>{creditOf(b, "")}<AskerToken from={b.from} /></>}</span>}
+                  {b.from && !merged && <span className="msg-user-from">{b.board ? creditOf(b, b.from.title) : <>{creditOf(b, "")}<AskerToken from={b.from} /></>}</span>}
                   {/* A scheduled run's first message IS the person's words — the task's instructions — so
                       its bubble stays theirs; it is the clock that sent it, and the line above says so.
                       The note Realm added for the agent is under the pointer, not in the bubble. */}
@@ -1240,6 +1238,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       send that lost its words rather than one that carried only files. */}
                   {b.goal
                     ? <GoalTurn kind={b.goal} text={b.text} />
+                    : merged ? <MergeBackTurn note={merged} />
                     : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} onOpenSubagent={onOpenSubagent} />}
                   {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
                       which is why it takes focus: a time only a mouse can reveal is one a keyboard
@@ -1247,7 +1246,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   <div className="msg-user-meta">
                     <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
                       aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
-                    {b.text && !b.goal && <MessageActions text={b.text} hover onQuote={quote && (() => quote(b.text))} />}
+                    {b.text && !b.goal && <MessageActions text={merged?.note ?? b.text} hover onQuote={quote && (() => quote(merged?.note ?? b.text))} />}
                   </div>
                 </div>
                 {b.afterResults && <span className="delegation-transcript-note">
@@ -1259,14 +1258,14 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // The newest answer of a settled turn wears the bar; an earlier turn's closing answer with
               // no line to hold its Copy and Quote keeps them in a row shown to the pointer.
               const bar = settled && key === lastAssistantKey;
-              const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
+              const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} seq={b.seq} enter={enter} cwd={cwd}
                 actions={bar && !footerKey ? answerActions() : null} hover={!bar && closing.bare.has(key)} quote={quote} onPath={messagePath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} place={sessionId ? { sessionId, messageId: b.messageId } : null} />;
               return report && settled && key === lastAssistantKey
                 ? <ReportFold key={key} id={report.id} text={b.text} failed={report.failed} className="msg-report">{message}</ReportFold>
                 : message;
             }
-            case "thinking": return <Thinking key={key} text={b.text} enter={enter} live={busy && i === transcriptItems.length - 1} />;
+            case "thinking": return null;
             case "tool": return <ToolCard key={key} block={b} sessionStatus={sessionStatus} enter={enter} nested={withEnter(it.nested, isEntering)} />;
             case "plan": return <PlanCard key={key} text={b.text} steps={b.steps} enter={enter}
               onExpand={onExpandPlan && (() => onExpandPlan(b.planId))} onImplementWith={onImplementWith} />;
@@ -1450,6 +1449,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         </ToolChanges.Provider>
         </DrawnToolSteps.Provider>
         </ToolCwd.Provider>
+        </Finding.Provider>
         </div>
         </LeadSessionContext.Provider>
         {(landing || landedPrompt.current) && <div ref={tailRef} aria-hidden="true" />}

@@ -1,22 +1,24 @@
-// Gets realm-server-<version>-linux-<arch>.tar.gz onto a computer for setup's Install Realm step, and the
-// pinned `claude` package from npm for its Claude step (SPEC 2.2).
+// Gets realm-server-<version>-linux-<arch>.tar.gz, or on another Mac the app's zip, onto a computer for
+// setup's Install Realm step, and the pinned `claude` package from npm for its Claude step (SPEC 2.2).
 // The computer fetches it from the public address first, following GitHub's redirect to its file host. Any
 // failure there (no curl or wget, no network, a 403, a 404, a 5xx, a checksum mismatch) takes the Mac's copy
 // instead: the one in ~/Realm/cache/server/ when it is there, else one the Mac downloads into it, either way
 // uploaded over SSH.
 // Every copy is checked against the hash this build of the app was given, never one fetched beside it.
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
+import { promisify } from "node:util";
 import { shellQuote } from "../ctl/commands";
 import { realmHome } from "../paths";
 import downloads from "./downloads.json";
 
-/** The tarballs' SHA-256s and the pinned `claude` packages, by tsup at build time from the CI artifact
- *  realm-server-linux (tsup.config.ts). Absent outside a built server. */
+/** The tarballs' and the Mac zip's SHA-256s and the pinned `claude` packages, by tsup at build time from
+ *  the CI artifact realm-server-linux (tsup.config.ts). Absent outside a built server. */
 declare const __REALM_SERVER_INSTALL__: ServerInstall | undefined;
 
 export interface ServerInstall {
@@ -33,6 +35,10 @@ export const NPM_REGISTRY = "https://registry.npmjs.org";
 
 export type Digest = "sha256" | "sha512";
 
+/** The command that checks a `<hash>  <file>` line: macOS has `shasum`, and `sha256sum` only lately. */
+export const checkSumCommand = (digest: Digest, os: "linux" | "macos" = "linux") =>
+  os === "macos" ? `shasum -a ${digest.slice(3)} -c --status` : `${digest}sum -c --status`;
+
 /** `base` and the path after it, with one slash between however many `base` ends with. */
 export const joinUrl = (base: string, ...parts: string[]) => [base.replace(/\/+$/, ""), ...parts].join("/");
 
@@ -40,6 +46,14 @@ export const installFileName = (version: string, arch: string) => `realm-server-
 /** The GitHub release holding a version's install files: a prerelease of its own, public while the app's release is a draft. */
 export const serverReleaseTag = (version: string) => `server-v${version}`;
 export const installFileUrl = (version: string, arch: string, base: string = downloads.base) => joinUrl(base, serverReleaseTag(version), installFileName(version, arch));
+/** The Mac app's zip as electron-builder names it, an asset of the app's own release. */
+export const macAppFileName = (version: string) => `Realm-${version}-arm64-mac.zip`;
+export const macAppUrl = (version: string, base: string = downloads.base) => joinUrl(base, `v${version}`, macAppFileName(version));
+
+/** This Mac's Realm.app when the server runs on its binary as Node, else null (a source checkout). */
+export function thisMacApp(execPath: string = process.execPath, platform: string = process.platform): string | null {
+  return platform === "darwin" ? /^(.+\.app)\/Contents\/MacOS\/[^/]+$/.exec(execPath)?.[1] ?? null : null;
+}
 export const serverCacheDir = (home: string = realmHome()) => join(home, "cache", "server");
 
 /** The `claude` this build pins for linux-`arch`: where npm serves its package, the name it is cached
@@ -57,7 +71,7 @@ export function claudePackage(arch: string, install: ServerInstall = SERVER_INST
   };
 }
 
-async function digestOf(path: string, digest: Digest): Promise<string> {
+export async function digestOf(path: string, digest: Digest): Promise<string> {
   const hash = createHash(digest);
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
   return hash.digest("hex");
@@ -70,7 +84,7 @@ export const COMPUTER_FETCH_SECONDS = 150;
 /** sh for the computer: fetch url to dest with curl or wget and check its digest. Exits 0 only when dest
  *  is the right file, and leaves nothing behind otherwise. A fetch that cannot connect in 15 s or finish in
  *  COMPUTER_FETCH_SECONDS fails, so the step falls back to the Mac's copy instead of waiting. */
-export function fetchOnComputerScript(url: string, hash: string, dest: string, digest: Digest = "sha256"): string {
+export function fetchOnComputerScript(url: string, hash: string, dest: string, digest: Digest = "sha256", os: "linux" | "macos" = "linux"): string {
   const [u, d, s] = [shellQuote(url), shellQuote(dest), COMPUTER_FETCH_SECONDS];
   return [
     "set -eu",
@@ -80,7 +94,7 @@ export function fetchOnComputerScript(url: string, hash: string, dest: string, d
     `if command -v curl >/dev/null 2>&1; then $limit curl -fsSL --connect-timeout 15 --max-time ${s} --retry 2 --retry-max-time ${s} -o "$part" ${u}`,
     `elif command -v wget >/dev/null 2>&1; then $limit wget -q -T 15 -t 3 -O "$part" ${u}`,
     `else echo "neither curl nor wget is installed" >&2; exit 127; fi`,
-    `echo "${hash}  $part" | ${digest}sum -c --status || { echo "checksum mismatch" >&2; exit 1; }`,
+    `echo "${hash}  $part" | ${checkSumCommand(digest, os)} || { echo "checksum mismatch" >&2; exit 1; }`,
     `mv "$part" ${d}`,
   ].join("\n");
 }
@@ -119,6 +133,23 @@ export async function macCopy(opts: { url: string; name: string; hash: string; d
   return { path, from: "download" };
 }
 
+/** This Mac's Realm.app zipped by `ditto` into `cacheDir`, for another Mac on the same version. The caller
+ *  removes the zip: a version can be built and installed again, so one is never kept for the next setup. */
+export async function zipMacApp(app: string, cacheDir: string, version: string, signal: AbortSignal): Promise<string> {
+  // An update replaces the app under a server that is still running, and then it is not this version's.
+  const there = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]*)<\/string>/.exec(readFileSync(join(app, "Contents", "Info.plist"), "utf8"))?.[1];
+  if (there !== version) throw new Error(`Realm ${version} is running here, but ${app} is now ${there ?? "another version"}. Quit and reopen Realm, then Try again.`);
+  mkdirSync(cacheDir, { recursive: true });
+  const zip = join(cacheDir, `${macAppFileName(version)}.${randomUUID()}.part`);
+  try {
+    await promisify(execFile)("ditto", ["-c", "-k", "--keepParent", app, zip], { signal });
+  } catch (e) {
+    rmSync(zip, { force: true });
+    throw e;
+  }
+  return zip;
+}
+
 /** Which way a file reached the computer, for the step to say. */
 export type Placed = { via: "computer" } | { via: "mac"; from: "cache" | "download" };
 
@@ -128,6 +159,8 @@ export interface PlaceFile {
   name: string;
   hash: string;
   digest?: Digest;
+  /** The computer's OS, for its checksum command. */
+  os?: "linux" | "macos";
   /** Where the file goes on the computer. */
   dest: string;
   cacheDir?: string;
@@ -144,7 +177,7 @@ export interface PlaceFile {
 
 /** Fetches a file on the computer, or failing that uploads the Mac's checked copy of it. */
 export async function placeFile(opts: PlaceFile): Promise<Placed> {
-  if (await opts.run(fetchOnComputerScript(opts.url, opts.hash, opts.dest, opts.digest)) === 0) return { via: "computer" };
+  if (await opts.run(fetchOnComputerScript(opts.url, opts.hash, opts.dest, opts.digest, opts.os)) === 0) return { via: "computer" };
   const copy = await macCopy({ url: opts.url, name: opts.name, hash: opts.hash, digest: opts.digest, cacheDir: opts.cacheDir ?? serverCacheDir(), fetch: opts.fetch, timeoutMs: opts.timeoutMs, signal: opts.signal });
   await opts.upload(copy.path, opts.dest);
   return { via: "mac", from: copy.from };

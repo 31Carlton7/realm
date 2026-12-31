@@ -114,7 +114,7 @@ describe("CodeEditor", () => {
   it("opens find on Cmd-F", () => {
     const { container } = render(<CodeEditor path="src/a.ts" text="alpha beta" onChange={() => {}} />);
     fireEvent.keyDown(viewOf(container).contentDOM, { key: "f", ...MOD });
-    expect(container.querySelector(".cm-panel.cm-search")).not.toBeNull();
+    expect(container.querySelector(".cm-panel.code-find")).not.toBeNull();
   });
 
   it("asks for the grammar the path names, and re-asks when the path changes", async () => {

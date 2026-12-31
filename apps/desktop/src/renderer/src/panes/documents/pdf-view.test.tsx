@@ -1,4 +1,4 @@
-import { Profiler } from "react";
+import { Profiler, Suspense } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { Item } from "@realm/contracts";
@@ -25,7 +25,7 @@ const opened: PdfSource[] = [];
 const laidOut: number[] = [];
 /** What every page's draw waits on: done at once unless a test holds it. */
 let drawing: Promise<void> = Promise.resolve();
-let next: { pages: number; size?: { w: number; h: number }; text?: (i: number) => FakeRuns } | { fail: "password" | "corrupt"; reason: string } = { pages: 12 };
+let next: { pages: number; size?: { w: number; h: number }; text?: (i: number) => FakeRuns; opens?: Promise<void> } | { fail: "password" | "corrupt"; reason: string } = { pages: 12 };
 vi.mock("./pdf-source", () => {
   class PdfOpenError extends Error { constructor(readonly kind: string, reason: string) { super(reason); } }
   return {
@@ -37,7 +37,7 @@ vi.mock("./pdf-source", () => {
       const text = spec.text ?? ((i: number) => [{ str: `Page ${i + 1}`, eol: true }]);
       return {
         cancel: () => {},
-        promise: Promise.resolve({
+        promise: (spec.opens ?? Promise.resolve()).then(() => ({
           pages: spec.pages,
           size: async () => spec.size ?? { w: 816, h: 1056 },
           render: () => drawing,
@@ -56,7 +56,7 @@ vi.mock("./pdf-source", () => {
           fromTexBox: async (_i: number, b: { x: number; y: number; w: number; h: number }) => ({ x: b.x / 612, y: b.y / 792, w: b.w / 612, h: b.h / 792 }),
           release: () => {},
           destroy: () => {},
-        }),
+        })),
       };
     },
   };
@@ -69,6 +69,7 @@ import { fakeApi, item } from "../../state/store.test-fakes";
 import { PAD_Y, PAGE_GAP } from "./pdf-layout";
 import { MAP_PAD } from "./pdf-map";
 import { publishShownFile, useDocumentsMenuItems } from "./shown-file";
+import { applyPdfShow } from "./pdf-agent";
 
 const DOCS_ID = "docs1";
 const ENV = "env-s1";
@@ -272,9 +273,13 @@ describe("Realm's own PDF viewer", () => {
   it("scrolling within a page renders nothing", async () => {
     renderPdf();
     await waitFor(() => expect(field().value).toBe("1"));
-    await nextFrame();
-    commits = 0;
+    // The pages are redrawn 120 ms after opening, and React renders once more on the first scroll
+    // after that before it starts skipping. Both are over before the count starts.
+    await new Promise((r) => setTimeout(r, 200));
     const el = scroller();
+    el.scrollTop = 2; fireEvent.scroll(el);
+    await nextFrame(); await nextFrame();
+    commits = 0;
     for (let top = 5; top <= 100; top += 5) { el.scrollTop = top; fireEvent.scroll(el); }
     await nextFrame(); await nextFrame();
     expect(commits).toBe(0);
@@ -605,6 +610,69 @@ describe("the page map", () => {
     renderPdf();
     await waitFor(() => expect(field().value).toBe("1"));
     expect(map()).toBeNull();
+  });
+});
+
+describe("an agent's page", () => {
+  const path = "slides/l4.pdf";
+
+  /* THE mutant: the ask taken as the view first renders. A view thrown away before the file is laid
+     out (a render React discards, a tab switch) used it up, and the next one opened on page 1. */
+  it("lands on a page asked for before the view mounted, even when the first view is thrown away", async () => {
+    let open!: () => void;
+    next = { pages: 12, opens: new Promise<void>((r) => { open = r; }) };
+    applyPdfShow(DOCS_ID, path, { page: 8 });
+    const first = renderPdf(path);
+    await screen.findByRole("region", { name: "PDF l4.pdf" });
+    first.unmount();
+    next = { pages: 12 };
+    open();
+    renderPdf(path);
+    await waitFor(() => expect(field().value).toBe("9"));
+    expect(scroller().scrollTop).toBeGreaterThan(pageTop(8));
+  });
+
+  /* The same, when React throws the view's first render away: here a sibling suspends as it mounts. */
+  it("lands there when the view's first render is discarded", async () => {
+    applyPdfShow(DOCS_ID, path, { page: 8 });
+    let ready = false;
+    const loaded = new Promise<void>((r) => setTimeout(() => { ready = true; r(); }, 20));
+    const Late = () => { if (!ready) throw loaded; return null; };
+    const store = createAppStore(fakeApi({ documentWorkspaces: {}, documentFiles: {} }));
+    render(
+      <StoreContext.Provider value={store}>
+        <Suspense fallback={null}>
+          <PdfView documentsId={DOCS_ID} path={path} version="v1" scrollKey="doc:test:discarded" head={document.body} filePath={null} />
+          <Late />
+        </Suspense>
+      </StoreContext.Provider>,
+    );
+    await waitFor(() => expect(field().value).toBe("9"));
+    expect(scroller().scrollTop).toBeGreaterThan(pageTop(8));
+  });
+
+  /* THE mutant: a note that cannot be moved off the words under it. */
+  it("folds a note to a marker and opens it again, from buttons the keyboard reaches", async () => {
+    applyPdfShow(DOCS_ID, path, { page: 0, mark: { id: "n1", by: "s", page: 0, note: "see the bound" } });
+    renderPdf(path);
+    // jsdom lays nothing out, so the note is never placed and stays hidden from role queries.
+    const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    await waitFor(() => expect(button("Fold the agent's note: see the bound")).not.toBeNull());
+    fireEvent.click(button("Fold the agent's note: see the bound")!);
+    fireEvent.click(button("Show the agent's note: see the bound")!);
+    expect(button("Fold the agent's note: see the bound")).toHaveTextContent("see the bound");
+  });
+
+  /* THE mutant: the ask kept for good, so every remount pulls the reader back from where they went. */
+  it("goes there once: after the reader scrolls, a remount keeps their place", async () => {
+    applyPdfShow(DOCS_ID, path, { page: 6 });
+    const first = renderPdf(path);
+    await waitFor(() => expect(field().value).toBe("7"));
+    scrollTo(pageTop(3));
+    await waitFor(() => expect(field().value).toBe("3"));
+    first.unmount();
+    renderPdf(path);
+    await waitFor(() => expect(field().value).toBe("3"));
   });
 });
 

@@ -9,9 +9,10 @@ import { canonicalModelKey } from "./models";
  * far less uniform than its schema suggests, and every number the page draws depends on knowing how
  * it is uneven. The three facts that shape this whole module:
  *
- * 1. **Only two of the twelve agent kinds report anything at all.** `claude` emits a real
+ * 1. **Only three of the agent kinds report anything at all.** `claude` emits a real
  *    `total_cost_usd` plus token counts (map-sdk-message.ts); `codex` emits token counts with
- *    `costUsd: 0` (map-codex.ts, `thread/tokenUsage/updated`). Every `acp:*` kind emits NOTHING —
+ *    `costUsd: 0` (map-codex.ts, `thread/tokenUsage/updated`); `acp:antigravity` sends each turn's
+ *    tokens on its `session/prompt` result (`acpTurnUsage`). Every other `acp:*` kind emits NOTHING —
  *    docs/dev/acp-protocol.md §"usage" records why: **ACP 0.4.5 has no token-usage message**, and
  *    scraping `_meta` per agent is called out there as unverified and agent-specific. So nine of the
  *    eleven selectable engines can only ever be measured in ACTIVITY (sessions, turns, tool calls),
@@ -100,7 +101,7 @@ export const USAGE_REPORTING: Record<AgentKind, UsageReporting> = {
   "acp:deepseek": { series: "none", tokens: false, cost: "none" },
   "acp:openhands": { series: "none", tokens: false, cost: "none" },
   "acp:hermes": { series: "none", tokens: false, cost: "none" },
-  "acp:antigravity": { series: "none", tokens: false, cost: "none" },
+  "acp:antigravity": { series: "per-turn", tokens: true, cost: "estimated" },
   fake: { series: "per-turn", tokens: true, cost: "reported" },
 };
 

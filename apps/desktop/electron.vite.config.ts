@@ -96,7 +96,19 @@ export default defineConfig({
   },
   // One CommonJS file, so Realm's windows can load it sandboxed (main/index.ts): a sandboxed preload
   // may require nothing but electron, so everything else it imports is bundled in.
-  preload: { build: { rollupOptions: { output: { format: "cjs", entryFileNames: "[name].cjs", inlineDynamicImports: true } } } },
+  preload: {
+    plugins: [{
+      name: "realm:sandboxed-preload",
+      generateBundle(_, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk") continue;
+          const unsupported = [...chunk.imports, ...chunk.dynamicImports].filter((id) => id !== "electron");
+          if (unsupported.length) this.error(`Sandboxed preload cannot load ${unsupported.join(", ")}`);
+        }
+      },
+    }],
+    build: { rollupOptions: { output: { format: "cjs", entryFileNames: "[name].cjs", inlineDynamicImports: true } } },
+  },
   // host 127.0.0.1 so the dev-server / HMR socket matches the renderer CSP (connect-src 127.0.0.1 only)
   // Tailwind v4 runs in the renderer only (Plan 9 W1): electron-vite composes vite plugins per target.
   // electron-vite leaves every target unminified; the renderer is the one a person waits on, so it is

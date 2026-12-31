@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useApp } from "../../state/store";
-import { BackdropRenderer, LOOKS, readPalette, resolveColor, type Palette, type Rect, type Rgb } from "./hero-backdrop";
+import { BackdropRenderer, LOOKS, plainGround, readPalette, resolveColor, type Palette, type Rect, type Rgb } from "./hero-backdrop";
 import { COLOR_LOOKS, NAME_HALO_SHADE, paintColorBackdrop, type ColorRender, type Picture, type TextRun } from "./hero-backdrop-color";
 import { loopMayRun, resolveBackdrop, type Backdrop } from "./backdrop-gallery";
 import { useYourBackgrounds } from "../../state/your-backgrounds";
@@ -166,7 +166,7 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
     const look = LOOKS[lookId];
     const root = document.documentElement;
     let r: BackdropRenderer;
-    try { r = new BackdropRenderer(canvas); } catch { canvas.hidden = true; return; }
+    try { r = new BackdropRenderer(canvas); } catch { plainGround(canvas); return; }
     let pal: Palette = readPalette(root);
     let calm = calmRef.current;
     let dpr = 1;

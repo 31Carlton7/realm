@@ -47,7 +47,7 @@ describe("Add a computer sheet", () => {
     fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
     await waitFor(() => expect(store.getState().sheet).toBeNull());
     expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`);
-    expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({ region: "us-pdx-1", size: "8192", diskGb: 50 });
+    expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({ region: "us-pdx-1", size: "8192", diskGb: 8 });
     // The machine chip reads hosts on its own, so it is asked again once the machine is made.
     expect(api.calls.slice(api.calls.indexOf(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`))).toContain("listHosts");
   });
@@ -85,8 +85,160 @@ describe("Add a computer sheet", () => {
         image: "team/realm-image:1", displayName: null, labels: { team: "web", stage: "dev" },
         ports: [{ target: 3000, protocol: "TCP" }], envs: [{ name: "API_KEY", value: "s3cret", secret: true }],
         maxAge: "7d", idleDelete: null, deleteAt: null, standbyGraceSeconds: 15, terminationGraceSeconds: 0,
+        externalId: null, terminatedRetention: null, diskPercent: null, kernel: [], volumeTemplate: null, scratchGb: null, scratchPath: null,
+        network: { vpc: null, subnet: null, egressGateway: null, egressMode: null, allowedDomains: [], forbiddenDomains: [], bypass: [], routing: [], firewall: [] },
       },
     });
+  });
+
+  it("makes the sandbox with its lifecycle, kernel and disk groups filled in, in the closest region", async () => {
+    const { store } = await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.change(sheet.getByRole("combobox", { name: "Region" }), { target: { value: "auto" } });
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.change(sheet.getByRole("textbox", { name: "External id" }), { target: { value: "run-42" } });
+    const lifecycle = within(sheet.getByRole("group", { name: "Lifecycle" }));
+    fireEvent.change(lifecycle.getByRole("spinbutton", { name: "Termination grace, seconds" }), { target: { value: "20" } });
+    expect(lifecycle.getByRole("combobox", { name: "Keep its record after deletion" })).toHaveDisplayValue("5 minutes");
+    fireEvent.change(lifecycle.getByRole("combobox", { name: "Keep its record after deletion" }), { target: { value: "7d" } });
+    const kernel = within(sheet.getByRole("group", { name: "Kernel" }));
+    expect(kernel.getByText("NFS · Mark 3.0 only")).toBeInTheDocument();
+    expect(kernel.getByText("TUN · Carbon only")).toBeInTheDocument();
+    fireEvent.click(kernel.getByRole("checkbox", { name: "iptables" }));
+    fireEvent.click(kernel.getByRole("checkbox", { name: /^TUN/ }));
+    const disk = within(sheet.getByRole("group", { name: "Disk" }));
+    expect(disk.getByRole("spinbutton", { name: "Memory for files, %" })).toHaveValue(80);
+    fireEvent.change(disk.getByRole("spinbutton", { name: "Memory for files, %" }), { target: { value: "60" } });
+    fireEvent.change(disk.getByRole("textbox", { name: "Volume template" }), { target: { value: "tools:3" } });
+    expect(disk.queryByRole("textbox", { name: "Scratch disk path" })).toBeNull();
+    fireEvent.change(disk.getByRole("spinbutton", { name: "Scratch disk, GB" }), { target: { value: "20" } });
+    expect(disk.getByRole("textbox", { name: "Scratch disk path" })).toHaveValue("/scratch");
+    expect(sheet.queryByRole("alert")).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
+    expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({
+      region: "auto",
+      blaxel: { externalId: "run-42", terminationGraceSeconds: 20, terminatedRetention: "7d", kernel: ["iptables", "tun"], diskPercent: 60,
+        volumeTemplate: "tools:3", scratchGb: 20, scratchPath: "/scratch" },
+    });
+  });
+
+  it("sends none of the new options when they are left as the sheet shows them", async () => {
+    const { store } = await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
+    expect(store.getState().cloud!.hosts[0]!.spec.blaxel).toMatchObject({
+      externalId: null, terminatedRetention: null, diskPercent: null, kernel: [], volumeTemplate: null, scratchGb: null, scratchPath: null,
+    });
+  });
+
+  it("refuses a kernel choice Blaxel refuses, naming both under Kernel, before the sandbox can be added", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    const group = sheet.getByRole("group", { name: "Kernel" });
+    fireEvent.click(within(group).getByRole("checkbox", { name: /^Android/ }));
+    fireEvent.click(within(group).getByRole("checkbox", { name: /^NFS/ }));
+    const alerts = sheet.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("Android cannot be used with NFS.");
+    expect(group).toContainElement(alerts[0]!);
+    expect(within(group).getByRole("checkbox", { name: /^NFS/ })).toHaveAttribute("aria-invalid", "true");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+    fireEvent.click(within(group).getByRole("checkbox", { name: /^NFS/ }));
+    expect(sheet.queryByRole("alert")).toBeNull();
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeEnabled();
+  });
+
+  it("makes the sandbox with its network filled in, a proxy secret's value sent once", async () => {
+    const { store } = await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    const network = within(sheet.getByRole("group", { name: "Network" }));
+    fireEvent.change(network.getByRole("textbox", { name: "VPC" }), { target: { value: "vpc-a" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Subnet" }), { target: { value: "sub-a" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Egress gateway" }), { target: { value: "gw-a" } });
+    fireEvent.change(network.getByRole("combobox", { name: "Egress mode" }), { target: { value: "dedicated" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Forbidden domains" }), { target: { value: "bad.example.org" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Skip the proxy for" }), { target: { value: "*.s3.example.com, files.example.com" } });
+    fireEvent.click(network.getByRole("button", { name: "Add a proxy rule" }));
+    fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 domains" }), { target: { value: "api.example.com" } });
+    fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 header" }), { target: { value: "Authorization: Bearer {{SECRET:key-one}}" } });
+    expect(network.getByText(/keeps a rule's domains and header as typed/)).toBeInTheDocument();
+    fireEvent.change(network.getByLabelText("Proxy rule 1 secret value"), { target: { value: "pr0xy-v4lue" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("Network: up to 64 letters, digits, dashes and underscores.");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+    fireEvent.change(network.getByRole("textbox", { name: "Proxy rule 1 secret name" }), { target: { value: "key-one" } });
+    expect(network.getByText(/Realm keeps only the names/)).toBeInTheDocument();
+    fireEvent.click(network.getByRole("checkbox", { name: /only through the proxy/ }));
+    expect(sheet.queryByRole("alert")).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
+    expect(store.getState().cloud!.hosts[0]!.spec.blaxel!.network).toEqual({
+      vpc: "vpc-a", subnet: "sub-a", egressGateway: "gw-a", egressMode: "dedicated", allowedDomains: [], forbiddenDomains: ["bad.example.org"],
+      bypass: ["*.s3.example.com", "files.example.com"],
+      routing: [{ destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, body: {}, secrets: [{ name: "key-one", value: "pr0xy-v4lue" }] }],
+      firewall: ["proxy"],
+    });
+  });
+
+  it("warns, and still lets the sandbox be added, when the allowed domains leave out hosts Realm needs", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    const group = sheet.getByRole("group", { name: "Network" });
+    expect(within(group).queryByRole("status")).toBeNull();
+    fireEvent.change(within(group).getByRole("textbox", { name: "Allowed domains" }), { target: { value: "api.example.com, *.githubusercontent.com, github.com" } });
+    expect(within(group).getByRole("status")).toHaveTextContent("The allowed domains leave out registry.npmjs.org, api.anthropic.com, which Realm and its agents use");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeEnabled();
+    fireEvent.change(within(group).getByRole("textbox", { name: "Allowed domains" }), { target: { value: "*" } });
+    expect(within(group).queryByRole("status")).toBeNull();
+  });
+
+  it("refuses a firewall with a Carbon-only kernel, naming both under Network", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.click(within(sheet.getByRole("group", { name: "Kernel" })).getByRole("checkbox", { name: /^Landlock/ }));
+    const group = sheet.getByRole("group", { name: "Network" });
+    fireEvent.click(within(group).getByRole("checkbox", { name: /only through the proxy/ }));
+    const alerts = sheet.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("A firewall runs only on Mark 3.0, and Landlock needs Carbon.");
+    expect(group).toContainElement(alerts[0]!);
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+  });
+
+  it("says a scratch disk cannot go over Realm's own volume", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.change(sheet.getByRole("spinbutton", { name: "Scratch disk, GB" }), { target: { value: "20" } });
+    fireEvent.change(sheet.getByRole("textbox", { name: "Scratch disk path" }), { target: { value: "/home/realm/tmp" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("The scratch disk cannot go at /home/realm/tmp: Realm's volume is mounted at /home/realm.");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+  });
+
+  it("says Realm keeps Blaxel's process logging off when a person adds that variable, in any case", async () => {
+    await mount();
+    await pressRow("Blaxel");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.click(sheet.getByText("More options"));
+    expect(sheet.queryByText(/SANDBOX_DISABLE_PROCESS_LOGGING/)).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add a variable" }));
+    fireEvent.change(sheet.getByRole("textbox", { name: "Variable 1 name" }), { target: { value: "sandbox_disable_process_logging" } });
+    fireEvent.change(sheet.getByLabelText("Variable 1 value"), { target: { value: "false" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("Realm sets SANDBOX_DISABLE_PROCESS_LOGGING itself, so Blaxel keeps no log of what runs there.");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
   });
 
   it("leaves a sheet opened while the machine was being made", async () => {

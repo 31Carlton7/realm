@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { CARET_DEFAULT, platformCapabilities, type Item } from "@realm/contracts";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { CARET_DEFAULT, DOCUMENT_MAX_BYTES, platformCapabilities, type Item } from "@realm/contracts";
 
 /** The pane subscribes to `documents.fileChanged` through the rpc singleton, which needs a real
  *  server port. Mocked here so the test can also FIRE that event — live reload and conflict handling
@@ -24,6 +24,8 @@ import { useDocumentsMenuItems } from "./shown-file";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item } from "../../state/store.test-fakes";
 import { exited } from "../../components/popover-exit.test-fakes";
+import type { CellRun } from "../../state/notebooks-slice";
+import { EditorView } from "@codemirror/view";
 
 const DOCS_ID = "docs1";
 const ENV = "env-s1";
@@ -405,6 +407,12 @@ describe("the code editor's own cursors follow the caret, not the terminal", () 
   });
 });
 
+/** The space's folder, so a notebook has the absolute path its runs are kept by and the page shows Run. */
+const inSpace = (store: ReturnType<typeof createAppStore>) => act(() => store.setState({
+  activeSpaceId: "s1",
+  environments: { [ENV]: { id: ENV, spaceId: "s1", path: "/work", branch: null, kind: "folder", portBlockStart: 41000, createdAt: 0, updatedAt: 0 } as never },
+}));
+
 describe("a notebook", () => {
   const nb = JSON.stringify({
     nbformat: 4, metadata: { kernelspec: { display_name: "Python 3 (ipykernel)", language: "python" } },
@@ -420,7 +428,27 @@ describe("a notebook", () => {
     expect(ui.container.querySelector(".nb-md h1")!.textContent).toBe("Churn");
     expect(ui.container.querySelector('.nb-cell[data-kind="code"] .nb-count')!.textContent).toBe("[3]");
     expect(ui.container.querySelector(".cm-content")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+    expect(screen.getByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("says Saved for a notebook in the space, and that the cells are read-only for one outside it with Run buttons", async () => {
+    // THE MUTANT: `readsOnly` still taking every notebook, which reads "Cells are read-only" for a file the page writes.
+    const { store, ui } = renderPane({ "churn.ipynb": nb }, ["churn.ipynb"], "churn.ipynb");
+    inSpace(store);
+    await waitFor(() => expect(ui.container.querySelector(".nb-run")).not.toBeNull());
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+    fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    await waitFor(() => expect(ui.container.querySelector(".cm-content")).not.toBeNull());
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+    ui.unmount();
+
+    const outside = renderPane({ "/elsewhere/churn.ipynb": nb }, ["/elsewhere/churn.ipynb"], "/elsewhere/churn.ipynb");
+    inSpace(outside.store);
+    fireEvent.click(await screen.findByRole("button", { name: "Notebook" }));
+    await waitFor(() => expect(outside.ui.container.querySelector(".nb-run")).not.toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent("Cells are read-only");
+    fireEvent.click(outside.ui.container.querySelector<HTMLElement>(".nb-source pre")!);
+    expect(outside.ui.container.querySelector(".nb-source[data-editing]")).toBeNull();
   });
 
   it("says which of the space's folders it is in, and never that it is outside the space", async () => {
@@ -448,6 +476,137 @@ describe("a notebook", () => {
     expect(api.calls.some((c) => c.startsWith("writeDocument"))).toBe(false);
   });
 
+  describe("keeping its runs", () => {
+    const ABS = "/work/churn.ipynb";
+    // As Jupyter wrote it: one space a level, a newline at the end. The code cell has no id, so it is `cell-1`.
+    const saved = `${JSON.stringify(JSON.parse(nb), null, 1)}\n`;
+    const runOf = (cell: CellRun) => ({ kernel: { kernelId: "k1", displayName: "Python 3" }, starting: false, setup: null, waiting: [], error: null, cells: { "cell-1": cell } });
+    const ran: CellRun = { state: "done", count: 7, outputs: [{ output: { output_type: "stream", name: "stdout", text: "ran\n" }, displayId: null }], clearOnNext: false };
+
+    /** Writes wait for `land()`, and each one's base hash is kept. */
+    function holdWrites(api: ReturnType<typeof renderPane>["api"]) {
+      const write = api.writeDocument.bind(api);
+      const held = { bases: [] as (string | null)[], land: null as null | (() => void) };
+      api.writeDocument = (id, path, text, base) => new Promise((res) => {
+        held.bases.push(base);
+        held.land = () => res(write(id, path, text, base));
+      });
+      return held;
+    }
+
+    it("writes a finished run into the file through the guard, and draws the file's again once it is there", async () => {
+      const { api, store, ui } = renderPane({ "churn.ipynb": saved }, ["churn.ipynb"], "churn.ipynb");
+      inSpace(store);
+      await waitFor(() => expect(ui.container.querySelector(".nb-run")).not.toBeNull());
+      const held = holdWrites(api);
+      act(() => store.setState({ notebookRuns: { [ABS]: runOf(ran) } }));
+      await waitFor(() => expect(held.land).not.toBeNull(), { timeout: 3000 });
+      // THE MUTANT: the run forgotten as soon as the text has it, before the file does.
+      expect(store.getState().notebookRuns[ABS]!.cells["cell-1"]).toBe(ran);
+      expect(screen.getByRole("status").textContent).toBe("Saving…");
+      expect(held.bases).toEqual([`h:${saved.length}:${saved}`]);
+      await act(async () => held.land!());
+      // THE MUTANT: the run never forgotten, so the page keeps the window's outputs over the file's.
+      await waitFor(() => expect(store.getState().notebookRuns[ABS]!.cells["cell-1"]).toBeUndefined());
+      const disk = api.data.documentFiles[DOCS_ID]!["churn.ipynb"]!;
+      expect(JSON.parse(disk).cells[1]).toMatchObject({ execution_count: 7, outputs: [{ name: "stdout", output_type: "stream", text: ["ran\n"] }] });
+      // Everything before the run's values is the file's own bytes.
+      const before = saved.indexOf('"execution_count"');
+      expect(disk.slice(0, before)).toBe(saved.slice(0, before));
+      expect(ui.container.querySelector('.nb-cell[data-cell="cell-1"] .nb-count')!.textContent).toBe("[7]");
+      expect(ui.container.querySelector('.nb-cell[data-cell="cell-1"] .nb-text')!.textContent).toBe("ran\n");
+    });
+
+    it("lets a finished run go when the file is rewritten under its tab, and never writes it over the new outputs", async () => {
+      // THE MUTANT: the reload not forgetting the run, and the page writes [7] over the agent's [12] once the tab is shown.
+      const { api, store, ui } = renderPane({ "churn.ipynb": saved, "notes.md": "# N" }, ["churn.ipynb", "notes.md"], "notes.md");
+      inSpace(store);
+      await screen.findByRole("tab", { name: /^churn\.ipynb/ });
+      act(() => store.setState({ notebookRuns: { [ABS]: runOf(ran) } }));
+      const rewritten = JSON.parse(saved);
+      rewritten.cells[1].execution_count = 12;
+      rewritten.cells[1].outputs = [{ output_type: "stream", name: "stdout", text: ["agent\n"] }];
+      const agent = `${JSON.stringify(rewritten, null, 1)}\n`;
+      api.data.documentFiles[DOCS_ID]!["churn.ipynb"] = agent;
+      fireChange({ environmentId: ENV, path: "churn.ipynb", hash: "h-agent" });
+      await waitFor(() => expect(store.getState().notebookRuns[ABS]!.cells["cell-1"]).toBeUndefined());
+
+      fireEvent.click(screen.getByTitle("churn.ipynb"));
+      await waitFor(() => expect(ui.container.querySelector(".nb-page")).not.toBeNull());
+      await new Promise((r) => setTimeout(r, 1200));
+      expect(api.calls.some((c) => c.startsWith("writeDocument"))).toBe(false);
+      expect(api.data.documentFiles[DOCS_ID]!["churn.ipynb"]).toBe(agent);
+      expect(ui.container.querySelector('.nb-cell[data-cell="cell-1"] .nb-count')!.textContent).toBe("[12]");
+    });
+
+    it("leaves a run that is still going out of the file", async () => {
+      // THE MUTANT: a running cell counted as finished, and its half-printed outputs written.
+      const { api, store, ui } = renderPane({ "churn.ipynb": saved }, ["churn.ipynb"], "churn.ipynb");
+      inSpace(store);
+      await waitFor(() => expect(ui.container.querySelector(".nb-run")).not.toBeNull());
+      act(() => store.setState({ notebookRuns: { [ABS]: runOf({ ...ran, state: "running" }) } }));
+      await new Promise((r) => setTimeout(r, 1200));
+      expect(api.calls.some((c) => c.startsWith("writeDocument"))).toBe(false);
+      expect(store.getState().notebookRuns[ABS]!.cells["cell-1"]!.state).toBe("running");
+    });
+
+    it("opens a cell's editor with the caret before the character clicked, before the editor has laid out a line", async () => {
+      // THE MUTANT: the click's place left for CodeMirror to find after it measures, so the caret starts at 0.
+      const { ui } = renderPane({ "churn.ipynb": saved }, ["churn.ipynb"], "churn.ipynb");
+      await waitFor(() => expect(ui.container.querySelector(".nb-page")).not.toBeNull());
+      const pre = ui.container.querySelector<HTMLElement>('.nb-cell[data-cell="cell-1"] .nb-source pre')!;
+      const text = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT).nextNode()!;
+      document.caretPositionFromPoint = () => ({ offsetNode: text, offset: 3 }) as CaretPosition;
+      try {
+        fireEvent.click(pre, { clientX: 40, clientY: 12 });
+      } finally {
+        delete (document as Partial<Document>).caretPositionFromPoint;
+      }
+      const content = await waitFor(() => {
+        const el = ui.container.querySelector<HTMLElement>(".nb-source[data-editing] .cm-content");
+        if (!el) throw new Error("no cell editor yet");
+        return el;
+      });
+      expect(EditorView.findFromDOM(content)!.state.selection.main.head).toBe(3);
+    });
+
+    it("edits a code cell's source where it is read, and writes that cell's source alone", async () => {
+      // THE MUTANT: the pane not handing the page its onChange, and a click in the code does nothing.
+      const { api, ui } = renderPane({ "churn.ipynb": saved }, ["churn.ipynb"], "churn.ipynb");
+      await waitFor(() => expect(ui.container.querySelector(".nb-page")).not.toBeNull());
+      fireEvent.click(ui.container.querySelector<HTMLElement>('.nb-cell[data-cell="cell-1"] .nb-source pre')!);
+      const content = await waitFor(() => {
+        const el = ui.container.querySelector<HTMLElement>('.nb-cell[data-cell="cell-1"] .nb-source[data-editing] .cm-content');
+        if (!el) throw new Error("no cell editor yet");
+        return el;
+      });
+      const view = EditorView.findFromDOM(content)!;
+      act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: "\nprint(x)" } }));
+      await waitFor(() => expect(api.calls.some((c) => c.startsWith("writeDocument:"))).toBe(true), { timeout: 3000 });
+      const disk = api.data.documentFiles[DOCS_ID]!["churn.ipynb"]!;
+      expect(disk).toBe(saved.replace('"source": "x = 1"', '"source": [\n    "x = 1\\n",\n    "print(x)"\n   ]'));
+      fireEvent.keyDown(content, { key: "Escape" });
+      await waitFor(() => expect(ui.container.querySelector(".nb-source[data-editing]")).toBeNull());
+      expect(ui.container.querySelector('.nb-cell[data-cell="cell-1"] .nb-source pre')!.textContent).toBe("x = 1\nprint(x)");
+    });
+
+    it("runs the cell on ⇧↵ in its editor, without breaking the line", async () => {
+      // THE MUTANT: the cell's keys taken on the way up, after the editor has put a newline in.
+      const { api, store, ui } = renderPane({ "churn.ipynb": saved }, ["churn.ipynb"], "churn.ipynb");
+      inSpace(store);
+      await waitFor(() => expect(ui.container.querySelector(".nb-run")).not.toBeNull());
+      fireEvent.click(ui.container.querySelector<HTMLElement>('.nb-cell[data-cell="cell-1"] .nb-source pre')!);
+      const content = await waitFor(() => {
+        const el = ui.container.querySelector<HTMLElement>(".nb-source[data-editing] .cm-content");
+        if (!el) throw new Error("no cell editor yet");
+        return el;
+      });
+      fireEvent.keyDown(content, { key: "Enter", shiftKey: true });
+      await waitFor(() => expect(api.calls).toContain("notebookRun:k1:cell-1"));
+      expect(EditorView.findFromDOM(content)!.state.doc.toString()).toBe("x = 1");
+    });
+  });
+
   it("offers the source of a notebook that is not JSON", async () => {
     const { ui } = renderPane({ "broken.ipynb": '{"cells": [' }, ["broken.ipynb"], "broken.ipynb");
     expect(await screen.findByText("This notebook isn't valid JSON.")).toBeInTheDocument();
@@ -457,11 +616,38 @@ describe("a notebook", () => {
   });
 });
 
+describe("an HTML page longer than the editors take", () => {
+  it("shows its source read-only, and a page within the ceiling stays editable", async () => {
+    // THE MUTANT: the source textarea editable at any length, where a 10 MB page took 3 s a keystroke.
+    const big = `<p>${"x".repeat(DOCUMENT_MAX_BYTES)}</p>`;
+    const { api } = renderPane({ "big.html": big, "small.html": "<p>s</p>" }, ["big.html", "small.html"], "big.html");
+    await useSource();
+    const source = await screen.findByLabelText("Read big.html");
+    expect(source).toHaveAttribute("readonly");
+    expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+    expect(screen.getByRole("status")).toHaveAttribute("title", "The pane edits a page's source up to 2 MB. Open this one in another editor to change it.");
+    fireEvent.change(source, { target: { value: "typed" } });
+    expect(api.calls.some((c) => c.startsWith("writeDocument"))).toBe(false);
+
+    fireEvent.click(screen.getByTitle("small.html"));
+    expect(await screen.findByLabelText("Edit small.html")).not.toHaveAttribute("readonly");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Read-only");
+  });
+
+  it("leaves a source file that long editable: the code editor draws only what is on screen", async () => {
+    renderPane({ "run.log": "x".repeat(DOCUMENT_MAX_BYTES + 1) }, ["run.log"], "run.log");
+    await screen.findByRole("tab", { name: /^run\.log/ });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved"));
+  });
+});
+
 describe("a file the pane cannot show", () => {
   it("says why in a sentence, from the read's refusal", () => {
     const err = (code: string, message = "x") => Object.assign(new Error(message), { code });
     expect(unshownReason("/a/huge.md", err("TOO_LARGE"))).toEqual({ says: "huge.md is too large to show here. The pane opens files up to 2 MB.", gone: false });
     expect(unshownReason("/a/plots.ipynb", err("TOO_LARGE"))).toEqual({ says: "plots.ipynb is too large to show here. The pane opens notebooks up to 64 MB.", gone: false });
+    expect(unshownReason("/a/run.log", err("TOO_LARGE"))).toEqual({ says: "run.log is too large to show here. The pane opens code and text files up to 10 MB.", gone: false });
+    expect(unshownReason("/a/scan.html", err("TOO_LARGE"))).toEqual({ says: "scan.html is too large to show here. The pane opens HTML pages up to 16 MB.", gone: false });
     expect(unshownReason("/a/blob.json", err("BINARY"))).toEqual({ says: "blob.json is not text, so the pane cannot show it.", gone: false });
     expect(unshownReason("/a/latin.ts", err("NOT_UTF8"))).toEqual({ says: "latin.ts is not UTF-8 text, so the pane cannot show it.", gone: false });
     expect(unshownReason("/a/gone.md", err("INTERNAL", "ENOENT: no such file or directory, stat '/a/gone.md'"))).toEqual({ says: "gone.md is no longer on disk.", gone: true });
@@ -544,6 +730,24 @@ describe("Show in Finder", () => {
     expect(result.current.map((r) => ("label" in r ? r.label : null))).toEqual(["Reveal in Finder"]);
     act(() => { (result.current[0] as { onSelect: () => void }).onSelect(); });
     expect(reveal).toHaveBeenCalledWith(`${ROOT}/a.md`);
+  });
+
+  /* THE mutant: drop the row from the head's ⋯. A picture, a PDF and a Markdown file all take it, and
+     only the picture's info counts pixels. */
+  it("offers Get info in the head's ⋯ for a picture, a PDF and a Markdown file", async () => {
+    const stat = vi.fn(async (path: string) => ({ path, size: 2048, mtimeMs: 1, birthtimeMs: 1 }));
+    vi.stubGlobal("realm", { files: { reveal, stat } });
+    for (const name of ["shot.png", "brief.pdf", "plan.md"]) {
+      const { store } = renderPane({ [name]: "" }, [name], name);
+      withRoot(store);
+      await screen.findByRole("button", { name: `Show ${name} in Finder` });
+      fireEvent.click(document.querySelector<HTMLButtonElement>(".documents-more")!);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Get info" }));
+      const info = await screen.findByRole("dialog", { name: `Info for ${name}` });
+      await waitFor(() => expect(info.querySelector(".file-info-row")).not.toBeNull());
+      expect(stat).toHaveBeenCalledWith(`${ROOT}/${name}`);
+      cleanup();
+    }
   });
 
   /* THE mutants: the row missing beside Reveal, offered without the bridge, or handed another path. */

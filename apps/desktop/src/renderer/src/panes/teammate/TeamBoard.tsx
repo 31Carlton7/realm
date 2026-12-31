@@ -1,6 +1,7 @@
 import { Icon, TeammateIcon } from "@realm/ui";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { BoardRow, Teammate } from "@realm/contracts";
+import { flipPlaces, flipPlay, type FlipPlaces } from "../../components/flip";
 import { Spinner } from "../../components/Spinner";
 import { useDissolve } from "../../components/ScrollFades";
 import { useNow } from "../../components/sidebar/use-sidebar-model";
@@ -44,7 +45,7 @@ export function TeamBoard({ spaceId, members }: { spaceId: string; members: read
   if (view === "board") return (
     <section className="tm-board" aria-label="Board" data-view="board">
       {head}
-      <Columns columns={boardByStage(rows, now)} members={members} now={now} />
+      <Columns key={spaceId} columns={boardByStage(rows, now)} members={members} now={now} />
     </section>
   );
   return (
@@ -128,10 +129,26 @@ function ViewControl({ view }: { view: TeamBoardView }) {
   );
 }
 
-/** The board as columns, one to a stage. Each card moves on its own as checks and reviews change; nothing is dragged. */
+/**
+ * The board as columns, one to a stage. Each card moves on its own as checks and reviews change; nothing is
+ * dragged. A card that changes column glides there and the cards round it close up, from where each stood
+ * in the board drawn before. The first paint, a space switched to (keyed) and the list turned to columns
+ * mount anew, so they cut.
+ */
 function Columns({ columns, members, now }: { columns: BoardColumn[]; members: readonly Teammate[]; now: number }) {
   const strip = useRef<HTMLDivElement>(null);
   useDissolve(strip, "x");
+  const order = columns.map((c) => `${c.id}:${c.rows.map((r) => r.id).join(",")}`).join(" ");
+  const drawn = useRef(order);
+  const before = useRef<FlipPlaces | null>(null);
+  // Read while the old board is still on screen: by the layout effect, it is gone.
+  if (order !== drawn.current && strip.current) before.current = flipPlaces(strip.current);
+  useLayoutEffect(() => {
+    if (order === drawn.current) return;
+    drawn.current = order;
+    if (before.current && strip.current) flipPlay(strip.current, before.current);
+    before.current = null;
+  }, [order]);
   return (
     <div className="tm-cols" ref={strip}>
       {columns.map((c) => <Column key={c.id} column={c} members={members} now={now} />)}
@@ -171,7 +188,7 @@ function Card({ row, owner, now }: { row: BoardRow; owner: Teammate | undefined;
   const open = useOpenRow(row);
   const yours = waitsOnPerson(row);
   return (
-    <button type="button" className="tm-col-card" onClick={open} data-yours={yours || undefined}
+    <button type="button" className="tm-col-card" data-entry={row.id} onClick={open} data-yours={yours || undefined}
       aria-label={[yours && "Waiting on you", `${row.pr ? `#${row.pr.number} ` : ""}${row.title}`, words, stood, owner && `owner ${owner.name}`, under].filter(Boolean).join(", ")}>
       {yours && <span className="tm-col-yours"><Icon name="user" size={12} />Waiting on you</span>}
       <span className="tm-col-title">

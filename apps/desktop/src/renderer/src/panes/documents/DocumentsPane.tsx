@@ -1,12 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import {
-  chordFromEvent, documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isNotebookPath, isPictureFile, ownerOfTab, refineDocumentKind,
+  DOCUMENT_MAX_BYTES, chordFromEvent, documentExtension, documentKindFor, documentMaxBytes, documentStem, documentTemplate, freeFileName, isNotebookPath, isPictureFile, megabytes, ownerOfTab, refineDocumentKind,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace,
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
-import { useApp } from "../../state/store";
+import { useApp, useAppStore } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { FileInfo, getInfoItem } from "../../components/FileInfo";
 import { downloadPdfItems, revealFile } from "../../components/file-menu";
 import { tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useTabPress, useWheelScrollsSideways } from "../../components/tab-strip";
 import { ShowAllTabs } from "../../components/ShowAllTabs";
@@ -29,7 +30,8 @@ import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPat
 import { setPdfMapOn, usePdfMapOn } from "./pdf-map-choice";
 import { QuickLookView } from "./QuickLookView";
 import { PaneStage } from "../../components/viewer/ViewerStage";
-import { NotebookView } from "../../components/notebook/NotebookView";
+import { NotebookView, useShowsRunButtons } from "../../components/notebook/NotebookView";
+import { forgetRunsBehindReload, useSaveRuns } from "../../components/notebook/save-runs";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
@@ -46,6 +48,7 @@ import { setPlainLatex, usePlainLatex } from "./latex/plain-text";
 import { useLatexView, type LatexView } from "./latex/view";
 import { BoardView } from "../canvas/BoardView";
 import { createBoard } from "../canvas/new-board";
+import { clearPdfMarks } from "./pdf-agent";
 
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
@@ -72,7 +75,11 @@ export function unshownReason(path: string, error: unknown): { says: string; gon
   const code = (error as { code?: unknown } | null)?.code;
   const message = error instanceof Error ? error.message : String(error);
   if (code === "NOT_FOUND" || /ENOENT|no such file/i.test(message)) return { says: `${name} is no longer on disk.`, gone: true };
-  if (code === "TOO_LARGE") return { says: `${name} is too large to show here. The pane opens ${isNotebookPath(path) ? "notebooks up to 64 MB" : "files up to 2 MB"}.`, gone: false };
+  if (code === "TOO_LARGE") {
+    const kind = documentKindFor(path);
+    const what = kind === "notebook" ? "notebooks" : kind === "html" ? "HTML pages" : kind === "code" ? "code and text files" : "files";
+    return { says: `${name} is too large to show here. The pane opens ${what} up to ${megabytes(documentMaxBytes(path))}.`, gone: false };
+  }
   if (code === "BINARY") return { says: `${name} is not text, so the pane cannot show it.`, gone: false };
   if (code === "NOT_UTF8") return { says: `${name} is not UTF-8 text, so the pane cannot show it.`, gone: false };
   return { says: `${name} could not be read: ${message}`, gone: false };
@@ -90,6 +97,9 @@ const SheetEditor = lazy(() => import("./SheetEditor").then((m) => ({ default: m
  *  pay for, and `code-modes.ts` splits the grammars one chunk further. */
 const CodeEditor = lazy(() => import("./CodeEditor").then((m) => ({ default: m.CodeEditor })));
 /** And pdf.js: a megabyte and a half a workspace with no PDF in it never loads. */
+// An outside tab is its own absolute path; one inside the space is relative to the space's folder.
+const onDisk = (path: string, root: string | null) => isOutsideTab(path) ? path : root ? `${root.replace(/\/$/, "")}/${path}` : null;
+
 const PdfView = lazy(() => import("./PdfView").then((m) => ({ default: m.PdfView })));
 
 /**
@@ -161,6 +171,9 @@ export function DocumentsPane({ item }: PaneProps) {
     return it?.kind === "session" ? it.refId : null;
   });
   const root = useApp((s) => (ws ? s.environments[ws.environmentId]?.path ?? null : null));
+  const rootRef = useRef(root);
+  rootRef.current = root;
+  const store = useAppStore();
   const ask = useApp((s) => (s.documentsAsk?.documentsId === documentsId ? s.documentsAsk : null));
   const takeDocumentsAsk = useApp((s) => s.takeDocumentsAsk);
 
@@ -249,11 +262,16 @@ export function DocumentsPane({ item }: PaneProps) {
       // The event carries only a hash; the text is fetched so a clean buffer can adopt it and a
       // dirty one can show a real diff rather than "something changed".
       void readDocument(documentsId, path)
-        .then(({ text, hash: h }: { text: string; hash: string }) => setBuffer(path, (b) => externalChange(b, text, h)))
+        .then(({ text, hash: h }: { text: string; hash: string }) => {
+          const cur = buffersRef.current[path];
+          const file = onDisk(path, rootRef.current);
+          if (file && cur && !cur.dirty && h !== cur.baseHash && text !== cur.text) forgetRunsBehindReload(store, file);
+          setBuffer(path, (b) => externalChange(b, text, h));
+        })
         .catch(() => {});
     });
     return off;
-  }, [readDocument, documentsId, ws, setBuffer]);
+  }, [readDocument, documentsId, ws, setBuffer, store]);
 
   // ---- persist the tab strip ---------------------------------------------------------------------
   const persistTabs = useCallback((paths: string[], activePath: string | null) => {
@@ -313,7 +331,7 @@ export function DocumentsPane({ item }: PaneProps) {
     const going = new Set(paths);
     const drop = <T,>(prev: Record<string, T>) => Object.fromEntries(Object.entries(prev).filter(([p]) => !going.has(p)));
     // Closing the tab is the reader letting its typing go, if any was kept from a switch.
-    for (const path of paths) forgetKeptTyping(documentsId, path);
+    for (const path of paths) { forgetKeptTyping(documentsId, path); clearPdfMarks(documentsId, path); }
     setKeptGuides((prev) => prev.filter((p) => !going.has(p)));
     setBuffers(drop);
     setUnshown(drop);
@@ -396,8 +414,6 @@ export function DocumentsPane({ item }: PaneProps) {
     const row = await setDocumentTabs(documentsId, tabs, activeRef.current, on ? [...pinned, path] : pinned.filter((p) => p !== path));
     setWs(row);
   });
-  // An outside tab is its own absolute path; one inside the space is relative to the space's folder.
-  const onDisk = (path: string) => isOutsideTab(path) ? path : root ? `${root.replace(/\/$/, "")}/${path}` : null;
 
   const pdfPath = buf && kind === "pdf" && !isOutsideTab(buf.path) ? buf.path : null;
   useEffect(() => {
@@ -532,7 +548,7 @@ export function DocumentsPane({ item }: PaneProps) {
   if (shownGuide && !guides.includes(shownGuide)) guides.push(shownGuide);
   /* The file on screen, for the head's Show in Finder and the pane's menu (Reveal in Finder, and a
      PDF's Open in Preview and Share) — which is drawn by the pane's bar, outside this component. */
-  const shownPath = buf && !showingHome ? onDisk(buf.path) : null;
+  const shownPath = buf && !showingHome ? onDisk(buf.path, root) : null;
 
   /* One history for the pane, as a Finder window has one. Whatever the pane comes to show — a file
      opened from anywhere, another tab, the home or one of its folders — is a stop, recorded here rather
@@ -587,7 +603,7 @@ export function DocumentsPane({ item }: PaneProps) {
       tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
       onHome={() => openFolder("")}
       onSelect={(p) => { setRenaming(false); setHome(false); setActive(p); persistTabs(tabs, p); }}
-      onClose={closeTab} onCloseMany={closeTabs} pinned={pinned} onPin={pin} onDisk={onDisk}
+      onClose={closeTab} onCloseMany={closeTabs} pinned={pinned} onPin={pin} onDisk={(path) => onDisk(path, root)}
       menu={<NewMenu variant="strip" folder={rootName} onNewKind={createNew} onNewFile={createNamed} onNewBoard={newBoard}
         onOpenExisting={() => setPicking(true)} taken={takenNames} latex={{ spaceId: item.spaceId, documentsId }} />}
       nav={<>
@@ -674,7 +690,7 @@ export function DocumentsPane({ item }: PaneProps) {
               </div>
             )}
             {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : kind === "board" ? (
-              onDisk(buf.path) && <BoardView spaceId={item.spaceId} documentsId={documentsId} board={onDisk(buf.path)!} path={buf.path} />
+              onDisk(buf.path, root) && <BoardView spaceId={item.spaceId} documentsId={documentsId} board={onDisk(buf.path, root)!} path={buf.path} />
             ) : shownGuide ? null : latexSides && root ? (
               <div className="documents-editor" data-kind={kind}>
                 <div className="documents-surface">
@@ -860,7 +876,10 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
      claim a write nobody did. It still says when the file is gone or needs a decision. */
   const readOnly = readsOnly(buffer.path);
   const outside = isOutsideTab(buffer.path);
-  const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
+  const tooLong = tooLongToType(buffer, kind);
+  const state = buffer.missing ? "missing" : readOnly || tooLong ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
+  // With Run buttons on the page it is the cells that are read-only, not what the cell runs do.
+  const runsCells = useShowsRunButtons(kind === "notebook" && mode === "rich" ? filePath : null);
   const pdfState = latex?.pdf ? latex.pdfState : null;
   /* A failed compile says only that, since the PDF beside the source is older than the file. A pane too
      narrow for Both has no room for "Saved" or whose edit it was as well: a PDF that is up to date was made
@@ -869,7 +888,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   const pdfAlone = pdfState === "failed" || narrow;
   const byAgent = useEditedByAgent(latex?.pdf && !narrow ? filePath : null);
   const saved = !pdfState ? "Saved" : byAgent ? `Edited by the agent · ${LATEX_PDF_LABELS[pdfState]}` : pdfAlone ? LATEX_PDF_LABELS[pdfState] : `Saved · ${LATEX_PDF_LABELS[pdfState]}`;
-  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : saved, "read-only": "Read-only" }[state];
+  const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : saved, "read-only": runsCells ? "Cells are read-only" : "Read-only" }[state];
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
@@ -891,10 +910,11 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             onClick={() => onRenaming(true)}>
             {documentStem(buffer.path)}
             {/* Shown, never edited: the rename field takes the name, and the extension stays the file's. */}
-            {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
+            {(kind === "code" || kind === "notebook") && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
       <span className="documents-state t-xs muted" data-state={state} data-pdf={latex?.pdf || undefined} role="status"
-        title={state === "clean" && pdfState === "failed" ? "The PDF shown is the last one that worked." : undefined}>
+        title={tooLong ? `The pane edits a page's source up to ${megabytes(DOCUMENT_MAX_BYTES)}. Open this one in another editor to change it.`
+          : state === "clean" && pdfState === "failed" ? "The PDF shown is the last one that worked." : undefined}>
         {state === "read-only" && <Icon name="padlock" size={12} />}{stateLabel}
       </span>
       {/* Where an outside file lives: the unbounded part of the row, so it yields first. The way to
@@ -942,9 +962,9 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   );
 }
 
-/** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
- *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF,
- *  and for a PDF whether its page map is out. */
+/** The bar's More: the actions the pane already has for this file, in one place. Get info, Reveal,
+ *  Open with the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only),
+ *  Save as PDF, and for a PDF whether its page map is out. */
 function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf, exportItems }: {
   kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void; exportItems: MenuItem[];
   /** A .tex file kept as plain text: the way back to its PDF. */
@@ -952,11 +972,13 @@ function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf, exportIte
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(false);
   const mapOn = usePdfMapOn();
   const foldedExport = useFoldedExport(filePath);
   const items: MenuItem[] = [
     ...(foldedExport ? [{ label: foldedExport.busy ?? "Export…", disabled: foldedExport.busy !== null, onSelect: () => { if (anchor.current) foldedExport.open(anchor.current); } }] : []),
     ...(onMakePdf ? [{ label: "Make the PDF", onSelect: onMakePdf }] : []),
+    ...(filePath ? [getInfoItem(() => setInfo(true))] : []),
     ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
     ...(filePath && canReveal() ? [{ label: showInLabel(), ...fileManagerRowIcon(), onSelect: () => revealPath(filePath) }] : []),
     ...(filePath ? [{ label: "Open with the default app", onSelect: () => { void window.realm?.openAttachment?.(filePath); } }] : []),
@@ -969,9 +991,10 @@ function DocumentMore({ kind, filePath, readOnly, onRename, onMakePdf, exportIte
   if (items.length === 0) return null;
   return (
     <>
-      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open} title="More"
-        onClick={() => setOpen(true)}><Icon name="more" size={16} /></button>
+      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open || info} title="More"
+        onClick={() => { setInfo(false); setOpen(true); }}><Icon name="more" size={16} /></button>
       {open && <Menu anchorRef={anchor} align="right" label="More" items={items} onClose={() => setOpen(false)} />}
+      {info && filePath && <FileInfo key={filePath} path={filePath} anchorRef={anchor} onClose={() => setInfo(false)} />}
     </>
   );
 }
@@ -995,8 +1018,12 @@ function DocumentNameInput({ stem, onCommit, onCancel }: { stem: string; onCommi
   );
 }
 
-/** A file outside the space, and a notebook: 3.1 reads notebooks and writes none. */
-const readsOnly = (path: string): boolean => isOutsideTab(path) || isNotebookPath(path);
+/** A file outside the space: nothing here writes it. */
+const readsOnly = (path: string): boolean => isOutsideTab(path);
+
+/** An HTML page past the ceiling the plain source view is typed into. Its source is shown and not
+ *  typed into, because a textarea holding 10 MB took about 3 s to answer each keystroke. */
+const tooLongToType = (b: Buffer, kind: DocumentKind): boolean => kind === "html" && b.text.length > DOCUMENT_MAX_BYTES;
 
 /** Which kinds have a view other than their source, and what that view is. A PDF is the odd one: it
  *  has no text to show, so it is preview-only and gets no toggle.
@@ -1091,7 +1118,10 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
   const blinkCaret = useApp((s) => s.caret.animation !== "solid");
   // A PDF and a Quick Look render have no text at all, so neither has a source view to toggle to.
   const showStructured = structured !== null && (mode === "rich" || structured === "pdf" || structured === "render");
+  const sourceReadOnly = readOnly || tooLongToType(buffer, kind);
   const outside = useOutsidePictures(documentsId, showStructured && structured === "rich" && isOutsideTab(buffer.path));
+  // Whichever view is up, a notebook's finished runs go into its text and out to disk.
+  useSaveRuns(kind === "notebook" && !readOnly ? filePath : null, buffer, onChange);
   return (
     <div className="documents-editor" data-kind={kind}>
       <div className="documents-surface">
@@ -1111,10 +1141,10 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
               scrollKey={`doc:${documentsId}:pdf:${buffer.path}`} head={headSlot} filePath={filePath} onPages={(pages) => onPages({ path: buffer.path, pages })} />
           </Suspense>
         ) : showStructured && structured === "notebook" ? (
-          // Read-only in 3.1: the page of cells, drawn from the buffer, and re-drawn when the disk's
-          // text replaces it (an agent re-ran the notebook).
+          // The page of cells, drawn from the buffer, and re-drawn when the disk's text replaces it (an
+          // agent re-ran the notebook). Its cells' code edits in place.
           <NotebookView key={buffer.path} text={buffer.text} path={filePath} onShowSource={onShowSource}
-            scrollKey={`doc:${documentsId}:notebook:${buffer.path}`} />
+            onChange={readOnly ? undefined : onChange} scrollKey={`doc:${documentsId}:notebook:${buffer.path}`} />
         ) : showStructured && structured === "preview" ? (
           // Drawn by the pane's guide layer instead (DocumentsPane), so the frame outlives this editor.
           null
@@ -1135,15 +1165,17 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
             {/* Keyed by path for the same reason the rich editor is: a new file gets a new editor
                 rather than one document's undo history diffed onto another's. */}
             <CodeEditor key={buffer.path} path={buffer.path} text={buffer.text}
-              onChange={onChange} onSave={onSave} blinkCaret={blinkCaret} reveal={reveal} readOnly={readOnly}
+              onChange={onChange} onSave={onSave} blinkCaret={blinkCaret} reveal={reveal}
+              // A notebook's JSON is read here, and written a cell at a time from its page.
+              readOnly={readOnly || kind === "notebook"}
               scrollKey={`doc:${documentsId}:code:${buffer.path}`} />
           </Suspense>
         ) : (
           // Prose wraps and source does not, as in the code editor: a row of a CSV or a line of HTML
           // folded onto three lines is no longer a row or a line, so those scroll sideways instead.
-          <textarea className="documents-source" ref={sourceScroll} value={buffer.text} spellCheck={false} readOnly={readOnly}
+          <textarea className="documents-source" ref={sourceScroll} value={buffer.text} spellCheck={false} readOnly={sourceReadOnly}
             wrap={PROSE_KINDS.has(kind) ? "soft" : "off"}
-            aria-label={`${readOnly ? "Read" : "Edit"} ${baseName(buffer.path)}`} onChange={(e) => onChange(e.target.value)} />
+            aria-label={`${sourceReadOnly ? "Read" : "Edit"} ${baseName(buffer.path)}`} onChange={(e) => onChange(e.target.value)} />
         )}
       </div>
     </div>

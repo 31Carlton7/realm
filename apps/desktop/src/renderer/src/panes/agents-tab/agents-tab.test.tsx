@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { findSidePane, sessionEvent, type DelegatedChild, type Session, type SessionEvent } from "@realm/contracts";
+import { findSidePane, sessionEvent, type DelegatedChild, type DelegationStrain, type Session, type SessionEvent } from "@realm/contracts";
 import { StoreContext, createAppStore, type DelegableModels } from "../../state/store";
 import { fakeApi, item, session, space } from "../../state/store.test-fakes";
 import { reduceAll } from "../session/transcript-model";
@@ -33,12 +33,14 @@ const CATALOG: DelegableModels = { own: { kind: "claude", label: "Claude Opus 5.
 ] };
 
 async function mount(over: { lead?: typeof LEAD; children?: DelegatedChild[]; status?: Record<string, "idle" | "running" | "waiting_permission">; idle?: boolean;
-  runs?: string[]; places?: Record<string, number>; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels; log?: SessionEvent[]; heldFrom?: number; visible?: boolean; delays?: Record<string, number> } = {}) {
+  runs?: string[]; places?: Record<string, number>; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels; log?: SessionEvent[]; heldFrom?: number; visible?: boolean; delays?: Record<string, number>;
+  strain?: DelegationStrain } = {}) {
   const lead = over.lead ?? LEAD;
   const api = fakeApi({ items: ITEMS, sessions: [lead, LUNA, FABLE, ...(over.children ?? []).map((c) => c.session).filter((x) => ![lead.id, "se2", "se3"].includes(x.id))],
     delegatedChildren: { se1: over.children ?? CHILDREN }, delegableModels: over.catalog ?? CATALOG,
     sessionEvents: over.log ? { se1: over.log.map((event, i) => ({ seq: i + 1, sessionId: "se1", event })) } : undefined,
-    delegatedRuns: over.idle ? {} : { se1: (over.runs ?? ["se2"]).map((id) => ({ sessionId: id, startedAt: 0, detached: true, owned: true, place: over.places?.[id] })) } });
+    delegatedRuns: over.idle ? {} : { se1: (over.runs ?? ["se2"]).map((id) => ({ sessionId: id, startedAt: 0, detached: true, owned: true, place: over.places?.[id] })) },
+    delegationStrain: over.strain ? { se1: over.strain } : undefined });
   Object.assign(api.delays, over.delays);
   const store = createAppStore(api); await store.getState().boot();
   store.setState({
@@ -567,13 +569,32 @@ describe("the orchestrator", () => {
     expect(container.querySelectorAll(".subagents-list > li.subagent")).toHaveLength(2);
   });
 
-  it("nests a sub-agent's own sub-agents, from before a sub-agent could no longer start any", async () => {
+  it("nests a sub-agent's own sub-agents under it, and theirs under them, each saying how far down it is", async () => {
     const grand = session("se5", "s1", { title: "Agent: Check the copy", dispatchedBy: { sessionId: "se3", kind: "agent_run" } });
+    const great = session("se6", "s1", { title: "Read the style guide", dispatchedBy: { sessionId: "se5", kind: "agent_run" } });
     await mount({ children: [CHILDREN[0]!, { ...CHILDREN[1]!, children: [{ session: grand, goal: "Check the copy", startedAt: NOW - 200_000, settledAt: NOW - 150_000,
-      outcome: "done", report: "Fine.", activity: null }] }] });
+      outcome: "done", report: "Fine.", activity: null, children: [{ session: great, goal: "Read it", startedAt: NOW - 190_000, settledAt: NOW - 180_000,
+        outcome: "done", report: "Read.", activity: null }] }] }] });
     const g = await card(/^Check the copy\./);
     expect(g.closest("li.subagent")).toHaveAttribute("data-nested");
     expect(g.closest("li.subagent")!.parentElement!.closest("li.subagent")).toHaveTextContent("Write the migration");
+    expect(g).toHaveTextContent("2 levels down");
+    const gg = await card(/^Read the style guide\./);
+    expect(gg.closest("li.subagent")!.parentElement!.closest("li.subagent")).toHaveAttribute("data-child", "se5");
+    expect(gg).toHaveTextContent("3 levels down");
+    // A sub-agent of the lead itself is one level down, which every card in the tab is: it says nothing.
+    expect(await card(/^Write the migration\./)).not.toHaveTextContent("levels down");
+  });
+
+  it("counts every sub-agent in the tree in its head, at any depth, the way the strain line counts them", async () => {
+    const grand = session("se5", "s1", { title: "Check the copy", dispatchedBy: { sessionId: "se3", kind: "agent_run" } });
+    const great = session("se6", "s1", { title: "Read the style guide", dispatchedBy: { sessionId: "se5", kind: "agent_run" } });
+    const deep = { session: great, goal: "Read it", startedAt: NOW - 190_000, settledAt: null, outcome: null, report: null, activity: null };
+    const mid = { session: grand, goal: "Check the copy", startedAt: NOW - 200_000, settledAt: null, outcome: null, report: null, activity: null, children: [deep] };
+    await mount({ children: [CHILDREN[0]!, { ...CHILDREN[1]!, children: [mid] }], runs: ["se2", "se5", "se6"], status: { se5: "running", se6: "running" } });
+    await card(/^Write the tests\./);
+    // The lead holds one running card of its own; two more run beneath the finished one.
+    expect(screen.getByRole("heading", { name: /^Sub-agents/ })).toHaveTextContent("3 running · 1 done");
   });
 
   it("titles a card by the child's session title, and not by an old 'Agent: …' clip of its goal", async () => {
@@ -803,5 +824,36 @@ describe("a change to one sub-agent of a paged lead", () => {
     await store.getState().refreshSubagents("se1");
     expect(held(store)).toEqual(MANY.map((c) => c.session.id));
     expect(store.getState().subagentsBefore.se1).toBeNull();
+  });
+});
+
+describe("a tree under strain", () => {
+  const STRAIN: DelegationStrain = { treeRunning: 12, depth: 1, memory: "warn", plan: null, words: "Memory is tight (12 agents running). Start more only if they are needed." };
+
+  it("says the warning at the top of the tab, with Stop all for the whole tree", async () => {
+    const { api } = await mount({ strain: STRAIN });
+    const line = await screen.findByRole("status");
+    expect(line).toHaveTextContent(STRAIN.words!);
+    fireEvent.click(within(line).getByRole("button", { name: "Stop all" }));
+    // One call that walks the tree on the server, not one stop per card the tab happens to hold.
+    await waitFor(() => expect(api.calls).toContain("stopSubagents:se1"));
+    expect(api.calls.filter((c) => c.startsWith("interrupt:"))).toEqual([]);
+  });
+
+  it("follows the strain each change carries, and says nothing once there is none", async () => {
+    const { store } = await mount();
+    expect(screen.queryByRole("status")).toBeNull();
+    const running = [{ sessionId: "se2", startedAt: 0, detached: true, owned: true }];
+    store.getState().applyDelegationChanged({ sessionId: "se1", running, placesOnly: true, strain: STRAIN });
+    expect(await screen.findByRole("status")).toHaveTextContent("Memory is tight");
+    store.getState().applyDelegationChanged({ sessionId: "se1", running, placesOnly: true, strain: { ...STRAIN, words: null } });
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("stops the tree from the head's Stop all too", async () => {
+    const { api } = await mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Stop all" }));
+    await waitFor(() => expect(api.calls).toContain("stopSubagents:se1"));
+    expect(api.calls.filter((c) => c.startsWith("interrupt:"))).toEqual([]);
   });
 });

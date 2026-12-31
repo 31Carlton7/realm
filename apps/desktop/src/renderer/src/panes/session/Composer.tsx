@@ -2,12 +2,12 @@ import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGl
 import { FirstAsks } from "../../components/FirstAsks";
 import { LINK_SERVICE_META, LOCAL_HOST, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup, type Host, type HostProject, type CloneSource } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
-import { Icon, type IconName } from "@realm/ui";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { brandMarks, Icon, iconSvg, type BrandName, type IconName } from "@realm/ui";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
-import { ScrollFades, useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
+import { ScrollFades } from "../../components/ScrollFades";
 import { ms } from "../../components/edge-blur";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
@@ -24,7 +24,7 @@ import { SkillPicker } from "./SkillPicker";
 import { ModelPicker, type AccountControl } from "./ModelPicker";
 import { ActiveAgents, useRowAgents } from "./ActiveAgents";
 import { delegationGroupSize } from "./DelegationGroupCard";
-import { PrompterStack } from "./PrompterStack";
+import { usePrompterStack } from "./PrompterStack";
 import type { SessionSubagent } from "./session-subagents";
 import { AddSubAgent } from "./AddSubAgent";
 import { CHILD_ORIGINS } from "../session-labels";
@@ -48,7 +48,13 @@ import { VoiceButton } from "../../voice/VoiceButton";
 import { heardPieces, paintRange, placeDictation, spliceRun } from "../../voice/dictation-draft";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { MachineChip } from "./MachineChip";
-import { usePlaceholderFit } from "./placeholder-fit";
+import { ComposerTextarea, type ComposerInput, type DraftRange } from "./ComposerInput";
+import { ComposerRichInput, type ComposerRichHandle } from "./ComposerRichInput";
+import type { DraftPaint } from "./draft-paint";
+import { chipToken } from "./chip-look";
+import { teammateHandles } from "./teammate-mentions";
+import { brandMarkSvg } from "./Markdown";
+import { formatCommandFor } from "./draft-keys";
 
 /** Stable default for the `usage` prop — a fresh object per render would make the under-strip's ring
  *  re-render on every keystroke for no change. No `contextTokens`, so it draws no ring at all. */
@@ -555,7 +561,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, onPickHost, hostProjects = null, onPickHostProject, cloneSource = null, onCloneRepo, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, viewFill = 0, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, voice, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, hostNote = null, prompterLayout = "classic", home = null }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, onPickHost, hostProjects = null, onPickHostProject, cloneSource = null, onCloneRepo, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", formatAsYouType = false, eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, viewFill = 0, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, voice, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, hostNote = null, prompterLayout = "one-row-below", home = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -722,7 +728,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** Settings ▸ General ▸ Prompter layout. Classic is the card with its control row and the strip
    *  under it. One row keeps the card to "+", the words, the mic and send, and moves the model, the
    *  access, the computer and the context meter to a second row: inside the card, or under it on the
-   *  pane's ground. Only the session's lifted prompter reads it. */
+   *  pane's ground, which is the default. Only the session's lifted prompter reads it. */
   prompterLayout?: PrompterLayout;
   /** What a fresh prompter holds under it (`HomeGroups`): drawn only while the prompter is the hero,
    *  so the groups go with the landing when the chat begins. */
@@ -743,6 +749,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** Which key sends the draft (Settings ▸ General). Default "enter": plain Enter sends. "cmdEnter":
    *  only ⌘/Ctrl+Enter sends, plain Enter inserts a newline. */
   submitKey?: SubmitKey;
+  /** Settings ▸ General ▸ Format as you type: the rich box (`ComposerRichInput`) in the textarea's
+   *  place. Off by default, and the textarea is exactly as it was. */
+  formatAsYouType?: boolean;
   /** Whether the easter eggs are on. Passed straight to the model picker. */
   eggs?: boolean;
   /** The session-derived suggested prompt (`prompt-hint.ts`), or null when there is nothing specific
@@ -794,8 +803,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** The + menu's Select in Realm (app-pick/): put the in-app element picker up for this prompter. */
   selectInRealm?: { onSelect: () => void; kbd?: string };
 }) {
-  const ta = useRef<HTMLTextAreaElement>(null);
-  const heroPlaceholder = usePlaceholderFit(ta, hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder]);
+  const input = useRef<ComposerInput & Partial<ComposerRichHandle>>(null);
+  /* Turning the setting over swaps one box for the other with a draft open: the draft is the store's,
+     so it stays, and the caret and the keyboard are carried across (the layout effect below). The old
+     box is gone by then, so whether it held the keyboard is kept as it changes. */
+  const boxFocused = useRef(false);
+  const shownBox = useRef(formatAsYouType);
+  /** The box, for the `@` and `/` lists to open from. */
+  const inputBox = useMemo(() => ({ get current() { return input.current?.element ?? null; } }), []);
   const firstSessionScroll = useRef<HTMLDivElement>(null);
   const running = status === "running" || status === "waiting_permission";
   const kind = session.agentKind;
@@ -845,7 +860,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   };
   /** Pasting an image: it has no path yet, which the store handles. A paste with no files is text —
    *  fall through untouched, or ⌘V would stop working in the one box people paste into most. */
-  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+  const onPaste = (e: ClipboardEvent<HTMLElement>) => {
     const files = Array.from(e.clipboardData?.files ?? []);
     if (files.length > 0) { e.preventDefault(); onAttachFiles(files); return; }
     /* One URL to an app the agent can reach — a Slack thread, a Linear issue, a Notion page — lands
@@ -857,12 +872,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const chip = onLinkPaste(text);
     if (!chip) return;
     e.preventDefault();
-    const el = e.currentTarget;
-    const start = el.selectionStart ?? draft.length, end = el.selectionEnd ?? start;
+    const sel = input.current?.selection();
+    const start = sel?.start ?? draft.length, end = sel?.end ?? start;
     const before = draft.slice(0, start), after = draft.slice(end);
     const lead = before === "" || /\s$/.test(before) ? "" : " ";
     const tail = after === "" || /^\s/.test(after) ? " " : " ";
-    onDraftChange(`${before}${lead}${elementChipToken(chip.label)}${tail}${after}`);
+    /* The rich box takes it as one step ⌘Z gives back, the chip formed at once. */
+    if (formatAsYouType && input.current) input.current.insert(`${lead}${elementChipToken(chip.label)}${tail}`, { start, end });
+    else onDraftChange(`${before}${lead}${elementChipToken(chip.label)}${tail}${after}`);
   };
 
   const hintId = `prompt-hint-${session.id}`;
@@ -874,21 +891,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const greeting = useMemo(() => heroGreeting({ spaceName: placeName, userName, seed: session.id, extra: eggs ? packGreetings : [] }),
     [placeName, userName, session.id, eggs, packGreetings]);
 
-  // ── Rich text (highlight mirror) ───────────────────────────────────────
-  // The textarea keeps every character; what it does NOT keep is its own colour. Its text is painted
-  // transparent and this div — same font, same padding box, same wrapping, one layer below — draws
-  // the identical string in coloured runs. The caret, the selection, undo, IME and every existing
-  // key handler stay the textarea's, which is the whole reason for the mirror over a contenteditable.
-  const hl = useRef<HTMLDivElement>(null);
-  /** The mirror has no scrollbar of its own; it is scrolled to wherever the textarea is. */
-  const syncScroll = () => {
-    const el = ta.current, m = hl.current;
-    if (el && m) { m.scrollTop = el.scrollTop; m.scrollLeft = el.scrollLeft; }
-  };
-  /* A draft past the cap blurs where it leaves the box, as every scroller under chrome does. The
-     textarea scrolls but paints nothing; the mirror draws the glyphs at the same scroll, so it wears
-     the filter. */
-  useEdgeBlur(hl, useScrollEdges(ta));
+  // ── Rich text (highlight mirror, ComposerInput.tsx) ────────────────────
   /* @Mac colours as a mention wherever the space has the skill, on or off and whatever the agent —
      it is handed over by its instructions where it cannot be invoked (`macSkillContext`). */
   const macSkill = mentions ? mentions.mac : mentionSkills.find((s) => s.id === MAC_SKILL_ID) ?? null;
@@ -915,7 +918,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
      pointer events, so a click never reaches a painted run — but it does not have to: the browser has
      already resolved the point to a caret by the time `click` fires, and `selectionStart` is that same
      answer in the coordinate system the chips are already in. */
-  const chips = useMemo(() => chipSpans(segments), [segments]);
+  const chips = useMemo(() => chipSpans(segments, formatAsYouType), [segments, formatAsYouType]);
+  /* The rich box makes these runs chips, read off the same segments as the paint, so what it makes a
+     chip and what the prompter paints as one never disagree. A URL is one there. */
+  const chipsIn = useCallback((text: string) => chipSpans(highlightSegments(text, liveMentionIds, staleMentions, commandIds), true),
+    [liveMentionIds, staleMentions, commandIds]);
   /** Where each painted run begins, so a chip span can carry its own draft offset as an attribute. */
   const segStarts = useMemo(() => { const out: number[] = []; let at = 0; for (const s of segments) { out.push(at); at += s.text.length; } return out; }, [segments]);
   /**
@@ -933,14 +940,17 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
      caret-from-point API, which would have to guess which layer the point belongs to. Nothing else
      changes: the runs are measured, never hit-tested, so the mirror keeps taking no pointer events.
      The pill reaches a couple of pixels past its glyphs (`--chip-spread`), so the hit does too. */
-  const onHoverChip = (e: ReactMouseEvent<HTMLTextAreaElement>) => {
-    const m = hl.current;
+  /** A chip's mark: inside its run in the mirror, hung beside it (`data-chip-mark`) in the rich box. */
+  const markOf = (run: HTMLElement) => (run.querySelector(".chip-mark")
+    ?? editorRef.current?.querySelector(`[data-chip-mark="${run.dataset.chip}"] > .chip-mark`))?.getBoundingClientRect();
+  const onHoverChip = (e: ReactMouseEvent<HTMLElement>) => {
+    const m = editorRef.current;
     let hit: HTMLElement | null = null;
     if (m && chips.length > 0) {
       for (const el of m.querySelectorAll<HTMLElement>("[data-chip]")) {
         // A run that wraps has one box per line; the pointer is in the chip if it is in any of them,
         // or on its mark, which a command hangs outside its run.
-        const mark = el.querySelector(".chip-mark")?.getBoundingClientRect();
+        const mark = markOf(el);
         for (const r of [...el.getClientRects(), ...(mark ? [mark] : [])]) {
           if (e.clientX >= r.left - 2 && e.clientX < r.right + 2 && e.clientY >= r.top && e.clientY < r.bottom) { hit = el; break; }
         }
@@ -950,10 +960,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const start = hit ? Number(hit.dataset.chip) : null;
     if (start === (hotChip?.start ?? null)) return;
     if (!hit || start === null) { setHotChip(null); return; }
-    const mark = hit.querySelector(".chip-mark")?.getBoundingClientRect();
+    const mark = markOf(hit);
     const box = editorRef.current?.getBoundingClientRect();
     setHotChip({
-      start, kind: hit.className.replace(/^ch-/, ""), name: hit.dataset.name ?? hit.textContent ?? "",
+      start, kind: hit.className.split(" ")[0]!.replace(/^ch-/, ""), name: hit.dataset.name ?? hit.textContent ?? "",
       // 16px button, centred on the 12px mark it replaces.
       remove: mark && box ? { left: mark.left - box.left - 2, top: mark.top - box.top - 2 } : null,
     });
@@ -963,12 +973,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (e.relatedTarget instanceof Element && e.relatedTarget.closest(".chip-remove, .composer-input")) return;
     setHotChip(null);
   };
-
-  /* The box sizes itself to its content in the stylesheet (`field-sizing: content` on .composer-input),
-     between its min- and max-height. It was measured here, on every keystroke, by reading the height
-     of a hidden copy — a forced style and layout pass in the middle of the input event, over
-     everything the keystroke had dirtied (about 5 ms a key). Layout now does it once, in the frame,
-     and follows a pane resize and the webfont landing without being told. */
 
   // ── @-mention picker (W4) ──────────────────────────────────────────────
   // The caret is tracked as state (onSelect fires for typing, clicks and arrow moves alike) because
@@ -1009,7 +1013,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const micHistory = useRef<number[]>([]);
   const dictate = useDictation({
     port: dictation, draft, onDraftChange,
-    caret: () => { const at = ta.current?.selectionEnd ?? draft.length; return chipAround(chips, at)?.end ?? at; },
+    caret: () => { const at = input.current?.selection()?.end ?? draft.length; return chipAround(chips, at)?.end ?? at; },
     select: (at) => { pendingSel.current = { start: at, end: at }; },
     level: (rms) => {
       const meter = micMeter.current;
@@ -1054,7 +1058,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const heardText = dictating?.text;
   useLayoutEffect(() => {
     if (heardEnd === null) return;
-    ta.current?.setSelectionRange(heardEnd, heardEnd);
+    input.current?.select(heardEnd, heardEnd);
     setCaret(heardEnd);
     setSelEnd(heardEnd);
   }, [heardEnd, heardText]);
@@ -1084,10 +1088,18 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // Leaving the token (or deleting it) clears the dismissal, so a fresh `@` in the same spot reopens.
   useEffect(() => { if (mentionToken === null && mentionDismissed !== null) setMentionDismissed(null); }, [mentionToken, mentionDismissed]);
   useLayoutEffect(() => {
+    if (shownBox.current === formatAsYouType) return;
+    shownBox.current = formatAsYouType;
+    const field = input.current;
+    if (!field) return;
+    if (boxFocused.current) field.focus();
+    field.select(caret, selEnd);
+  }, [formatAsYouType]);
+  useLayoutEffect(() => {
     if (pendingSel.current === null) return;
     const sel = pendingSel.current; pendingSel.current = null;
-    const el = ta.current;
-    if (el) { el.focus(); el.setSelectionRange(sel.start, sel.end); }
+    const field = input.current;
+    if (field) { field.focus(); field.select(sel.start, sel.end); }
     setCaret(sel.start);
     setSelEnd(sel.end);
   }, [draft]);
@@ -1109,8 +1121,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   useEffect(() => {
     if (viewFill === filled.current) return;
     filled.current = viewFill;
-    const el = ta.current;
-    if (el) { el.focus(); el.setSelectionRange(draft.length, draft.length); }
+    const field = input.current;
+    if (field) { field.focus(); field.select(draft.length, draft.length); }
     setCaret(draft.length);
     setSelEnd(draft.length);
   }, [viewFill, draft]);
@@ -1136,19 +1148,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       if (!ref || !mentions) return;
       token = elementChipToken(mentions.addRef(ref, labelCandidatesFor(row)));
     }
-    const insert = `${token} `;
-    onDraftChange(draft.slice(0, mentionToken.start) + insert + draft.slice(mentionToken.end));
-    const pos = mentionToken.start + insert.length;
-    pendingSel.current = { start: pos, end: pos };
+    input.current?.insert(`${token} `, mentionToken);
     setMentionActive(0);
   };
   /** A sub-agent's name put at the front of the draft, from its chip's menu: the `@` list's pick,
    *  for the person who reached for the agent rather than the keyboard. */
   const addressAgent = (agent: { id: string; title: string }) => {
     if (!mentions) return;
-    const insert = `${elementChipToken(mentions.addRef({ kind: "agent", sessionId: agent.id }, [agent.title]))} `;
-    onDraftChange(insert + draft);
-    pendingSel.current = { start: insert.length, end: insert.length };
+    input.current?.insert(`${elementChipToken(mentions.addRef({ kind: "agent", sessionId: agent.id }, [agent.title]))} `, { start: 0, end: 0 });
   };
   const mentionCur = Math.min(mentionActive, mentionMatches.length - 1);
 
@@ -1264,10 +1271,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const pos = Math.min(caret, draft.length);
     const lead = pos > 0 && !/\s/.test(draft[pos - 1]!) ? " " : "";
     const trail = /^\s/.test(draft.slice(pos)) ? "" : " ";
-    const insert = `${lead}@${id}${trail}`;
-    onDraftChange(draft.slice(0, pos) + insert + draft.slice(pos));
     // the [draft] layout effect focuses the textarea here
-    pendingSel.current = { start: pos + insert.length, end: pos + insert.length };
+    input.current?.insert(`${lead}@${id}${trail}`, { start: pos, end: pos });
   };
 
   // ── Under-strip (Plan 12 W1): machine label + workspace selector ───────
@@ -1387,17 +1392,18 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    * it. The caret lands at the token's start rather than its end so that selecting `@mac` does not
    * also reopen the mention picker over the token it just selected.
    */
-  const onClickChip = (e: ReactMouseEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget;
-    if (el.selectionStart !== el.selectionEnd) return;
-    const chip = chipAround(chips, el.selectionStart);
+  const onClickChip = () => {
+    const sel = input.current?.selection();
+    if (!sel || sel.start !== sel.end) return;
+    const chip = chipAround(chips, sel.start);
     if (!chip) return;
-    el.setSelectionRange(chip.start, chip.end);
+    input.current?.select(chip.start, chip.end);
     setCaret(chip.start);
     setSelEnd(chip.end);
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const sel = input.current?.selection() ?? { start: 0, end: 0 };
     if (dictate.live && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dictate.stop(); return; }
     // ⌘Z right after a clean-up takes it back to exactly what was heard; after that it is the box's own undo.
     if (e.key === "z" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && dictate.undo()) { e.preventDefault(); return; }
@@ -1406,29 +1412,40 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // window level in the keymap (keys/) — consuming it here would turn dispatch into a plain send.
     // Option likewise: ⌥⌘↩ allows the front approval popup (`approvals.allowFront`).
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) { e.preventDefault(); send(); return; }
+    /* The rich box's formatting keys. ⌘E is find's "Use Selection" everywhere else; taken here, the
+       keymap's window listener sees it handled and leaves it. */
+    const format = input.current?.run ? formatCommandFor(e) : null;
+    if (format) { e.preventDefault(); input.current!.run!(format); return; }
+    /* In a code block Enter is a new line whatever sends, and the list keys stay out: a `- ` there is
+       code. After a fence that opens a block, Enter opens it. The box makes the line itself. */
+    const inCode = input.current?.inCodeBlock?.() ?? false;
+    const entersLine = input.current?.entersLine?.() ?? false;
     // ⌫ behind and ⌦ in front of an element chip take the whole token (see `deleteChipAt` for why
     // only that kind). A collapsed selection and no modifiers: ⌥⌫ and a live selection are the user
     // already being specific, and guessing wider destroys text they can no longer see.
-    if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.ctrlKey && !e.altKey && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
-      const edit = deleteChipAt(chips, draft, e.currentTarget.selectionStart ?? 0, e.key === "Backspace" ? -1 : 1);
+    /* The rich box's chips are atoms: it takes them whole itself, as one step ⌘Z gives back. */
+    const atoms = !!input.current?.run;
+    if (!atoms && (e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.ctrlKey && !e.altKey && sel.start === sel.end) {
+      const edit = deleteChipAt(chips, draft, sel.start, e.key === "Backspace" ? -1 : 1);
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
     }
     // ←/→ cross an element chip in one press. Bare arrows only: ⌥← and ⌘← already have widths of their
     // own, and ⇧← is the user drawing a range by hand, which is precisely when a 19-character jump is
     // the wrong help. A live selection collapses to its edge first, the way it does everywhere else.
-    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
-      && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
-      const to = stepOverChip(chips, e.currentTarget.selectionStart ?? 0, e.key === "ArrowRight" ? 1 : -1);
-      if (to !== null) { e.preventDefault(); e.currentTarget.setSelectionRange(to, to); setCaret(to); setSelEnd(to); return; }
+    if (!atoms && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+      && sel.start === sel.end) {
+      const to = stepOverChip(chips, sel.start, e.key === "ArrowRight" ? 1 : -1);
+      if (to !== null) { e.preventDefault(); input.current?.select(to, to); setCaret(to); setSelEnd(to); return; }
     }
     // ⌘⇧8 bulleted / ⌘⇧7 numbered — the shortcuts these have everywhere else. Keyed off `code`, not
     // `key`: with Shift down the digit row reports "*" and "&", and those differ by layout.
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.code === "Digit8" || e.code === "Digit7")) {
       e.preventDefault();
-      const el = e.currentTarget;
-      applyEdit(toggleList(draft, el.selectionStart, el.selectionEnd, e.code === "Digit7"));
+      applyEdit(toggleList(draft, sel.start, sel.end, e.code === "Digit7"));
       return;
     }
+    // In a code block Enter is a line, even with the `@` or `/` list open over it.
+    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && entersLine) return;
     // Ahead of the mention branch, and they can never both be open: each token needs its sigil at the
     // start of a word, and the caret is inside one word at a time.
     if (slashOpen) {
@@ -1436,7 +1453,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       if (e.key === "ArrowUp") { e.preventDefault(); hoverSlash(Math.max(0, slashCur - 1)); return; }
       // → opens the lit row's level, as it opens a submenu; ← steps back out while nothing is typed
       // in it. Anywhere else the arrows move the caret as they always do.
-      const atEnd = e.currentTarget.selectionStart === e.currentTarget.selectionEnd && e.currentTarget.selectionEnd === slashToken?.end;
+      const atEnd = sel.start === sel.end && sel.end === slashToken?.end;
       if (e.key === "ArrowRight" && atEnd && slashRowOpens(slashMenu.rows[slashCur])) { e.preventDefault(); pickSlashAt(slashCur); return; }
       if (e.key === "ArrowLeft" && slashView !== "root" && !slashToken?.query) { e.preventDefault(); openSlashView("root"); return; }
       // Unlit, Enter and Tab fall through to their ordinary meaning (send, and the rest).
@@ -1464,17 +1481,15 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // Tab shifts a list item a level — but ONLY inside one. `indentList` returns null on a plain
     // draft, which leaves Tab as Tab: stealing it unconditionally would trap keyboard users in the
     // textarea. The picker above already claimed Tab when it is open.
-    if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      const el = e.currentTarget;
-      const edit = indentList(draft, el.selectionStart, el.selectionEnd, e.shiftKey ? -1 : 1);
+    if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey && !inCode) {
+      const edit = indentList(draft, sel.start, sel.end, e.shiftKey ? -1 : 1);
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
     }
     // A newline landing in a list carries the list on. This is exactly the Enter that would INSERT
     // one — Shift+Enter in either mode, plus plain Enter under "cmdEnter" — so list continuation can
     // never eat a send. A non-empty selection falls through: Enter there means "replace this".
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && (e.shiftKey || submitKey === "cmdEnter")) {
-      const el = e.currentTarget;
-      const edit = el.selectionStart === el.selectionEnd ? continueList(draft, el.selectionStart) : null;
+      const edit = sel.start === sel.end ? continueList(draft, sel.start) : null;
       if (edit) { e.preventDefault(); applyEdit(edit); return; }
     }
     // Plain Enter (Settings ▸ General, default "enter"): the picker above already claimed Enter when
@@ -1595,6 +1610,17 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove}
       run={queueRun} />
   );
+  const stack = usePrompterStack({
+    enabled: !compact,
+    sessionId: session.id,
+    queued,
+    running,
+    groups: agentsBeside ? NO_GROUPS : waitingGroups,
+    subagents: waitSubagents,
+    onOpenSubagent,
+    queue: <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS}
+      run={queueRun} variant="stack" />,
+  });
 
   const dockRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -1616,9 +1642,20 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const reserveTranscriptSpace = () => {
       const nextWrap = pane.querySelector<HTMLElement>(":scope > .transcript-wrap");
       if (nextWrap !== wrap) { clear(wrap); wrap = nextWrap; }
-      wrap?.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
-      wrap?.style.setProperty("--composer-stack-height", `${card?.offsetTop ?? 0}px`);
-      const col = wrap?.querySelector(":scope > .transcript > .transcript-col") ?? null;
+      const scroller = wrap?.querySelector(":scope > .transcript") ?? null;
+      if (wrap) {
+        const dockHeight = `${dock.offsetHeight}px`;
+        const stackHeight = `${card?.offsetTop ?? 0}px`;
+        if (wrap.style.getPropertyValue("--composer-dock-height") !== dockHeight
+          || wrap.style.getPropertyValue("--composer-stack-height") !== stackHeight) {
+          wrap.style.setProperty("--composer-dock-height", dockHeight);
+          wrap.style.setProperty("--composer-stack-height", stackHeight);
+          // The scroller's own resize observation can arrive on a later frame. Let it follow this
+          // inset before paint so the transcript and the moving tray stay together.
+          scroller?.dispatchEvent(new Event("transcript-inset-change"));
+        }
+      }
+      const col = scroller?.querySelector(":scope > .transcript-col") ?? null;
       if (col !== column) {
         if (column) observer.unobserve(column);
         if (col) observer.observe(col);
@@ -1638,9 +1675,115 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     };
   }, [lifted]);
 
+  /** How a painted run looks: its class and attributes, and a chip's mark. One answer for the mirror
+   *  under the textarea and for the rich box's paint. */
+  const lookOf = (s: Painted, at: number) => {
+    const link = s.kind === "element" ? linkOf(s.text) : null;
+    /* Every chip wears an icon over the sigil that opens its token — a skill mention's
+       `@`, a picked element's `@[`, a link's `@[` with the app's own mark — and the
+       delimiters go transparent. The token keeps every character, so the mirror stays the
+       width of the textarea's text under it (the rule draft-format.ts states), and the
+       eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
+       widths of their own, and the mark hangs in the first of them. A command's `/` is too
+       narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
+       an indent both layers give the first line: a command only ever opens the draft. */
+    /* A named file wears its type, an app its own icon (the pointer of computer use until the
+       icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
+    const ref = s.kind === "element" && !link ? refOf(s.text) : null;
+    const appIcon = ref?.kind === "app" ? mentions?.appIcons[ref.path] : null;
+    const icon = link ? LINK_SERVICE_META[link.service].icon
+      : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
+      : s.kind === "element" ? "target"
+      : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles")
+      : s.kind === "slash" ? slashCommands.find((c) => c.id === s.text.slice(1).toLowerCase())?.icon ?? null : null;
+    const bracketed = s.kind === "element"; // `@[…]`, where a mention is a bare `@`
+    const open = bracketed ? 2 : 1;
+    const chip = isChipKind(s.kind);
+    const attrs: Record<string, string | undefined> = {
+      class: `ch-${s.kind}`, "data-service": link?.service, "data-ref": ref?.kind,
+      "data-warn": ref?.kind === "app" && appBlocked ? "" : undefined,
+      "data-chip": chip ? String(at) : undefined,
+      "data-name": chip && icon ? (bracketed ? s.text.slice(open, -1) : s.text.slice(open)) : undefined,
+      "data-hot": chip && at === hotChip?.start ? "" : undefined,
+      "data-selected": chip && at === selectedChip?.start ? "" : undefined,
+      title: link ? `${LINK_SERVICE_META[link.service].label} · ${link.url}` : undefined,
+    };
+    return { ref, appIcon, icon, bracketed, open, attrs };
+  };
+  /* The rich box draws the draft itself, so the mirror's runs reach it as paint over the same
+     offsets: the ink and attributes of each run, a chip's mark, and the words being dictated. */
+  const paint = useMemo((): readonly DraftPaint[] | undefined => {
+    if (!formatAsYouType) return undefined;
+    const out: DraftPaint[] = [];
+    painted.forEach((s, i) => {
+      const at = paintedStarts[i]!;
+      const end = at + s.text.length;
+      if (s.heard) {
+        out.push({ from: at, to: end, attrs: { class: "ch-dictating" } });
+        let k = at;
+        for (const p of heardPieces(s.text, s.heard.settled)) {
+          if (p.word) out.push({ from: k, to: k + p.text.length, attrs: p.settled ? { class: "ch-heard", "data-settled": "" } : { class: "ch-heard" } });
+          k += p.text.length;
+        }
+        return;
+      }
+      if (s.settling) { out.push({ from: at, to: end, attrs: { class: "ch-settling" } }); return; }
+      /* Markers, backticks and asterisks are the box's own formatting; it paints only what names
+         something. */
+      if (!s.kind || s.kind === "code" || s.kind === "punct" || s.kind === "marker") return;
+      const { appIcon, icon, bracketed, open, attrs } = lookOf(s, at);
+      const set = Object.fromEntries(Object.entries(attrs).filter((e): e is [string, string] => e[1] !== undefined));
+      out.push({ from: at, to: end, attrs: set });
+      if (!icon) return;
+      out.push({ from: at, to: at + open, attrs: { class: "chip-sigil" } });
+      if (bracketed) out.push({ from: end - 1, to: end, attrs: { class: "chip-sigil" } });
+      // The anchor takes the chip's tone for its mark, not its selection: it has no width to light.
+      const { "data-chip": chipAt, "data-selected": _selected, ...looks } = set;
+      out.push({ at, attrs: { ...looks, "data-chip-mark": chipAt ?? String(at) }, mark: appIcon ? { src: appIcon } : { svg: icon in brandMarks ? brandMarkSvg(icon as BrandName) : iconSvg(icon, 12) } });
+    });
+    return out;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- lookOf reads the same values listed here
+  }, [formatAsYouType, painted, paintedStarts, hotChip, selectedChip, links, refs, mentions?.appIcons, appBlocked, slashCommands]);
+  /* A chip in the rich box is drawn as the sent message draws the same characters. */
+  const handles = useMemo(() => teammateHandles(mentions?.teammates ?? []), [mentions?.teammates]);
+  const appIcons = mentions?.appIcons;
+  const chipLook = useCallback((text: string, kind: string) => chipToken(document, text, kind, {
+    mentionIds: liveMentionIds, refs: refByLabel, appIcons: appIcons ?? {}, handles, links: linkByLabel, appBlocked,
+    commandIcon: (id) => slashCommands.find((c) => c.id === id)?.icon ?? null,
+  }), [liveMentionIds, refByLabel, appIcons, handles, linkByLabel, appBlocked, slashCommands]);
+  /* The two boxes take the same props; the textarea draws the draft through its mirror, and the
+     rich one draws it itself, with `paint` over it. */
+  const boxProps = {
+    value: draft, heard: dictating?.text ?? null, onEdit: applyEdit,
+    placeholder: hint ? [""] : goalMode === "armed" ? ["Describe the goal to work toward"] : hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder],
+    onChange: (value: string, sel: DraftRange) => { onDraftChange(value); setCaret(sel.start); setSelEnd(sel.end); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); },
+    onSelect: (sel: DraftRange) => { setCaret(sel.start); setSelEnd(sel.end); },
+    onClick: onClickChip, onMouseMove: onHoverChip, onMouseLeave: leaveChip,
+    onKeyDown, onPaste, onScroll: () => setHotChip(null),
+    chipSelected: selectedChip !== null,
+    "aria-describedby": hint ? hintId : undefined,
+    "aria-controls": slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined,
+    "aria-activedescendant": slashOpen ? slashMenu.rows[slashCur]?.dom
+      : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined,
+    hint: hint && (
+      /* The suggested prompt, in the placeholder's own place. Not the native `placeholder`: that
+         cannot carry the ⇥ cap, and a textarea placeholder wraps to a second line the one-row
+         empty box has no room for — this one ellipsizes instead. The real placeholder steps
+         aside while it shows, or the two would stack in the same box. */
+      <div id={hintId} className="composer-hint">
+        <span className="composer-hint-text">{hint}</span>
+        <kbd>Tab</kbd>
+        <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
+      </div>
+    ),
+  };
   const editor = (
-    <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
-      <div ref={hl} className="composer-highlight" aria-hidden="true" data-caret-mirror>
+    <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}
+      onFocus={() => { boxFocused.current = true; }}
+      onBlur={(e) => { if (e.target.isConnected && !e.currentTarget.contains(e.relatedTarget as Node | null)) boxFocused.current = false; }}>
+      {formatAsYouType ? <ComposerRichInput ref={input as RefObject<ComposerRichHandle>} paint={paint} chipsIn={chipsIn} chipLook={chipLook}
+        hotChip={hotChip?.start ?? null} {...boxProps}>{null}</ComposerRichInput> : (
+      <ComposerTextarea ref={input} {...boxProps}>
         {painted.map((s, i) => {
           if (s.heard) {
             return (
@@ -1653,36 +1796,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           }
           if (s.settling) return <span key={i} className="ch-settling">{s.text}</span>;
           if (!s.kind) return s.text;
-          const link = s.kind === "element" ? linkOf(s.text) : null;
-          /* Every chip wears an icon over the sigil that opens its token — a skill mention's
-             `@`, a picked element's `@[`, a link's `@[` with the app's own mark — and the
-             delimiters go transparent. The token keeps every character, so the mirror stays the
-             width of the textarea's text under it (the rule draft-format.ts states), and the
-             eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
-             widths of their own, and the mark hangs in the first of them. A command's `/` is too
-             narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
-             an indent both layers give the first line: a command only ever opens the draft. */
-          /* A named file wears its type, an app its own icon (the pointer of computer use until the
-             icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
-          const ref = s.kind === "element" && !link ? refOf(s.text) : null;
-          const appIcon = ref?.kind === "app" ? mentions?.appIcons[ref.path] : null;
-          const icon = link ? LINK_SERVICE_META[link.service].icon
-            : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
-            : s.kind === "element" ? "target"
-            : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles")
-            : s.kind === "slash" ? slashCommands.find((c) => c.id === s.text.slice(1).toLowerCase())?.icon ?? null : null;
-          const bracketed = s.kind === "element"; // `@[…]`, where a mention is a bare `@`
-          const open = bracketed ? 2 : 1;
-          const at = paintedStarts[i]!;
-          const chip = isChipKind(s.kind);
+          const { ref, appIcon, icon, bracketed, open, attrs } = lookOf(s, paintedStarts[i]!);
           return (
-            <span key={i} className={`ch-${s.kind}`} data-service={link?.service} data-ref={ref?.kind}
-              data-warn={(ref?.kind === "app" && appBlocked) || undefined}
-              data-chip={chip ? at : undefined}
-              data-name={chip && icon ? (bracketed ? s.text.slice(open, -1) : s.text.slice(open)) : undefined}
-              data-hot={(chip && at === hotChip?.start) || undefined}
-              data-selected={(chip && at === selectedChip?.start) || undefined}
-              title={link ? `${LINK_SERVICE_META[link.service].label} · ${link.url}` : undefined}>
+            <span key={i} className={attrs.class} data-service={attrs["data-service"]} data-ref={ref?.kind}
+              data-warn={attrs["data-warn"]} data-chip={attrs["data-chip"]} data-name={attrs["data-name"]}
+              data-hot={attrs["data-hot"]} data-selected={attrs["data-selected"]} title={attrs.title}>
               {icon
                 /* The sigil and the name's first glyph are held on one line (`.chip-lead`): the
                    mark is an out-of-flow box, and the line breaker may break after one where the
@@ -1697,28 +1815,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {/* A draft ending in a newline: the block would drop that last empty line, and the mirror
             would sit one line short of the textarea from there down. */}
         {draft.endsWith("\n") && "\n"}
-      </div>
-      {/* The suggested prompt, in the placeholder's own place. Not the native `placeholder`: that
-          cannot carry the ⇥ cap, and a textarea placeholder wraps to a second line the one-row
-          empty box has no room for — this one ellipsizes instead. The real placeholder steps
-          aside while it shows, or the two would stack in the same box. */}
-      {hint && (
-        <div id={hintId} className="composer-hint">
-          <span className="composer-hint-text">{hint}</span>
-          <kbd>Tab</kbd>
-          <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
-        </div>
+      </ComposerTextarea>
       )}
-      <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : heroPlaceholder} rows={1}
-        value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
-        onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
-        onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
-        onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => { syncScroll(); setHotChip(null); }}
-        data-chip-selected={selectedChip ? "" : undefined}
-        aria-describedby={hint ? hintId : undefined}
-        aria-controls={slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined}
-        aria-activedescendant={slashOpen ? slashMenu.rows[slashCur]?.dom
-          : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined} />
       {/* The hovered chip's × — its mark, turned into a button for as long as the pointer is on
           the chip. Out of the tab order: it exists only under a pointer, and the keyboard already
           has the chip whole (a click or an arrow selects it, ⌫ takes an element chip in one). */}
@@ -1915,10 +2013,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       )}
       {!compact && goal}
       {!compact && <TodoStrip todos={todos} />}
-      {(showWork || showReview || rowAgents.length > 0) && (
+      {(showWork || showReview || stack.showPill || rowAgents.length > 0) && (
         <div className="composer-overstrip">
           {showWork && <WorkingPill since={workingSince} />}
           {showReview && <WhatChanged changes={changes} onOpen={onOpenDiff} />}
+          {stack.pill}
           <ActiveAgents sessionId={session.id} agents={rowAgents} onMessage={mentions ? addressAgent : undefined} />
         </div>
       )}
@@ -1926,12 +2025,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       {!compact && pendingMove && (
         <ComposerQueue kind={kind} queued={NO_QUEUED} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove} />
       )}
-      {!compact && (
-        <PrompterStack sessionId={session.id} queued={queued} running={running} groups={agentsBeside ? NO_GROUPS : waitingGroups}
-          subagents={waitSubagents} onOpenSubagent={onOpenSubagent}
-          queue={<ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS}
-            run={queueRun} variant="stack" />} />
-      )}
+      {stack.sheet}
       {/* The whole card is the drop target — aiming at a 44px textarea with a file in hand is a chore.
           §6 forbids animating during a drag, so the state change is a static ring, not a transition. */}
       {/* The card wears the MODE. Ask and Plan both mean "the agent will not change anything", and
@@ -2007,12 +2101,12 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           </p>
         )}
         {slashOpen && (
-          <SlashPicker menu={slashMenu} activeIndex={slashCur} anchorRef={ta}
+          <SlashPicker menu={slashMenu} activeIndex={slashCur} anchorRef={inputBox}
             onPick={pickSlashAt} onHover={hoverSlash} onClose={() => setSlashDismissedAt(slashToken?.start ?? null)} onPlace={setPickerAbove}
             onEscape={() => { if (slashView === "root") return false; openSlashView("root"); return true; }} />
         )}
         {mentionOpen && (
-          <MentionPicker rows={mentionMatches} activeIndex={mentionCur} anchorRef={ta} appIcons={mentions?.appIcons ?? NO_ICONS}
+          <MentionPicker rows={mentionMatches} activeIndex={mentionCur} anchorRef={inputBox} appIcons={mentions?.appIcons ?? NO_ICONS}
             onPick={pickMention} onHover={setMentionActive}
             onClose={() => setMentionDismissed(mentionToken.start)} onPlace={setPickerAbove} />
         )}
@@ -2080,10 +2174,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       {!compact && hostNote}
       {oneRow ? prompterLayout === "one-row-below" && settingsRow : onboardingReady ? (
         <>
-          <div className="composer-understrip">
+          <div className="composer-understrip" data-place={prompterLayout === "one-row-below" ? "ground" : undefined}>
             <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
           </div>
-          {!onboardingInstall && <FirstAsks draft={draft} onPick={(ask) => { onDraftChange(ask); ta.current?.focus(); }} />}
+          {!onboardingInstall && <FirstAsks draft={draft} onPick={(ask) => { onDraftChange(ask); input.current?.focus(); }} />}
         </>
       ) : !compact && (
       <div className="composer-understrip">

@@ -169,7 +169,7 @@ const step = (ev) => ev(`document.querySelector('.onboarding')?.dataset.step ?? 
 const reach = (ev, id) => until(async () => (await step(ev)) === id, 20_000, `step ${id}`);
 const cards = (ev) => ev(`[...document.querySelectorAll('.import-found .import-card')].map((c) => ({
   name: c.querySelector('strong').textContent, words: c.querySelector('small').textContent, ticked: c.querySelector('input').checked }))`);
-const importRow = (ev) => ev(`document.querySelectorAll('.onboarding-progress li')[1]?.textContent.trim() ?? null`);
+const importRow = (ev) => ev(`document.querySelector('.onboarding-progress .import-progress')?.textContent.trim() ?? null`);
 const button = (label) => `[...document.querySelectorAll('.onboarding button')].find((b) => b.textContent.trim().startsWith(${js(label)}))`;
 
 async function click(page, find, what) {

@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DEFAULT_CLOUD_HOST_SPECS, newId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
+import { HostRouter } from "../hosts/router";
+import { CloudHostsStore } from "../store/cloud-hosts";
+import { ComputerSetupStore } from "../store/computer-setup";
 import { memorySecrets } from "./secrets";
 
 let app: App | null = null;
@@ -69,6 +73,37 @@ describe("computers.signIn", () => {
     c.close();
     return { hostId: added.hostId as string, command: terminal.command as string };
   }
+
+  it("relays Claude sign-in for a ready Blaxel sandbox without SSH", async () => {
+    const { c, space } = await boot(undefined);
+    const db = app!.db;
+    const id = newId();
+    const hosts = new CloudHostsStore(db);
+    hosts.insert({ id, spaceId: space.id, name: "Lab sandbox", spec: DEFAULT_CLOUD_HOST_SPECS.blaxel });
+    hosts.setCreated(id, "realm-test", { kind: "preview", url: "https://sandbox.example.invalid" }, null);
+    const kill = vi.fn();
+    const dispose = () => ({ dispose() {} });
+    const relay = vi.spyOn(HostRouter.prototype, "signIn").mockResolvedValue({
+      onData: dispose, onExit: dispose, write: vi.fn(), resize: vi.fn(), kill,
+    });
+    try {
+      const params = { id, spaceId: space.id, what: "claude" };
+      await expect(c.call("computers.signIn", params)).rejects.toMatchObject({ code: "HOST_UNREACHABLE" });
+      expect(relay).not.toHaveBeenCalled();
+
+      new ComputerSetupStore(db).setState(id, "ready");
+      const { terminalId } = await c.call("computers.signIn", params);
+      expect(relay).toHaveBeenCalledExactlyOnceWith(id, space.id, "claude", { cols: 100, rows: 30 });
+      expect(await c.call("terminals.list", { spaceId: space.id })).toContainEqual(expect.objectContaining({
+        terminalId, running: true, command: 'PATH="$HOME/.realm/bin:$PATH" claude auth login',
+      }));
+      await c.call("terminals.close", { terminalId });
+      expect(kill).toHaveBeenCalledOnce();
+    } finally {
+      relay.mockRestore();
+      c.close();
+    }
+  });
 
   it("opens a terminal in the space logged in to the computer with Realm's key, running GitHub's sign-in there", async () => {
     const { hostId, command } = await signIn(memorySecrets(), "github");

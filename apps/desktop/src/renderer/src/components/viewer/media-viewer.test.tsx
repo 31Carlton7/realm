@@ -267,12 +267,33 @@ describe("files that are not media", () => {
       return within(await screen.findByRole("menu")).getAllByRole("menuitem").map((b) => b.querySelector(".menu-label")!.textContent);
     };
     act(() => store.getState().openViewer({ files: [{ path: "/work/notes.md" }] }));
-    expect(await rows()).toEqual(["Open with the default app", "Download as PDF…", "Copy path"]);
+    expect(await rows()).toEqual(["Get info", "Open with the default app", "Download as PDF…", "Copy path"]);
     fireEvent.click(screen.getByRole("menuitem", { name: /^Download as PDF/ }));
     expect(savePdf).toHaveBeenCalledWith("/work/notes.md");
     act(() => store.getState().openViewer({ files: [{ path: "/work/brief.pdf" }] }));
     await screen.findByRole("dialog", { name: "brief.pdf" });
     expect(await rows()).not.toContain("Download as PDF…");
+  });
+
+  /* THE mutant: drop the row from the viewer's ⋯. The pixels are the stage's own, so the popover says
+     them without decoding the picture a second time. */
+  it("opens Get info from its ⋯, with the picture's pixels, and Escape closes only the info", async () => {
+    bridge([media("/work/hero.png")]);
+    await mount([media("/work/hero.png")]);
+    fireEvent.click(await screen.findByRole("button", { name: "Open hero.png larger" }));
+    const dialog = await screen.findByRole("dialog", { name: "hero.png" });
+    await waitFor(() => expect(stageImg()).not.toBeNull());
+    loaded(stageImg()!, 1600, 900);
+    const more = await within(dialog).findByRole("button", { name: "More actions" });
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Get info" }));
+    const info = await screen.findByRole("dialog", { name: "Info for hero.png" });
+    await waitFor(() => expect(within(info).getByText("1600 × 900")).toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).toBe(info));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Info for hero.png" })).toBeNull());
+    expect(viewerEl()).not.toBeNull();
+    expect(document.activeElement).toBe(more);
   });
 
   it("says a file that has gone is gone, and offers nothing that would fail", async () => {
@@ -459,14 +480,31 @@ describe("the prompter docked under it", () => {
     expect(await screen.findByRole("dialog", { name: "hero.png" })).toBeInTheDocument();
   });
 
-  it("re-reads the picture when a turn ends having rewritten it in place", async () => {
-    // THE MUTANT: stat once at open. The agent overwrites hero.png and the stage keeps the old one.
+  it("offers a picture rewritten in place behind Refresh for latest, and changes nothing until it is pressed", async () => {
+    // THE MUTANTS: stat once at open (the agent overwrites hero.png and no pill ever comes), and the
+    // stage reading the newest version itself (the picture changes under the person).
     const { store, realm } = await openAndAsk();
     await waitFor(() => expect(stageImg()?.getAttribute("src")).toMatch(/\?v=1$/));
     realm.files.stat.mockImplementation(async (path: string) => ({ path, size: 4096, mtimeMs: 2 }));
     act(() => store.getState().applySessionStatus("lead", "running"));
     act(() => store.getState().applySessionStatus("lead", "idle"));
+    const pill = await within(viewerEl()!).findByRole("button", { name: "Refresh for latest" });
+    expect(stageImg()?.getAttribute("src")).toMatch(/\?v=1$/);
+    fireEvent.click(pill);
     await waitFor(() => expect(stageImg()?.getAttribute("src")).toMatch(/\?v=2$/));
+    expect(within(viewerEl()!).queryByRole("button", { name: "Refresh for latest" })).toBeNull();
+  });
+
+  it("puts the pill away on its ×, and keeps the version shown", async () => {
+    // THE MUTANT: the × refreshing as well, or doing nothing.
+    const { store, realm } = await openAndAsk();
+    await waitFor(() => expect(stageImg()?.getAttribute("src")).toMatch(/\?v=1$/));
+    realm.files.stat.mockImplementation(async (path: string) => ({ path, size: 4096, mtimeMs: 2 }));
+    act(() => store.getState().applySessionStatus("lead", "running"));
+    act(() => store.getState().applySessionStatus("lead", "idle"));
+    fireEvent.click(await within(viewerEl()!).findByRole("button", { name: "Keep this version" }));
+    await waitFor(() => expect(within(viewerEl()!).queryByRole("button", { name: "Refresh for latest" })).toBeNull());
+    expect(stageImg()?.getAttribute("src")).toMatch(/\?v=1$/);
   });
 
   it("adds no files of its own: the one on show goes, and nothing is shown or dropped beside it", async () => {

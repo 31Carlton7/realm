@@ -27,7 +27,7 @@ export const CARD_GLYPH: Record<CardKind, IconName> = {
   doc: "libraryDocument", img: "image", vid: "video",
 };
 
-const LANGUAGES: Record<string, string> = {
+export const LANGUAGES: Record<string, string> = {
   js: "JavaScript", mjs: "JavaScript", cjs: "JavaScript", jsx: "JavaScript", ts: "TypeScript", tsx: "TypeScript",
   py: "Python", json: "JSON", css: "CSS", sh: "Shell", md: "Markdown", txt: "Text", rb: "Ruby", go: "Go", rs: "Rust",
   yml: "YAML", yaml: "YAML", sql: "SQL", swift: "Swift", ipynb: "Jupyter notebook",
@@ -81,4 +81,14 @@ export function shelfCols(width: number): number {
  *  `+N` takes the last one. */
 export function shelfShown(cols: number, count: number): number {
   return count <= cols ? count : cols - 1;
+}
+
+/** A reply's named files split into the two shapes they are drawn in: the pictures as one strip, and
+ *  every other file as a row of ONE card, in the order the reply named them. A path named twice is one
+ *  file and takes one place, its first. `pictured` says whether a file is drawn as its picture. */
+export function groupReplyFiles(paths: readonly string[], pictured: (path: string) => boolean): { pictures: string[]; rows: string[] } {
+  const pictures: string[] = [];
+  const rows: string[] = [];
+  for (const path of new Set(paths)) (pictured(path) ? pictures : rows).push(path);
+  return { pictures, rows };
 }

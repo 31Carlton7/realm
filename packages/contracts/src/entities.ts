@@ -135,9 +135,17 @@ export const ItemSchema = z.object({
    *  draws the item — a tab, a sidebar row, a pane bar — can draw the page's own mark. Absent for
    *  every other kind, and for a browser whose page has offered none: both draw the kind's glyph. */
   favicon: z.string().optional(),
+  /** The sidebar section a session is filed under (`items.setSection`), named by the person; absent or
+   *  null for the plain list. A section is only its name on the items in it, as a teammate's group is,
+   *  so it goes away when the last session leaves it. Kept while the row is pinned or archived. */
+  section: z.string().nullable().optional(),
   ...Timestamps,
 });
 export type Item = z.infer<typeof ItemSchema>;
+
+/** A section's name as a person types it: trimmed, and no longer than a teammate group's. */
+export const SECTION_NAME_MAX = 60;
+export const SectionNameSchema = z.string().trim().min(1).max(SECTION_NAME_MAX);
 
 /**
  * The largest favicon Realm keeps, in bytes. A favicon is a 16 or 32px picture: twenty popular sites

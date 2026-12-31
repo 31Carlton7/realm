@@ -69,16 +69,25 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
 - Marketing tokens and prose styles: `site/app/globals.css`
 - App icon: `resources/icon-src/`
 - The mark is a cube lying on its side with a doorway cut through its right wall
-  (`resources/icon-src/mark.mjs`): a space, and the way into it. It is flat, drawn two ways. Where the
-  brand is the subject — the app icon, the boot mark, onboarding, a pane waiting on its first answer —
-  it is three planes, the top `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4`, with the
-  doorway knocked out so what is behind the mark shows through. Everywhere small — a glyph, the menu
-  bar's template image — it is the silhouette in one ink (`mark-flat.svg`, `currentColor`;
-  `RealmMark.tsx` in the renderer), because three tones blur into one at that size. While Realm or a
-  pane loads, a white glow crosses the blue mark (`LoadingMark.tsx`, and the boot mark's sweep at the
-  same tempo), clipped to it and blooming only where it crosses: a sweep at half strength read as a
-  paler blue rather than light (the owner, 12-05: "it's a blue shimmer… should be a white glow"). Under
-  Reduce motion the mark is simply drawn. Every drawing of the mark is written from that one file.
+  (`resources/icon-src/mark.mjs`): a space, and the way into it. Realm's logo is the flat mark, the
+  silhouette in one ink with a small doorway knocked out (`mark-flat.svg`; `RealmMark.tsx` in the
+  renderer), as the site wears it: in its own blue where the logo stands as itself (onboarding, what's
+  new, a space with no icon of its own) and in `currentColor` as a glyph. The three-plane drawing, the
+  top `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4` around a wider doorway, is the app
+  icon's alone. Every drawing of the mark is written from that one file.
+- The mark is the window starting up, and nothing else that loads. While a window is put together it
+  shows the theme's own page and the mark in a tint of it, the pressed fill laid on the page, with the
+  quiet ink swept across it as a shimmer at the working label's tempo (the owner, 12-29: "instead of
+  blue make it just like white or semi-transparent… use the main theme background"). The ground is
+  there from the first frame, from the colours the last window painted (`main/boot-colors.ts`), or
+  Realm's own theme in the Mac's appearance on a first launch, so no
+  part of the sidebar or panes is seen arriving; the mark itself waits a moment, so a warm launch shows
+  the ground alone. It comes down the frame after the booted window is drawn, growing a little as the
+  ground clears into the app, never on a timer of its own, and a boot that hangs still takes it down.
+  A pane waiting on its first answer (the Documents home, a pull request's tab) shows the grid loader,
+  not the mark (the owner, 12-29: "simply just do the regular grid like loading icon"). The browser
+  pane's error page keeps the mark as its own glyph, in the accent, and its shimmer while Reload is
+  in flight: there the mark is the page's content, not a pane loading.
 - The app icon is the three-plane mark on a near-black body (`#15161a`), one look that holds in a
   light Dock and a dark one. It and its ten Dock alternates (Chalk and Ink, the flat three-plane
   mark in greys alone: white, light and mid grey on black, and black, dark and mid grey on white; and
@@ -267,8 +276,9 @@ and check it at every width it is laid out at; the words stay as written.
 
 Realm is dark-first. Its neutrals are ten tokens, and nothing is drawn in a grey outside them:
 
-- `--page`: the window ground, where the window's material shows through
-- `--canvas`: the pane's face, thinned by the transparency setting
+- `--page`: the window ground, where the window's material shows through, and the frame round the sheets
+- `--canvas`: the face of the sheets in the frame: the sidebar, and the panes, which the transparency
+  setting thins
 - `--fill-1`: cards, groups of settings, the prompter's floor, a well on a pane
 - `--fill-2`: hover, fields, chips at rest, a well inside a card
 - `--fill-3`: pressed, a selected row, a chosen segment, a switch's track when off
@@ -329,14 +339,33 @@ Rules:
   there it is its mark alone, as a file tree draws one: the Documents home once set every row's mark
   on a lifted tile, and a column of small raised squares read as cards down the list (the owner,
   11-17: "just show the icon itself and no background"). A picture in the transcript stays its own
-  frame. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
+  frame.
+  The one edge a card wears is for standing on a wall. Over the dither or a person's picture a card's
+  fill alone sank into the dots (the owner, 12-29: "on the custom dither backgrounds we'd want them to
+  come up a bit more readable"), so the cards that stand on a page or a transcript (a reply's files,
+  the Usage cards, a group of settings, the Edited card) wear one hairline in `--card-edge` on their
+  own curve: fainter than a grey glyph, no lift, no lit edge, and under the pointer only the fill
+  answers. It is one token and one rule (controls.css, "A card on a wall"); a card joins by name.
+  Your own message in a session wears the same line, inset so the bubble keeps its size (the owner,
+  12-29: "I just want it to look good and blend in, not like a really harsh, strict border"). Over a
+  picture in dark the bubble is darker than what is round it, and the card's line lands on the
+  picture's own colour and vanishes, so there it takes twice the ink (`--picture-edge`). Judge an edge
+  by the two colours it stands between, not by its alpha. The bubble is solid over the dither, as every
+  card there is, and keeps the brightness its veil had: a see-through fill lets the dots print through
+  the words, and they read as lying on top (the owner, 12-29: "the dither background effects should
+  always be behind the text, the cards, everything"). That holds for the small grounds too, the code in
+  a sentence and a red "Failed". Only a picture shown as it is, which has no dots, still comes through
+  the bubble. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
   behind them, and keep the floating lift.
 - For now, the sidebar's column, the browser pane (its strip included) and the edges beside them
   are opaque, under every look and both faces, Glass included (the owner, 12-05: "I don't want any
   more transparent elements in the app for now", and maybe later). They stand on the grounds the
-  translucency controls come to at their solid end: the column on `--page`, the browser and the
-  side panel's edge on `--canvas`, the frame's rim on `--page`. The chrome round the panes (the rail,
-  the title row and the side panel's tabs) joined them on `--page` (the owner, 12-21): a row that is
+  translucency controls come to at their solid end: the browser and the side panel's edge on
+  `--canvas`, the frame's rim on `--page`. The column is on `--canvas` too, so the sidebar, the session
+  and the side panel are one colour and only the frame between them differs (the owner, 12-29: on the
+  page, lifted a step in dark, it read "slightly lighter and a slightly just different shade").
+  The chrome round the panes (the rail, the title row and the side panel's tabs) is on `--page`, as
+  the frame is (the owner, 12-21): a row that is
   see-through in one pane's bar and solid in the next reads as two colours at the seam, so the row is
   one solid ground or none of it is. The controls and their tokens are kept, and the pane slider
   still moves the panes, so translucency here can come back by pointing these surfaces at their old
@@ -1377,7 +1406,11 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   app's mark, a command's own mark from the `/` list), drawn over the token's opening sigil, and the
   pill is a shadow outside the glyphs, so the painted run keeps every character's width. In the log,
   in your message, a teammate's or a reply, the same thing is the chip at rest and never a card: its
-  mark and name in the tone, a weight up from the words round it, no fill (the owner, 12-05). One that
+  mark and name in the tone, a weight up from the words round it, no fill (the owner, 12-05). Its mark
+  stands one spacing step from its name, the same on every kind and on a session link; a mark nearly
+  touching the name read as jammed (12-29). A teammate's mark is that teammate's own icon, the Lead's
+  star included, never the generic team glyph, and it is drawn as one picture per teammate however
+  many times a chat names it. One that
   opens something (a skill's page, a file, a session, a sub-agent) underlines its name under the
   pointer or the keyboard, and that line grows in on the hover rung rather than arriving, because he
   asked for it quick but not instant; a token with nothing to open has no underline and no hand. Links in
@@ -1901,6 +1934,12 @@ state change.
   Your own message's bubble keeps its shape in both faces: dark lays it on the raised fill, a step
   over the canvas and thinned with the pane as the prompter is, and light lays it on the hover step, because Codex light's raised fill and canvas
   are the same white and the bubble measured 1.01:1 against it.
+  What is in it is drawn as a reply's prose is: a quote, a list, bold, code with its head and Copy,
+  and a link to an app as its token (the owner, 12-29: a quote he sent read as raw `>` and `**`). It
+  once stayed plain text with its markers showing, to keep the words in the record as typed; the
+  record keeps them still, because Copy, Quote and what the agent is sent are the text as typed, and
+  only the drawing changed. The person's own line breaks hold, and a tag they typed is the characters
+  they typed, since neither was meant to vanish.
 - Running, waiting, stopped, and failed states must be readable without color alone.
 - A delegated task keeps the same role glyph while it runs and when its report lands. A running
   progress track shows completed checklist steps when the agent reports them. Without a checklist,
@@ -1914,9 +1953,16 @@ state change.
   accent a few times, then stands empty beside the spinner every running row has: a frame left full
   reads as done while the picture is a minute away. Done, it reads "Generated image" at the same
   height, so nothing below it moves.
-- The files a reply names are one set, and a set lines up: every row the same tile, so every name
-  starts at one x, and a picture fills that tile, cropped to its top, rather than widening it or
-  shrinking to a strip inside it. A fact every row shares is said once or not at all; the session's
+- The pictures a reply names are the pictures themselves (the owner, 12-28: "Image previews should
+  show up like this instead of cards"): one row at one height, each at its own shape, with no card,
+  name, size or frame, scrolling sideways past the column rather than wrapping or widening it. The
+  name is the picture's accessible name and tooltip, and its right-click is still the file's menu. A
+  picture that is missing or still being written has nothing to show, so it keeps its row among the
+  other files. Cards stay one choice away (Pictures in a chat, in Appearance).
+- The other files a reply names are one set, and a set lines up: every row the same tile, so every
+  name starts at one x. The set is one card however many fences the reply wrote, a row a file, and each
+  row ends in Open with a chevron (the owner's reference, 12-29): the word is the row's own press, and
+  the chevron is the file's menu, the default app and Reveal in it. A fact every row shares is said once or not at all; the session's
   own space on each card said nothing about the file, so a card's quiet line names a folder only
   when the file is outside the checkout. Under the pointer nothing in the set moves, wraps or
   changes size.
@@ -1949,6 +1995,13 @@ state change.
   mark 4px from the fill's edge and 8 from its top, and read as clipped (the owner, 11-10). A new row
   kind leads with the shared slot and the row's three numbers, and `styles.test.ts` fails one that
   does not.
+- A thought is the title of what it led to (the owner, 12-29, picking it over a chip that hid the
+  thought and a quiet line above the run). A thought followed by calls is one block: its words are the
+  title, on the tool rows' edge and in body ink; the line under them is what the run would have said,
+  failures included; and one click opens the calls. One call opens straight onto its details, with no
+  second row to click. A thought with nothing after it keeps the same grid and loses only the line
+  under it. The title holds still while its run arrives, works and opens, because the block is keyed
+  on the thought, so nothing is remounted.
 - The lead's Agents tab is where its sub-agents are run from, not only watched: a card each, saying
   where it stands, what it runs on, in which checkout and mode, and how much of its budget of working
   time is spent. A card waiting on a request is open with the request in it, answered there through
@@ -2197,7 +2250,18 @@ state change.
   and shifts the body a column right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the
   pointer in a row of its own over the card's right end, outside the card: laid in the head's
   corner, its buttons covered the last column's name (the owner, 12-05: "move them to the side"). A document's code block is the transcript's panel, its language and copy over the code
-  and the same theme colours, so a fence reads alike in both.
+  and the same theme colours, so a fence reads alike in both. Its head is a row of its own, never a
+  corner laid over the first line (the owner, 12-29: "It's hard to see the file type here and hit
+  the copy button"): the language's logo at the code's left edge, the one a file of that language
+  wears, then its name ("TypeScript", not `ts`) in the UI face and secondary ink, and Copy a full
+  control. A language with no logo keeps the `</>` glyph, and a fence with no language shows neither.
+  Copy says Copy beside its glyph and Copied beside the check, in one box sized for the longer word,
+  so at rest, under the pointer and pressed only the glyph and the word change (the owner, 12-29:
+  "The rounding of the card changes when we press it copy"); the word is its tooltip, so it has none.
+  It stands one gap from the block's top and right, its corner nested in the block's. The block has one
+  corner wherever it is drawn, in chat, a document or a notebook: a corner picked per place is what
+  made the same block look right in one pane and wrong in the next. Down a long block the head sticks under the pane's top edge while the block is in view,
+  and only while stuck stands on the block's face solid, as a table's pinned head does.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
   keep exact values available nearby.
@@ -2261,7 +2325,10 @@ state change.
   a reader's page shows no tools until there is a selection to act on.
 - A notebook is read as a page: cells in one column, code in the document's fenced panel with its run
   count in the quiet ink beside it, outputs as content under it. An error is the status row with its
-  traceback folded; colour in an output comes from the terminal's authored sixteen.
+  traceback folded; colour in an output comes from the terminal's authored sixteen. In the space's
+  folder a cell's code edits where it is read, in the same panel, and a run is written back into the
+  file as Jupyter writes it, through the documents pane's lost-update guard: what nobody changed keeps
+  its bytes, so the file's diff is the edit and the outputs.
 - In the prompter and in the message it was sent with, a file is one square at one size. A picture
   or a video fills it, a document's first page fills it under a small type label, and a file with no
   picture is its mark with its name under it, cut in the middle so the extension stays. A picture's
@@ -2313,7 +2380,10 @@ state change.
   shows — a message's picture, a prompter's chip, a Library tile, the documents home — and a question
   asked there is a turn of the session the file came from, carrying the file, because that agent knows
   what the file is for; the viewer draws only its own part of the transcript, and a new version the
-  answer names lands on the stage with the original one step back. Marks drawn on a picture go as a
+  answer names lands on the stage with the original one step back. The file on the stage never
+  changes under the person: rewritten in place, by an agent or anything else, it waits behind a
+  "Refresh for latest" pill at the top of the stage, whose × keeps the version shown until the next
+  change, and a rewrite with the same bytes says nothing (the owner, 12-29). Marks drawn on a picture go as a
   copy with the marks in its pixels, so the agent sees what was circled rather than reading where. A
   file nobody can be asked about starts a session in its space at the first question, never at the
   look, and that session stays off the space's list until the answer's Save as a session keeps it;

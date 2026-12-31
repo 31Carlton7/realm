@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { dismissBootSplash } from "./boot-splash";
+import { armBootSplashLimit, bootColors, dismissBootSplash, dismissBootSplashOncePainted } from "./boot-splash";
 import { OpeningBridge } from "./opening/OpeningSheet";
 import { isEditableTarget } from "./keys/commands";
 import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
@@ -31,6 +31,7 @@ import { RunningTray } from "./components/running/RunningTray";
 import { ApprovalStack } from "./components/ApprovalStack";
 import { AppPickerBridge } from "./app-pick/AppPicker";
 import { QuickChat } from "./components/QuickChat";
+import { SessionWindowBridge } from "./components/SessionWindowBridge";
 import { MediaViewer } from "./components/viewer/MediaViewer";
 import { VoiceView } from "./voice/VoiceView";
 import { PageOverlay } from "./components/PageOverlay";
@@ -62,6 +63,7 @@ import { installCaret } from "./caret";
 import { dropScrollForReload, keepScrollForReload } from "./panes/scroll-memory";
 import { unloadRefusal } from "./unload-guard";
 import "./panes";
+import { applyPdfShow, clearPdfMarksBy } from "./panes/documents/pdf-agent";
 
 /**
  * The rail, the sidebar column and the content beside it (Plan 27).
@@ -77,10 +79,12 @@ import "./panes";
  * Lives under the store provider so it can read the sidebar's state. Exported for the shell tests.
  */
 export function AppShell() {
-  const collapsed = useApp((s) => s.sidebarCollapsed);
+  // A session window is one session with its bar and prompter: no rail and no sidebar.
+  const sessionWindow = useApp((s) => s.windowSession !== null);
+  const collapsed = useApp((s) => s.sidebarCollapsed) || sessionWindow;
   const cut = useSidebarCut(collapsed);
   const folded = useSidebarFolded(collapsed);
-  const firstRun = useApp((s) => s.booted && s.onboardingPending);
+  const firstRun = useApp((s) => s.booted && s.onboardingPending) && !sessionWindow;
   // A page over the panes gets the real shell: its sections take the sidebar's column (page-nav.tsx),
   // and the setup column has no slot for them (#1111). Putting the page away brings Ready back.
   const readySpace = useApp((s) => !s.onboardingPending && !s.onboardingFolded && s.onboardingSessionId !== null && s.pageOverlay === null &&
@@ -97,8 +101,9 @@ export function AppShell() {
   return (
     <div className={readySpace ? "app onboarding-ready-shell" : "app"} data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
       data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
-      data-page-open={pageOpen || undefined} data-trail={!firstRun && !readySpace && trail > 0 ? trail : undefined}>
-      {!firstRun && !readySpace && <Rail />}
+      data-page-open={pageOpen || undefined} data-trail={!firstRun && !readySpace && trail > 0 ? trail : undefined}
+      data-session-window={sessionWindow || undefined}>
+      {!firstRun && !readySpace && !sessionWindow && <Rail />}
       {readySpace && <OnboardingChrome space={readySpace} ready />}
       <div className="workspace-frame">
         {/* Mounted whether or not it is showing, so collapsing is a MOVE rather than an unmount —
@@ -107,7 +112,7 @@ export function AppShell() {
             is still in the tree. The cost is that a collapsed sidebar keeps its store subscriptions
             live, which is a list of a few rows re-rendering in the background and the price of the
             thing sliding instead of vanishing. */}
-        {!firstRun && !readySpace && <Sidebar collapsed={collapsed} />}
+        {!firstRun && !readySpace && !sessionWindow && <Sidebar collapsed={collapsed} />}
         {readySpace && <OnboardingSidebar space={readySpace} guided={guided} />}
         {folding && <OnboardingFold space={folding.space} guided={guided} onDone={folding.done} />}
         {/* App-level pages, over the workspace and never inside it — but inside the column the panes
@@ -119,9 +124,9 @@ export function AppShell() {
         </main>
       </div>
       {/* After the panes: see WindowLead on why document order is what keeps its buttons clickable. */}
-      {!firstRun && !readySpace && <WindowLead folded={folded} />}
+      {!firstRun && !readySpace && <WindowLead folded={folded && !sessionWindow} />}
       {!firstRun && !readySpace && <SidePaneToggle />}
-      {!firstRun && !readySpace && <RunningTray />}
+      {!firstRun && !readySpace && !sessionWindow && <RunningTray />}
     </div>
   );
 }
@@ -445,6 +450,10 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
     if (!booted) return;
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     if (accent) window.realm?.browser?.setAccent?.(accent);
+    // The same read for the next window's boot mark, which stands on this theme before it has any.
+    const setBootColors = window.realm?.setBootColors;
+    const boot = setBootColors && bootColors(getComputedStyle(document.documentElement));
+    if (boot) setBootColors(boot);
   }, [booted, color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
   return null;
 }
@@ -572,11 +581,12 @@ export function Main() {
   const run = useApp((s) => s.run);
   const applyAgentPaneOpened = useApp((s) => s.applyAgentPaneOpened);
   // The boot mark in index.html comes down when there is something to show — which is `booted`, not
-  // mount: this component renders an empty shell for as long as `boot()` is in flight. Declared
-  // above the early returns below, because a hook after a `return` is a hook that stops running.
+  // mount: this component renders an empty shell for as long as `boot()` is in flight — and once that
+  // has been drawn (boot-splash.ts). Declared above the early returns below, because a hook after a
+  // `return` is a hook that stops running.
   useEffect(() => {
     if (!booted) return;
-    dismissBootSplash();
+    dismissBootSplashOncePainted();
     requestAnimationFrame(() => window.realm?.windows?.drawn?.());
     // Opened for an agent's pane (main's `openForPane`): the pane events sent before this page heard.
     void window.realm?.windows?.unheardPanes?.().then((told) => { for (const p of told) run(() => applyAgentPaneOpened(p)); });
@@ -739,7 +749,9 @@ export function App() {
   }, [store]);
   useEffect(() => {
     const s = store.getState();
-    s.run(() => s.boot());
+    // A boot that fails or hangs still takes the boot mark down, onto what Realm can say about it.
+    const unlimit = armBootSplashLimit();
+    s.run(() => s.boot().catch((e: unknown) => { dismissBootSplash(); throw e; }));
     const offS = rpc().on("spaces.changed", () => store.getState().run(() => store.getState().refreshSpaces()));
     const offI = subscribeSpaceLists(store, (event, fn) => rpc().on(event, fn));
     // Realm's own write to a working tree. Every held diff is refreshed, not just the one named:
@@ -843,7 +855,11 @@ export function App() {
     // Same idiom as the browser and session openings: into the layout for any space of the window's
     // profile, and quietly, so a guide an agent just wrote appears beside the session without
     // stealing focus.
-    const offDO = rpc().on("documents.openRequested", (p) => { const st = store.getState(); st.run(() => st.applyDocumentOpenRequested(p)); });
+    const offDO = rpc().on("documents.openRequested", (p) => {
+      if (p.pdf) applyPdfShow(p.documentsId, p.path, p.pdf);
+      const st = store.getState(); st.run(() => st.applyDocumentOpenRequested(p));
+    });
+    const offPC = rpc().on("documents.pdfMarksCleared", (p) => clearPdfMarksBy(p.documentsId, p.path, p.by));
     const offSA = rpc().on("session.agentOpened", (p) => { const st = store.getState(); st.run(() => st.applyAgentOpened(p)); });
     // An agent's approved `space_switch`. Never under someone typing: a keystroke into a field in the
     // last few seconds keeps the window where it is, and the agent is told it did not move.
@@ -963,6 +979,12 @@ export function App() {
     // Laya's status, whole: an install narrating its steps, the runtime coming up or going down, and
     // the step count while agents work — all of it the Settings section's one state line.
     const offLaya = rpc().on("laya.changed", (status) => store.getState().applyLaya(status));
+    // A notebook's run: kernels moving, outputs streaming in, cells queued, running and done.
+    const offNbStatus = rpc().on("notebooks.status", (e) => store.getState().applyNotebookStatus(e));
+    const offNbOutput = rpc().on("notebooks.output", (e) => store.getState().applyNotebookOutput(e));
+    const offNbClear = rpc().on("notebooks.clear", (e) => store.getState().applyNotebookClear(e));
+    const offNbCell = rpc().on("notebooks.cell", (e) => store.getState().applyNotebookCell(e));
+    const offNbSetup = rpc().on("notebooks.setup.changed", (setup) => store.getState().applyNotebookSetup(setup));
     // A computer's setup runs on the server whether or not its window is open.
     const offSetup = rpc().on("computers.setup.changed", (setup) => store.getState().applyComputerSetup(setup));
     const offHeld = rpc().on("sessions.held.changed", ({ sessionId, held }) => store.getState().applySessionHeld(sessionId, held));
@@ -991,13 +1013,14 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offPC(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offNbStatus(); offNbOutput(); offNbClear(); offNbCell(); offNbSetup(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);
       offEggs();
       window.removeEventListener("drop", swallowDrop);
       offOS?.(); offOD?.(); offLink?.(); offTab?.(); offCloseTab?.();
+      unlimit();
     };
   }, [store]);
   return (
@@ -1014,6 +1037,7 @@ export function App() {
       <CaretBridge />
       <WhatsNewBridge />
       <QuickChatBridge />
+      <SessionWindowBridge />
       {/* Shared by the sidebar and the page over the panes, whose own rail can take the sidebar's
           column (components/page-nav.tsx). */}
       <PageNavProvider>

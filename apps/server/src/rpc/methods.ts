@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
@@ -82,6 +82,7 @@ import type { ReviewService } from "../delegation/review";
 import type { CodeReviewService } from "../code-review/service";
 import type { PrWatcher } from "../code-review/watch";
 import type { DelegationEngine } from "../delegation/engine";
+import type { DelegationTree } from "../delegation/announce";
 import type { DelegatedChildren } from "../delegation/children";
 import type { AgentRunService } from "../delegation/agent-run";
 import type { Teammates } from "../delegation/teammates";
@@ -142,6 +143,8 @@ export type Deps = {
   /** Settings ▸ Usage ▸ Cloud. Optional where a test builds the methods without it. */
   cloudSpend?: CloudSpendService;
   delegation: DelegationEngine;
+  /** What one more of a session's sub-agents would be warned of (`delegation.running`'s `strain`). */
+  delegationTree?: Pick<DelegationTree, "strain">;
   /** A hosted session's sub-agents' runs on its computer (`HostRouter.delegatedRuns`). */
   hostedRuns?: (sessionId: string) => DelegatedRun[];
   /** A session's sub-agents read back from the tables, and its Agents tab. */
@@ -487,6 +490,17 @@ export function registerMethods(d: Deps): void {
   reg("skills.demote", (p) => {
     if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
     d.skills.demote(p.spaceId, p.id);
+    skillsScopeChanged();
+    return { ok: true as const };
+  });
+  // The library is one folder for every space, so every space's list is told.
+  reg("skills.updateBundled", (p) => {
+    const result = d.skills.updateBundled(p.id);
+    skillsScopeChanged();
+    return result;
+  });
+  reg("skills.keepEdited", (p) => {
+    d.skills.keepEdited(p.id);
     skillsScopeChanged();
     return { ok: true as const };
   });
@@ -917,6 +931,13 @@ export function registerMethods(d: Deps): void {
 
   reg("environments.list", (p) => d.environments.list(p.spaceId));
   reg("environments.get", (p) => { const e = d.environments.get(p.id); if (!e) throw new NotFoundError("environment", p.id); return e; });
+  reg("environments.forProject", (p) => {
+    const project = d.projects.get(p.projectId); if (!project) throw new NotFoundError("project", p.projectId);
+    if (!statSync(project.rootPath, { throwIfNoEntry: false })?.isDirectory()) throw new RpcError("PATH_NOT_DIRECTORY", `${project.rootPath} is not a folder on this computer`);
+    const env = d.environments.ensureAt(project.spaceId, project.rootPath, "checkout");
+    rpc.broadcast("environments.changed", { spaceId: env.spaceId });
+    return env;
+  });
   reg("environments.delete", (p) => {
     // Forgetting the row of a worktree Realm made would strand the directory and its branch on disk,
     // reachable only through `git worktree list` and no longer removable by `removeWorktree` — which
@@ -1002,6 +1023,16 @@ export function registerMethods(d: Deps): void {
     }
     rpc.broadcast("items.changed", { spaceId: r.spaceId });
     return r;
+  });
+  reg("items.setSection", (p) => {
+    const r = d.items.setSection(p.id, p.section);
+    rpc.broadcast("items.changed", { spaceId: r.spaceId });
+    return r;
+  });
+  reg("items.renameSection", (p) => {
+    const count = d.items.renameSection(p.spaceId, p.from, p.to);
+    if (count > 0) rpc.broadcast("items.changed", { spaceId: p.spaceId });
+    return { count };
   });
   reg("items.delete", async (p) => {
     const it = d.items.get(p.id);
@@ -1375,7 +1406,8 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
   reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
-  reg("delegation.running", (p) => ({ running: [...d.delegation.liveRuns(p.sessionId), ...(d.hostedRuns?.(p.sessionId) ?? [])], groups: d.sessions.deferredGroups(p.sessionId) }));
+  reg("delegation.running", (p) => ({ running: [...d.delegation.liveRuns(p.sessionId), ...(d.hostedRuns?.(p.sessionId) ?? [])], groups: d.sessions.deferredGroups(p.sessionId),
+    strain: d.delegationTree?.strain(p.sessionId) ?? null }));
   reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
   reg("delegation.report", (p) => ({ report: d.sessions.deferredReport(p.sessionId, p.groupId, p.childId) }));
   // The tables' side of the same subject: every child a session ever started, settled ones included.
@@ -1463,6 +1495,7 @@ export function registerMethods(d: Deps): void {
     return d.sessions.lastReplies(p.spaceId);
   });
   reg("sessions.markSeen", (p) => { d.sessions.markSeen(p.id, p.seq); return { ok: true as const }; });
+  reg("sessions.markUnread", (p) => { d.sessions.markUnread(p.id); return { ok: true as const }; });
   reg("sessions.get", (p) => d.sessions.get(p.id));
   // `userDispatched` (W2's ⌘⇧↩) maps to the ONE origin a client may claim; the agent origins are
   // recorded by the server-side tools that create those children, never over RPC.
@@ -1553,9 +1586,13 @@ export function registerMethods(d: Deps): void {
      from, Shadow before an install — so nothing here decides anything. */
   reg("cloud.status", () => d.cloud.status());
   reg("cloud.gcp.choose", (p) => d.cloud.chooseGcp(p.billingAccount, p.project));
+  reg("cloud.azure.choose", (p) => d.cloud.chooseAzure(p.subscription));
   reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec, p.accountId));
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
   reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
+  reg("cloud.previews.list", (p) => d.cloud.previews(p.id));
+  reg("cloud.previews.add", (p) => d.cloud.addPreview(p.id, p.preview));
+  reg("cloud.previews.remove", (p) => d.cloud.removePreview(p.id, p.name));
   reg("cloud.hosts.remove", async (p) => {
     const status = await d.cloud.remove(p.id);
     d.held?.removed(p.id);
@@ -1691,9 +1728,9 @@ export function registerMethods(d: Deps): void {
   // "Fork from here" (Plan 16 W3): new worktree at the checkpoint's tree + new session carrying the
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own
   // items.changed already rode out of createSession.
-  reg("sessions.fork", (p) => d.forks.fork(p.checkpointId, p.agentKind));
-  reg("sessions.forkNow", (p, ctx) => d.forks.forkNow(p.id, { title: p.title, prompt: p.prompt, agentKind: p.agentKind, sender: senderOf(undefined, ctx) }));
-  reg("sessions.sideChat", (p) => d.forks.sideChat(p.id));
+  reg("sessions.fork", (p) => { refuseWhileDraining("start a session"); return d.forks.fork(p.checkpointId, p.agentKind); });
+  reg("sessions.forkNow", (p, ctx) => { refuseWhileDraining("start a session"); return d.forks.forkNow(p.id, { title: p.title, prompt: p.prompt, agentKind: p.agentKind, sender: senderOf(undefined, ctx) }); });
+  reg("sessions.sideChat", (p) => { refuseWhileDraining("start a session"); return d.forks.sideChat(p.id); });
   reg("sessions.mergeBack", (p) => d.forks.mergeBack(p.id, p.summary));
   reg("sessions.delete", async (p) => { await d.sessions.delete(p.id); await d.quickChats.deleted(p.id); return { ok: true as const }; });
   const canvas = () => {

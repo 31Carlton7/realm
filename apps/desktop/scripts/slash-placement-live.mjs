@@ -19,6 +19,7 @@ import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "run";
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-slash-placement-live");
@@ -146,8 +147,7 @@ async function press(k) {
   await sleep(60);
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
 }
-const clearDraft = () => ev(`(() => { const el = ${INPUT}; el.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, "");
-  el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+const clearDraft = () => ev(`${prompter().focus()};\n${prompter().setDraft("")}`);
 
 /** The verdict for one sampled frame: where the list's bottom sits against the text box's top. */
 const judge = (f) => {

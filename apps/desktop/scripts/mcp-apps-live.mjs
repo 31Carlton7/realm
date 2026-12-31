@@ -29,6 +29,7 @@ import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9249), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8809);
@@ -281,10 +282,10 @@ async function main() {
   check("words for the agent wait on the card, shown whole", (await cardText()).includes("Which release grew the most in Bundle size by release, and why?"));
   const messageCard = await bothFaces(c, "05-held-message", ".tool-card:has(.app-view-request)", { pad: 20 });
   await press("Put in the prompter");
-  await until(() => evalIn(c, `document.querySelector(".composer-input")?.value.includes("Which release grew the most") || null`), 5000, "the prompter to take it");
+  await until(() => evalIn(c, `(${prompter().draft()})?.includes("Which release grew the most") || null`), 5000, "the prompter to take it");
   await sleep(800);
   check("on the click they go into the prompter — and are not sent", (await userTurns()) === turnsBefore);
-  await evalIn(c, `(() => { const ta = document.querySelector(".composer-input"); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(ta, ""); ta.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await evalIn(c, prompter().setDraft(""));
 
   await evalIn(chart.c, `(() => { document.getElementById("docs").click(); return true; })()`);
   await until(async () => (await cardText())?.includes("asks to open a page"), 8000, "the link card");

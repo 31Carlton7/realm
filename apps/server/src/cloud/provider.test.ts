@@ -11,7 +11,7 @@ describe("CloudProviders", () => {
   it("refuses a provider this build does not drive, by name", () => {
     const providers = new CloudProviders(cloudDrivers({ gcp: new FakeCloudProvider("gcp"), blaxel: new FakeCloudProvider("blaxel") }));
     expect(providers.get("blaxel").id).toBe("blaxel");
-    expect(() => providers.get("azure")).toThrow(/cannot run hosts on azure/);
+    expect(() => providers.get("hetzner")).toThrow(/cannot run hosts on hetzner/);
   });
 
   it("gives each stored account its own driver, and refuses one on another provider", () => {

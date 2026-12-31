@@ -37,6 +37,20 @@ const toSession = (r: Row): Session => ({
 const SELECT = "SELECT s.*, e.path AS cwd FROM sessions s JOIN environments e ON e.id = s.environment_id";
 /** Staged multi-batch imports use `status = 'importing'` until their final commit so live queries never see a half-written session. */
 const VISIBLE = "s.status != 'importing'";
+/** `under`: the sessions in `page` and every one dispatched under them with one of the kinds bound to
+ *  its one parameter, at any depth. UNION rather than UNION ALL, so a cycle in bad data ends. */
+const UNDER = `under(id) AS (SELECT id FROM page UNION
+  SELECT s.id FROM sessions s JOIN under u ON s.dispatched_by_session_id = u.id WHERE ${VISIBLE} AND s.dispatched_by_kind IN (SELECT value FROM json_each(?)))`;
+
+/** Rows grouped by the session that dispatched them, each group oldest first. */
+function byDispatcher(rows: readonly Row[]): Map<string, Session[]> {
+  const out = new Map<string, Session[]>();
+  for (const r of [...rows].sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    const held = out.get(r.dispatched_by_session_id!);
+    if (held) held.push(toSession(r)); else out.set(r.dispatched_by_session_id!, [toSession(r)]);
+  }
+  return out;
+}
 
 export type SessionUpdate = { id: string; status?: SessionStatus; providerSessionId?: string | null; lastEventSeq?: number; title?: string;
   model?: string | null; effort?: string | null; permissionMode?: string; agentKind?: AgentKind; fastMode?: boolean; accountId?: string | null };
@@ -54,6 +68,12 @@ export class SessionsStore {
    *  resurrect an unseen dot on a session somebody has already caught up on. True when it moved. */
   markSeen(id: string, seq: number): boolean {
     return this.db.prepare("UPDATE sessions SET seen_seq = ? WHERE id = ? AND seen_seq < ?").run(seq, id, seq).changes > 0;
+  }
+  /** Put the read mark one event behind the log, so the session reads as unread again. The one way a
+   *  mark goes backwards, and only on the person's own word. At least 1, because 0 is "never opened"
+   *  and draws nothing; a session with fewer than two events has nothing to be behind. True when it moved. */
+  markUnread(id: string): boolean {
+    return this.db.prepare("UPDATE sessions SET seen_seq = last_event_seq - 1 WHERE id = ? AND last_event_seq >= 2 AND seen_seq <> last_event_seq - 1").run(id).changes > 0;
   }
   /**
    * Catch every OPENED session's read mark up to where it stands, once per home (`settings` holds the
@@ -101,36 +121,41 @@ export class SessionsStore {
   }
   /**
    * A page of the sessions `id` dispatched with one of `kinds`, newest first (by `created_at`, then id),
-   * started before `before` when given — and the sessions each of those dispatched with one of `kinds`,
-   * oldest first, by the dispatcher's id. One statement, on `sessions_dispatched_by`. `limit: null` is
-   * every one. `nextBefore` is the last of the page when there are more past it; `total` is how many
-   * there are in all, counted on the same index.
+   * started before `before` when given — and, at every depth under them, the sessions each dispatched
+   * with one of `kinds`, oldest first, by the dispatcher's id. One statement, on `sessions_dispatched_by`.
+   * `limit: null` is every one. `nextBefore` is the last of the page when there are more past it; `total`
+   * is how many there are in all, counted on the same index.
    */
   dispatchedPage(id: string, kinds: readonly DispatchKind[], page: { limit: number | null; before?: { createdAt: number; id: string } }): {
     children: Session[]; nested: Map<string, Session[]>; nextBefore: { createdAt: number; id: string } | null; total: number;
   } {
     const kindList = JSON.stringify(kinds);
     const before = page.before ? "AND (s.created_at < ? OR (s.created_at = ? AND s.id < ?))" : "";
-    const rows = this.db.prepare(`WITH page AS (
+    const rows = this.db.prepare(`WITH RECURSIVE page AS (
         SELECT s.id FROM sessions s WHERE s.dispatched_by_session_id = ? AND ${VISIBLE} AND s.dispatched_by_kind IN (SELECT value FROM json_each(?)) ${before}
-        ORDER BY s.created_at DESC, s.id DESC LIMIT ?)
+        ORDER BY s.created_at DESC, s.id DESC LIMIT ?), ${UNDER}
       SELECT 0 AS depth, s.*, e.path AS cwd FROM sessions s JOIN environments e ON e.id = s.environment_id WHERE s.id IN (SELECT id FROM page)
       UNION ALL
-      SELECT 1 AS depth, s.*, e.path AS cwd FROM sessions s JOIN environments e ON e.id = s.environment_id
-        WHERE s.dispatched_by_session_id IN (SELECT id FROM page) AND ${VISIBLE} AND s.dispatched_by_kind IN (SELECT value FROM json_each(?))`)
+      SELECT 1 AS depth, s.*, e.path AS cwd FROM under u JOIN sessions s ON s.id = u.id JOIN environments e ON e.id = s.environment_id
+        WHERE u.id NOT IN (SELECT id FROM page)`)
       .all(id, kindList, ...(page.before ? [page.before.createdAt, page.before.createdAt, page.before.id] : []), page.limit === null ? -1 : page.limit + 1, kindList) as (Row & { depth: number })[];
     const newestFirst = (a: Row, b: Row) => b.created_at - a.created_at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
     const all = rows.filter((r) => r.depth === 0).sort(newestFirst).map(toSession);
     const children = page.limit === null ? all : all.slice(0, page.limit);
-    const nested = new Map<string, Session[]>();
-    for (const r of rows.filter((x) => x.depth === 1).sort((a, b) => newestFirst(b, a))) {
-      const under = nested.get(r.dispatched_by_session_id!);
-      if (under) under.push(toSession(r)); else nested.set(r.dispatched_by_session_id!, [toSession(r)]);
-    }
+    const nested = byDispatcher(rows.filter((x) => x.depth === 1));
     const last = children.at(-1);
     const { total } = this.db.prepare("SELECT COUNT(*) AS total FROM sessions WHERE dispatched_by_session_id = ? AND status != 'importing' AND dispatched_by_kind IN (SELECT value FROM json_each(?))")
       .get(id, kindList) as { total: number };
     return { children, nested, nextBefore: all.length > children.length && last ? { createdAt: last.createdAt, id: last.id } : null, total };
+  }
+  /** Every session under `id` dispatched with one of `kinds`, at any depth, oldest first by the
+   *  dispatcher's id: what `dispatchedPage` nests under one row of its page, read for that row alone. */
+  dispatchedTree(id: string, kinds: readonly DispatchKind[]): Map<string, Session[]> {
+    const rows = this.db.prepare(`WITH RECURSIVE page(id) AS (SELECT ?), ${UNDER}
+      SELECT s.*, e.path AS cwd FROM under u JOIN sessions s ON s.id = u.id JOIN environments e ON e.id = s.environment_id
+        WHERE u.id NOT IN (SELECT id FROM page)`)
+      .all(id, JSON.stringify(kinds)) as Row[];
+    return byDispatcher(rows);
   }
   /** Every provider session id Realm holds — the import's dedup key (`ImportService`). One set
    *  rather than a query per candidate: the question is asked of ~1100 transcripts per scan, and the
@@ -224,12 +249,12 @@ export class SessionsStore {
       .run(spaceId, environmentId, projectId, now(), id);
     return this.get(id)!;
   }
-  /** Marks a session another machine made through its access token (`sessions.create` over a link). */
   /** Where a fork made of a session as it stood, or a side chat, forked from: the seq its source's
    *  transcript had reached. The source is the row's `dispatchedBy`. */
   markForkedFrom(id: string, seq: number): void {
     this.db.prepare("UPDATE sessions SET forked_from_seq = ? WHERE id = ?").run(seq, id);
   }
+  /** Marks a session another machine made through its access token (`sessions.create` over a link). */
   markMadeThroughLink(id: string): void {
     this.db.prepare("UPDATE sessions SET made_through_link = 1 WHERE id = ?").run(id);
   }

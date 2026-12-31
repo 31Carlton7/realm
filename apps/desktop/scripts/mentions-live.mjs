@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -196,17 +197,14 @@ const FIND_STORE = `(() => {
 
 /** The "Launch prep" session's pane — every selector below is scoped to it. */
 const PANE = `(() => { window.__pane = () => { const panes = [...document.querySelectorAll('.session-pane')];
-  return panes.find((p) => (p.closest('.panel')?.textContent ?? "").includes("Launch prep")) ?? panes[panes.length - 1]; }; return true; })()`;
+  return panes.find((p) => (p.closest('.panel')?.textContent ?? "").includes("Launch prep")) ?? panes[panes.length - 1]; }; window.__pane().setAttribute('data-live-pane', ''); return true; })()`;
 
-/** Type into the prompter the way a keystroke does: the native setter, then `input`, caret at the end. */
-const typeInto = (value) => `(() => {
-  const el = window.__pane().querySelector('.composer-input');
-  el.focus();
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-  el.setSelectionRange(el.value.length, el.value.length);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  return el.value; })()`;
-const draftValue = `window.__pane().querySelector('.composer-input').value`;
+/** The prompter of the pane PANE marked. */
+const PANE_PROMPTER = prompter("[data-live-pane]");
+/** Type into the prompter the way a keystroke does, caret at the end. */
+const typeInto = (value) => `${PANE_PROMPTER.focus()};
+${PANE_PROMPTER.setDraft(value)}`;
+const draftValue = PANE_PROMPTER.draft();
 const rowNames = `[...document.querySelectorAll('#mention-list [role=option] .mention-row-name')].map((e) => e.textContent)`;
 const pickRow = (name) => `(() => { const r = [...document.querySelectorAll('#mention-list [role=option]')].find((e) => e.querySelector('.mention-row-name')?.textContent === ${JSON.stringify(name)});
   if (!r) return false; r.click(); return true; })()`;
@@ -292,6 +290,8 @@ async function main() {
   await api.ready;
   const [space] = await api.call("spaces.list", {});
   seedWorkspace(space.folderPath);
+  // study-guide is a course space's starter skill; this space is not a course, so it is switched on here.
+  await api.call("skills.setEnabled", { spaceId: space.id, id: "study-guide", enabled: true });
 
   // The Library: two files a session was given, indexed by the server the way any attachment is.
   const library = path.join(scratch, "library");
@@ -303,9 +303,11 @@ async function main() {
   const { session: weekly } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Weekly report", permissionMode: "default" });
   await api.call("sessions.send", { id: weekly.id, text: "Here are this week's files", attachments: [{ path: pdf, mime: "application/pdf" }, { path: png, mime: "image/png" }], mentions: [] });
 
-  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Launch prep", permissionMode: "default" });
-  await until(() => evalIn(c, `[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("Launch prep"))`), 20_000, "session row");
-  await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("Launch prep")).click(); return true; })()`);
+  const { session, itemId } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: "Launch prep", permissionMode: "default" });
+  const store = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+  await until(() => evalIn(c, `!!${store}`), 15_000, "the store");
+  await evalIn(c, `(async () => { await ${store}.getState().openItem(${JSON.stringify(itemId)}); return true; })()`);
   await sleep(800);
   await evalIn(c, `(() => { for (const b of document.querySelectorAll('.panel-bar button[aria-label^="Close"]')) if (!b.closest('.panel').textContent.includes("Launch prep")) b.click(); return true; })()`);
   await sleep(600);
@@ -371,7 +373,7 @@ async function main() {
   const access = await evalIn(c, `(() => { const n = [...document.querySelectorAll('.composer-mention-note')].map((e) => e.textContent).join(" "); const chip = document.querySelector('.composer-highlight [data-ref=app]'); return { note: n, warn: chip?.hasAttribute('data-warn') ?? false }; })()`);
   note("accessibility", access);
   check("the prompter says honestly whether macOS lets Realm drive the app", access.warn === access.note.includes("cannot drive Messages"), access);
-  await evalIn(c, `window.__pane().querySelector('.composer-input').blur()`);
+  await evalIn(c, PANE_PROMPTER.blur());
   for (const mode of ["dark", "light"]) { await setMode(c, mode); await sleep(250); await shot(c, `3-chips-${mode}`, await composerClip(c)); }
   // The same draft as it reads once Accessibility is granted — a state this harness cannot reach for
   // real, set in the renderer's store for this one capture and put back straight after.
@@ -387,7 +389,7 @@ async function main() {
 
   // ── 4. Send ───────────────────────────────────────────────────────────────────────────────
   await evalIn(c, `window.__pane().querySelector('.composer-send').click()`);
-  await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-user .msg-chip')].length >= 5`), 15_000, "sent chips");
+  await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-user .msg-token')].length >= 5`), 15_000, "sent chips");
   await until(() => evalIn(c, `[...window.__pane().querySelectorAll('.msg-assistant')].some((e) => e.textContent.includes("echo:"))`), 15_000, "echo");
   await sleep(800);
   const events = await api.call("sessions.events", { id: session.id });

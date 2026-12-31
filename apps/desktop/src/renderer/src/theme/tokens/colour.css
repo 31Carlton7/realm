@@ -156,6 +156,10 @@
   --divider-hover: var(--line-strong);
   --btn-ring: var(--line);
   --card-ring: var(--line);
+  /* A card that sits on a wall (the dither or a person's picture): a hairline round it, fainter than a
+     grey glyph, so the card reads over the dots without becoming an outline (the owner, 12-29). Its
+     width is `--hairline-w`; the rule that draws it is in controls.css, "A card on a wall". */
+  --card-edge: var(--line-strong);
   --stripe: var(--fill-1);
   --stripe-bg: var(--fill-1);
   --well-tint: var(--fill-2);

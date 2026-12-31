@@ -31,6 +31,7 @@ import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs
 import { openSideTool } from "./lib/side-tools.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -452,7 +453,7 @@ async function main() {
     const img = v.querySelector('img.media-viewer-img');
     return { name: v.getAttribute('aria-label'), from: v.querySelector('.media-viewer-from')?.textContent ?? null, fromIsButton: v.querySelector('.media-viewer-from')?.tagName === 'BUTTON',
       img: img ? { complete: img.complete, w: img.naturalWidth } : null, actions: [...v.querySelectorAll('.media-viewer-actions button')].map((b) => b.getAttribute('aria-label')),
-      still: !!v.querySelector('.media-viewer-stage img'), prompter: !!v.querySelector('textarea.composer-input') }; })()`);
+      still: !!v.querySelector('.media-viewer-stage img'), prompter: ${prompter(".media-viewer").present()} }; })()`);
   await openTile("hero.png");
   const v1 = await until(async () => { const v = await viewer(); return v?.img?.complete && v.img.w > 0 ? v : null; }, 15_000, "the viewer on hero.png");
   check("an added picture opens in the viewer like any file, saying it was added — not a session to jump to",

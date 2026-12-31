@@ -390,7 +390,9 @@ describe("SessionPane", () => {
     ]));
     const [spoken, typed] = [...document.querySelectorAll(".msg-user-row")];
     expect(spoken!.querySelector(".msg-user-from")).toHaveTextContent("Spoken");
-    expect(spoken!.querySelector(".msg-user")!.textContent).toBe("What changed today?");
+    const bubble = spoken!.querySelector(".msg-user")!;
+    expect(bubble.querySelector("p")!.textContent).toBe("What changed today?");
+    expect(bubble.textContent!.trim()).toBe("What changed today?");
     expect(spoken!.hasAttribute("data-from")).toBe(false);
     expect(typed!.querySelector(".msg-user-from")).toBeNull();
   });
@@ -406,17 +408,19 @@ describe("SessionPane", () => {
     const [first, resumed] = [...document.querySelectorAll(".msg-user-row")];
     // THE mutants: draw the event's text as it was handed to the agent (the bubble ends in "Nobody is
     // watching this run…"), or drop the line that says the clock sent it.
-    expect(first!.querySelector(".msg-user")!.textContent).toBe(goal);
+    expect(first!.querySelector(".msg-user")!.textContent!.trim()).toBe(goal);
     expect(first!.querySelector(".msg-user-from")).toHaveTextContent("Scheduled run · Morning triage");
     // The note is still the agent's to read, and the person's to find: under the pointer on that line.
     expect(first!.querySelector(".msg-user-from")).toHaveAttribute("title", note);
     // The person's own words: no "from another session" ring.
     expect(first!.hasAttribute("data-from")).toBe(false);
-    expect(resumed!.querySelector(".msg-user")!.textContent).toBe(`${goal}\n\nThe person supervising this run replied:\n\nUse the backlog.`);
+    expect([...resumed!.querySelectorAll(".msg-user p")].map((p) => p.textContent)).toEqual([goal, "The person supervising this run replied:", "Use the backlog."]);
   });
 
   it("the working pill hides while the agent is blocked on the user (waiting_permission is not streaming)", async () => {
     const { store } = await mount("waiting_permission");
+    // Classic's pill: One row, under, the default, draws none at all (prompter-layout.test).
+    act(() => store.setState({ prompterLayout: "classic" }));
     expect(document.querySelector(".composer-status")).toBeNull();
     act(() => store.getState().applySessionStatus("se1", "running"));
     expect(document.querySelector(".composer-status")).toHaveTextContent("Working");
@@ -1216,8 +1220,9 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
   it("left group runs '+' · permission, in that DOM order and nothing else", async () => {
     // The user's row: attach leads, the permission chip sits against it. The branch group moved off
     // it, onto a strip of its own above the card; the cwd, environment and effort chips are gone
-    // outright. An extra child here is a regression.
-    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })] });
+    // outright. An extra child here is a regression. Classic: One row, under moves the permission
+    // chip to the row under the card.
+    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })], settings: { "ui.prompterLayout": "classic" } });
     const store = createAppStore(api); await store.getState().boot();
     store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } },
       gitInfo: { "/tmp": { branch: "main", additions: 0, deletions: 0, dirty: 0, ahead: 0, behind: 0 } } });
@@ -1456,11 +1461,33 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
     expect(html).toContain('<div class="md-code">');
     const code = new DOMParser().parseFromString(html, "text/html");
     const language = code.querySelector(".md-code-lang");
-    expect(language?.textContent).toBe("ts");
-    expect(language?.querySelector(".md-code-mark")).not.toBeNull();
+    expect(language?.textContent).toBe("TypeScript");
     expect(html).toMatch(/<button[^>]*aria-label="Copy code"/);
     expect(html.match(/<pre>/g)).toHaveLength(1); // wrapped in place, not duplicated
     expect(renderMarkdown("no code here")).not.toContain("md-code");
+  });
+
+  it("draws no logo and no label for a fence with no language, and keeps the copy control", () => {
+    const code = new DOMParser().parseFromString(renderMarkdown("```\nplain\n```"), "text/html");
+    expect(code.querySelector(".md-code-lang")).toBeNull();
+    expect(code.querySelector(".md-code-mark")).toBeNull();
+    expect(code.querySelector(".md-code-bar .md-copy")).not.toBeNull();
+  });
+
+  it("leads the head with the language's logo, by its name or its extension, and </> where there is none", () => {
+    // THE mutant: the mark read off the fence's own word as a file name, so ```python finds nothing.
+    const head = (fence: string) => new DOMParser().parseFromString(renderMarkdown(`\`\`\`${fence}\nx\n\`\`\``), "text/html").querySelector(".md-code-bar")!;
+    for (const [fence, id] of [["python", "python"], ["py", "python"], ["json", "json"], ["ts", "typescript"], ["shell", "console"]] as const) {
+      const bar = head(fence);
+      const mark = bar.firstElementChild!;
+      expect(mark.matches(".file-mark.md-code-mark"), fence).toBe(true);
+      expect(mark.getAttribute("data-mark"), fence).toBe(id);
+      expect(mark.querySelector("img")?.getAttribute("alt"), fence).toBe("");
+      expect(mark.nextElementSibling?.className, fence).toBe("md-code-lang");
+    }
+    const unknown = head("mermaidish").firstElementChild!;
+    expect(unknown.matches("svg.md-code-mark")).toBe(true);
+    expect(unknown.nextElementSibling?.textContent).toBe("mermaidish");
   });
 
   it("Copy code puts the fence's exact text on the clipboard and holds the ✓ for a beat (§6 icon swap)", async () => {
@@ -1473,9 +1500,13 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
       // Both glyphs stay mounted (the .tool-copy cross-fade rule serves this button too).
       expect(copy.querySelector(".copy-icon")).not.toBeNull();
       expect(copy.querySelector(".copied-icon")).not.toBeNull();
+      // It says what it does in a word, which is its tooltip too, so it has no title.
+      expect([...copy.querySelectorAll(".md-copy-word")].map((w) => w.textContent)).toEqual(["Copy", "Copied"]);
+      expect(copy).not.toHaveAttribute("title");
       fireEvent.click(copy);
       expect(writeText).toHaveBeenCalledWith("const a = 1;\nconst b = 2;\n");
       expect(copy).toHaveAttribute("data-copied");
+      expect(copy).toHaveAccessibleName("Copy code");
       act(() => { vi.advanceTimersByTime(2_000); });
       expect(copy).not.toHaveAttribute("data-copied");
     } finally { vi.useRealTimers(); }
@@ -3022,6 +3053,8 @@ describe("under-strip (Plan 12 W1)", () => {
     const api = fakeApi({
       sessions: [session("se1", "s1", { status: "idle", environmentId: "envA", cwd: "/tmp", lastEventSeq: extra.lastEventSeq ?? 0 })],
       environments: { s1: extra.onlyPrimary ? [envA] : [envA, envB] },
+      // Classic's strip, which keeps the workspace selector after the first message.
+      settings: { "ui.prompterLayout": "classic" },
       ...(extra.spaces ? { spaces: extra.spaces } : {}),
       // The space's folder is a repository unless the test says it is a plain one.
       ...(extra.plainFolder ? {} : { gitInfo: { "/tmp": { branch: "main", additions: 0, deletions: 0, dirty: 0, ahead: 0, behind: 0 } } }),

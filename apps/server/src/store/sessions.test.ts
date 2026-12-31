@@ -21,6 +21,32 @@ function fresh() {
 const input = (spaceId: string, environmentId: string) => ({ spaceId, projectId: null, agentKind: "fake" as const, model: null, effort: null, permissionMode: "default", environmentId, title: "New session" });
 
 describe("SessionsStore + SessionEventsStore", () => {
+  it("keeps unfinished imports out of the page and every level of the subagent tree", () => {
+    const { db, space, env } = fresh();
+    try {
+      const sessions = new SessionsStore(db);
+      const childOf = (sessionId: string) => sessions.create({
+        ...input(space.id, env.id), dispatchedBy: { kind: "agent_run", sessionId },
+      });
+      const root = sessions.create(input(space.id, env.id));
+      const child = childOf(root.id);
+      const nested = childOf(child.id);
+      const leaf = childOf(nested.id);
+      const staged = [childOf(root.id), childOf(child.id), childOf(nested.id)];
+      for (const row of staged) db.prepare("UPDATE sessions SET status = 'importing' WHERE id = ?").run(row.id);
+      const page = sessions.dispatchedPage(root.id, ["agent_run"], { limit: 1 });
+      expect(page.children.map((row) => row.id)).toEqual([child.id]);
+      expect(page.total).toBe(1);
+      expect(page.nextBefore).toBeNull();
+      for (const rows of [page.nested, sessions.dispatchedTree(child.id, ["agent_run"])]) {
+        expect(rows.get(child.id)?.map((row) => row.id)).toEqual([nested.id]);
+        expect(rows.get(nested.id)?.map((row) => row.id)).toEqual([leaf.id]);
+      }
+    } finally {
+      db.close();
+    }
+  });
+
   it("creates a session, appends events with increasing seq, lists after seq, updates status/lastEventSeq", () => {
     const { db, space, env } = fresh(); const s = new SessionsStore(db); const ev = new SessionEventsStore(db);
     const sess = s.create(input(space.id, env.id));
@@ -329,5 +355,41 @@ describe("the one-time read-mark catch-up", () => {
     s.update({ id: behind.id, lastEventSeq: 120 });
     expect(s.catchUpReadMarksOnce(settings)).toBe(0);
     expect(s.get(behind.id)?.seenSeq).toBe(90);
+  });
+});
+
+describe("marking a session unread", () => {
+  it("puts the mark one event behind the log, never below 1, and leaves a session with under two events alone", () => {
+    const { db, space, env } = fresh(); const s = new SessionsStore(db);
+    const long = s.create(input(space.id, env.id));
+    s.update({ id: long.id, lastEventSeq: 9 }); s.markSeen(long.id, 9);
+    expect(s.markUnread(long.id)).toBe(true);
+    expect(s.get(long.id)?.seenSeq).toBe(8);
+    // Already there: nothing moved, so nothing is told.
+    expect(s.markUnread(long.id)).toBe(false);
+    const two = s.create(input(space.id, env.id));
+    s.update({ id: two.id, lastEventSeq: 2 }); s.markSeen(two.id, 2);
+    expect(s.markUnread(two.id)).toBe(true);
+    expect(s.get(two.id)?.seenSeq).toBe(1);
+    // THE mutants: no floor would write 0 ("never opened", draws nothing); no guard would mark a
+    // one-event session at 0.
+    const one = s.create(input(space.id, env.id));
+    s.update({ id: one.id, lastEventSeq: 1 }); s.markSeen(one.id, 1);
+    expect(s.markUnread(one.id)).toBe(false);
+    expect(s.get(one.id)?.seenSeq).toBe(1);
+    const empty = s.create(input(space.id, env.id));
+    expect(s.markUnread(empty.id)).toBe(false);
+    expect(s.get(empty.id)?.seenSeq).toBe(0);
+  });
+
+  it("does not loosen markSeen: a stale read after marking unread still cannot move the mark back, a newer one still moves it on", () => {
+    const { db, space, env } = fresh(); const s = new SessionsStore(db);
+    const row = s.create(input(space.id, env.id));
+    s.update({ id: row.id, lastEventSeq: 9 }); s.markSeen(row.id, 9);
+    s.markUnread(row.id);
+    expect(s.markSeen(row.id, 5)).toBe(false);
+    expect(s.get(row.id)?.seenSeq).toBe(8);
+    expect(s.markSeen(row.id, 9)).toBe(true);
+    expect(s.get(row.id)?.seenSeq).toBe(9);
   });
 });

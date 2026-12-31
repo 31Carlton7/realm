@@ -200,6 +200,24 @@ span.media-viewer-from { align-self: center; }
   border-radius: 0 0 var(--pane-corner) var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
 /* A picture's canvas runs on under the prompter, which floats over it. */
 .media-viewer-stagewrap:has(.media-viewer-picture) { padding-bottom: 0; }
+/* "Refresh for latest": a newer version of the open file is on disk. It floats at the top of the stage,
+   centred, over whatever the file shows, so it is solid and takes the prompter's lift, as everything
+   that sits in a pane the way the prompter does (design.md, Elevation). Its two buttons are flat and
+   only their fill answers the pointer. */
+.media-viewer-fresh {
+  position: absolute; top: var(--sp-3); left: 50%; translate: -50% 0; z-index: var(--z-local-floating);
+  display: inline-flex; align-items: center; gap: var(--sp-0-5); padding: var(--sp-0-5);
+  background: var(--prompter-ground); box-shadow: var(--shadow-raised); border-radius: var(--r-pill);
+}
+.media-viewer-fresh-go {
+  display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 0; border-radius: var(--r-pill); background: none; color: var(--ink);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.media-viewer-fresh-go:hover { background: var(--fill-2); }
+.media-viewer-fresh-go:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
+.media-viewer-fresh-x { border-radius: var(--r-pill); color: var(--ink-2); }
 .media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 12px; }
 .media-viewer-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 46ch;
@@ -417,6 +435,22 @@ body[data-media-viewer] .app .media-viewer .media-el { visibility: visible; }
    than the strip's. The placeholder span is display:block for the same reason — it holds a frame. */
 .md-media-ref { display: block; margin: 10px 0; }
 .tool-media { margin-top: 6px; }
+
+/* What a read looked at, small, under its line (ToolThumbs.tsx): the reply's picture strip at the
+   shelf's height, set from the row's name with a hairline down from its glyph, as a folded run's own
+   rows hang off its line. Each picture keeps its own shape and wears its edge on its own curve, the
+   picture outline traced inside the clip. Nothing is drawn until a picture has come, and a file with
+   none takes no room at all. */
+/* off-ladder: the strip's height is the turn's 72px file square (`.made`), and a picture's `shelf`
+   thumbnail is minted at twice it. */
+.fc-strip.tool-thumbs { --strip-h: 72px; --thumb-rule: calc(var(--tool-inset) + var(--tool-lead) / 2); --thumb-x: calc(var(--tool-inset) + var(--tool-lead) + 8px);
+  margin: var(--sp-1) 0 var(--sp-2) var(--thumb-rule); padding-left: calc(var(--thumb-x) - var(--thumb-rule)); border-left: var(--hairline-w) solid var(--line); }
+.fc-strip.tool-thumbs[hidden] { display: none; }
+/* In a transcript the rows sit 10px in with a 10px gap before the name (session.css). */
+:is(.subagent-view, .transcript-col) .fc-strip.tool-thumbs { --thumb-rule: calc(10px + var(--tool-lead) / 2); --thumb-x: calc(20px + var(--tool-lead)); }
+.tool-thumbs .fc-pic { position: relative; }
+.fc-pic-edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none;
+  fill: none; stroke: var(--picture-outline); stroke-width: calc(var(--hairline-w) * 2); }
 
 /* ── A picture or a video on its way ──────────────────────────────────────
    No canvas: the generator's own row says it (ToolCard). Its lead glyph is a frame in the shape of

@@ -7,15 +7,18 @@ import { useDissolve } from "../../components/ScrollFades";
 import { clip, pastVerb, editStat, editTarget, failureReason, mcpParts, prettyJson, readTarget, resultEditStat, statedExit, toolGlyph, toolSummary, toolVerb } from "./tool-summary";
 import { flattenRun, formatCallDuration, formatDuration, formatToolRun, isHarnessLaunch, isTeammateCall, sameSteps, summarizeToolRun, type ToolBlock, type ToolStep } from "./tool-group";
 import { ErrorPanel, ToolInputBody, ToolPanelBody, ToolResultBody } from "./rich/ToolViews";
-import { DRAW_LIMIT, mediaWorkFor, resultCount, toolInputView, toolPanel, toolResultView } from "./rich/tool-view";
+import { DRAW_LIMIT, mediaWorkFor, resultCount, toolInputView, toolMediaPath, toolPanel, toolResultView } from "./rich/tool-view";
 import { GeneratingFrame, ToolMedia, genResolution } from "./media/MediaView";
 import { ChildSessions, delegatedChildIds } from "./DelegatedRuns";
 import { AgentLaunchLine, DelegationLine, DelegationWait, isDelegationLine, isDelegationWait } from "./DelegationLine";
 import { TeammateCallLine } from "./TeammateCallLine";
 import { useElapsed } from "./use-elapsed";
-import { STEP_ESTIMATE, STEP_GAP, STEP_OVERSCAN, STEPS_WINDOW_MIN, offsetIn, scrollParent, useFinding } from "./tool-steps-window";
+import { STEP_ESTIMATE, STEP_GAP, STEP_OVERSCAN, STEPS_WINDOW_MIN, offsetIn, scrollParent } from "./tool-steps-window";
+import { Finding, Fold, useFold } from "../../find/fold";
 import { AppView } from "../app-view/AppView";
 import { prefersReducedMotion } from "../../reduced-motion";
+import { ToolThumbOpen, ToolThumbs, useNearView } from "./ToolThumbs";
+import { runThumbs, toolThumb, viewedOf } from "./tool-thumbs";
 
 type ToolState = "running" | "waiting" | "ok" | "error" | "none";
 
@@ -139,12 +142,10 @@ function RawWells({ block }: { block: ToolBlock }) {
       <button type="button" className="tool-raw-toggle" aria-expanded={shown} onClick={() => setShown(!shown)}>
         {shown ? "Hide raw" : "Show raw"}
       </button>
-      {shown && (
-        <>
-          <Well label="Input" text={prettyJson(block.input)} />
-          {block.result && <Well label={block.result.isError ? "Error" : "Result"} text={block.result.content || "(empty)"} error={block.result.isError} />}
-        </>
-      )}
+      <Fold open={shown} onOpen={() => setShown(true)}>
+        <Well label="Input" text={prettyJson(block.input)} />
+        {block.result && <Well label={block.result.isError ? "Error" : "Result"} text={block.result.content || "(empty)"} error={block.result.isError} />}
+      </Fold>
     </div>
   );
 }
@@ -178,6 +179,9 @@ type ToolCardProps = {
    *  Task/Agent one whose child did some work — and empty via `withEnter`'s shared array, which is
    *  what keeps the memo above holding for the other 299 cards. */
   nested?: readonly ToolStep[];
+  /** The call's body alone, open or shut by its owner: a thought that led to this one call is its
+   *  row, so the card draws no row of its own. */
+  shown?: boolean;
 };
 
 /** A tool call the agent made, as one line of the ledger: what kind of act, the verb, what it was done
@@ -215,7 +219,7 @@ const TITLE_CHARS = 400;
  *  a query or a description is prose, a query in quotes. An MCP call names its server first, the
  *  way a question names who is asking. None of it wears a chip: thirty rows each carrying a ringed
  *  field read as a column of outlines rather than as a ledger. */
-function ToolObject({ block, summary, title }: { block: ToolBlock; summary: string; title: string }) {
+export function ToolObject({ block, summary, title }: { block: ToolBlock; summary: string; title: string }) {
   const edit = editTarget(block);
   if (edit) return <ToolFile path={edit.path} more={edit.more} />;
   const read = readTarget(block);
@@ -237,12 +241,16 @@ function ToolObject({ block, summary, title }: { block: ToolBlock; summary: stri
   );
 }
 
-const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = false, nested, waiting }: ToolCardProps & { waiting: boolean }) {
+const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = false, nested, waiting, shown }: ToolCardProps & { waiting: boolean }) {
   const memory = useContext(ToolOpenMemoryContext);
-  const [open, setOpenState] = useState(() => memory?.open.get(block.toolUseId) ?? false);
+  const [openState, setOpenState] = useState(() => memory?.open.get(block.toolUseId) ?? false);
+  const open = shown ?? openState;
   const setOpen = (next: boolean) => { memory?.open.set(block.toolUseId, next); setOpenState(next); };
   const everOpened = useRef(false);
   everOpened.current ||= open;
+  const fold = useFold(open, () => setOpen(true));
+  /* Find draws a shut card's body too, hidden, to search it. */
+  const built = everOpened.current || fold.drawn;
   const live = sessionStatus === "running" || sessionStatus === "waiting_permission";
   const state: ToolState = block.result ? (block.result.isError ? "error" : "ok") : !live ? "none" : waiting ? "waiting" : "running";
   const said = toolSummary(block.name, block.input);
@@ -262,9 +270,9 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   /* The panel for this call's kind (rich/tool-view.ts), or — where Realm has none — the drawn forms of
      its two payloads for the wells. Computed only once the body has been built: a transcript of 300
      collapsed cards must not diff 300 payloads to render a row nobody opened. */
-  const panel = everOpened.current ? toolPanel(block) : null;
-  const inputView = everOpened.current && !panel ? toolInputView(block.name, block.input) : null;
-  const resultView = everOpened.current && !panel && block.result ? toolResultView(block.name, block.input, block.result.content, block.result.isError) : null;
+  const panel = built ? toolPanel(block) : null;
+  const inputView = built && !panel ? toolInputView(block.name, block.input) : null;
+  const resultView = built && !panel && block.result ? toolResultView(block.name, block.input, block.result.content, block.result.isError) : null;
   const cwd = useContext(ToolCwd);
   /* A generator tool says what it is making in its own row: a frame the shape of the picture or video
      for its lead glyph, "Generating image" for its name and the prompt as its object. The frame
@@ -279,11 +287,18 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   const size = work && genResolution(work.aspect);
   /* Every other call answers with an empty list on the name alone, before the result is read. */
   const children = delegatedChildIds(block);
+  /* A read of a picture, a video or a PDF shows it small under the row. Open, the large picture the
+     body draws replaces it; a file the body has no picture of keeps its small one. */
+  const thumbOpen = useContext(ToolThumbOpen);
+  const thumb = thumbOpen ? toolThumb(block) : null;
+  const cardRef = useRef<HTMLDivElement>(null);
+  const near = useNearView(cardRef, thumb !== null);
+  const thumbGiven = open && toolMediaPath(block.name, block.input) !== null;
   return (
     /* The id on the element, so anything that needs to point AT a specific call can find it. */
-    <div className="tool-card" data-tool-use-id={block.toolUseId}
+    <div className="tool-card" ref={cardRef} data-tool-use-id={block.toolUseId}
       data-state={state} data-gen={making ? (filled ? "held" : "filling") : undefined} data-open={open || undefined} data-enter={enter || undefined}>
-      <button className="tool-row" aria-expanded={open} aria-label={`${block.name} tool call`} title={block.name}
+      {shown === undefined && <button className="tool-row" aria-expanded={open} aria-label={`${block.name} tool call`} title={block.name}
         onClick={(e) => setOpen(expand(e, !open, memory))}>
         {/* The lead slot: what KIND of act this was, in the ink of a quiet line; red once it failed. A
             settled call wears no tick: thirty identical ticks carry nothing. Running is the Orbit at
@@ -328,9 +343,10 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
           {state !== "running" && duration && <span className="tool-time">{duration}</span>}
           {state === "running" ? ((!making || filled) && <Spinner size={12} />) : <Icon name="chevronRight" size={14} className="tool-chevron" />}
         </span>
-      </button>
+      </button>}
       {/* Why it failed, without opening it; open, the body says it in full. */}
-      {reason && !open && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
+      {reason && !open && shown === undefined && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
+      {thumb && thumbOpen && !thumbGiven && <ToolThumbs thumbs={[thumb]} ask={near} onOpen={thumbOpen} />}
       {/* The view the server drew for this call, outside the expander: it is what the call was for,
           and a reader should not have to open a card to find it. */}
       {block.view && <AppView viewId={block.view.viewId} viewRef={block.view} mode="inline" />}
@@ -347,8 +363,8 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
           stays built: collapsing animates too, and re-opening is instant. `inert` keeps the hidden
           copy buttons and expanders out of the tab order and the accessibility tree. */}
       <div className="tool-body-wrap">
-        <div className="tool-body-clip" inert={!open || undefined}>
-          {everOpened.current && (
+        <div className="tool-body-clip" ref={fold.ref} inert={!open || undefined}>
+          {built && (
             <div className="tool-body">
               {panel ? (
                 <>
@@ -378,10 +394,17 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
 
 /** What a folded run did, in the ledger's own sentence: "Read 6 files, ran 2 commands". A run of calls
  *  none of those words cover ("Used 3 tools") still says how many. */
-function groupLabel(s: ReturnType<typeof summarizeToolRun>, calls: number): string {
-  const files = s.edits === 0 && s.files > 0 ? s.files : s.reads;
+export function groupLabel(s: ReturnType<typeof summarizeToolRun>, calls: number, viewed: ReturnType<typeof viewedOf> = NOTHING_VIEWED): string {
+  /* The pictures and videos it read are their own part, said first, and are not files read too. */
+  const reads = s.reads - viewed.calls;
+  const files = s.edits === 0 && s.files > 0 ? Math.max(1, s.files - viewed.images - viewed.videos) : reads;
+  const seen = [
+    viewed.images > 0 && `${viewed.images} ${viewed.images === 1 ? "image" : "images"}`,
+    viewed.videos > 0 && `${viewed.videos} ${viewed.videos === 1 ? "video" : "videos"}`,
+  ].filter((part): part is string => !!part).join(" and ");
   const parts = [
-    s.reads > 0 && `read ${files} ${files === 1 ? "file" : "files"}`,
+    seen && `viewed ${seen}`,
+    reads > 0 && `read ${files} ${files === 1 ? "file" : "files"}`,
     s.edits > 0 && `made ${s.edits} ${s.edits === 1 ? "edit" : "edits"}`,
     s.searches > 0 && `searched ${s.searches} ${s.searches === 1 ? "time" : "times"}`,
     s.commands > 0 && `ran ${s.commands} ${s.commands === 1 ? "command" : "commands"}`,
@@ -390,10 +413,34 @@ function groupLabel(s: ReturnType<typeof summarizeToolRun>, calls: number): stri
   return sentence[0]!.toUpperCase() + sentence.slice(1);
 }
 
+const NOTHING_VIEWED: ReturnType<typeof viewedOf> = { images: 0, videos: 0, calls: 0 };
+
 /** A folded run's time: ticking from its first call while it works, then the settled span. */
 function useWorkedFor(working: boolean, firstTs: number, settledMs: number): string {
   const elapsed = useElapsed(firstTs, working);
   return formatDuration(working ? elapsed : settledMs);
+}
+
+/** What a run says about itself, shared by its own line and by a thought that leads it: whether it is
+ *  working, its counts and its clock, and whether it is open. It opens itself while it works and when
+ *  the turn stopped on its failure, unless `follow` is off, and a manual toggle then wins for good. */
+export function useToolRun(steps: readonly ToolStep[], sessionStatus: SessionStatus, endsTurn: boolean, follow = true) {
+  const [manual, setManual] = useState<boolean | null>(null);
+  const live = sessionStatus === "running" || sessionStatus === "waiting_permission";
+  // The whole subtree, not the top level: a run whose only unfinished work is inside a sub-agent is
+  // still working, and a ledger that counted only the parent's own calls would under-report the run
+  // AND end its clock at the moment the Task was CALLED — the row would shrink from 5m to <1s on
+  // settle, having just spent five minutes ticking upward.
+  const blocks = flattenRun(steps);
+  const working = live && blocks.some((b) => !b.result);
+  const last = steps[steps.length - 1]?.block;
+  const stoppedOnFailure = endsTurn && !live && last?.result?.isError === true;
+  const open = manual ?? (follow && (working || stoppedOnFailure));
+  const summary = summarizeToolRun(blocks);
+  // The run's first call really is its earliest: blocks arrive in order, and a sub-agent's calls
+  // postdate the one that spawned them. Only the END of the span needs looking for (summarizeToolRun).
+  const workedFor = useWorkedFor(working, blocks[0]?.ts ?? 0, summary.durationMs);
+  return { blocks, working, open, setManual, summary, workedFor };
 }
 
 /** A run of consecutive tool calls folded behind one line saying what it did, and while it works the
@@ -409,27 +456,21 @@ export const ToolGroup = memo(function ToolGroup({ steps, sessionStatus, subagen
    *  failure opens itself, as it does while live: the agent stopped there, and the failure is why. */
   endsTurn?: boolean;
 }) {
-  const [manual, setManual] = useState<boolean | null>(null);
-  const live = sessionStatus === "running" || sessionStatus === "waiting_permission";
-  // The whole subtree, not the top level: a run whose only unfinished work is inside a sub-agent is
-  // still working, and a ledger that counted only the parent's own calls would under-report the run
-  // AND end its clock at the moment the Task was CALLED — the row would shrink from 5m to <1s on
-  // settle, having just spent five minutes ticking upward.
-  const blocks = flattenRun(steps);
-  const working = live && blocks.some((b) => !b.result);
-  const last = steps[steps.length - 1]!.block;
-  const stoppedOnFailure = endsTurn && !live && last.result?.isError === true;
-  const open = manual ?? (working || stoppedOnFailure);
-  const summary = summarizeToolRun(blocks);
-  // The run's first call really is its earliest: blocks arrive in order, and a sub-agent's calls
-  // postdate the one that spawned them. Only the END of the span needs looking for (summarizeToolRun).
-  const workedFor = useWorkedFor(working, blocks[0]!.ts, summary.durationMs);
-  const label = working && summary.liveStep ? summary.liveStep : groupLabel(summary, blocks.length);
+  const { blocks, working, open, setManual, summary, workedFor } = useToolRun(steps, sessionStatus, endsTurn);
+  /* Closed, a run shows what it read as one strip under its line, in order and each file once; open,
+     each call shows its own. */
+  const thumbOpen = useContext(ToolThumbOpen);
+  const viewed = thumbOpen ? viewedOf(blocks) : NOTHING_VIEWED;
+  const label = working && summary.liveStep ? summary.liveStep : groupLabel(summary, blocks.length, viewed);
+  const onlyPictures = viewed.images > 0 && viewed.videos === 0 && viewed.calls === blocks.length;
+  const thumbs = thumbOpen && !open ? runThumbs(blocks) : [];
+  const groupRef = useRef<HTMLDivElement>(null);
+  const near = useNearView(groupRef, thumbs.length > 0);
   return (
-    <div className="tool-group" data-subagent={subagent || undefined} data-open={open || undefined} data-working={working || undefined}>
+    <div className="tool-group" ref={groupRef} data-subagent={subagent || undefined} data-open={open || undefined} data-working={working || undefined}>
       <button className="tool-group-row" aria-expanded={open} aria-label={`${blocks.length} ${subagent ? "sub-agent " : ""}tool calls`}
         title={formatToolRun(summary)} onClick={() => setManual(!open)}>
-        <Icon name="toolLayers" size={16} className="tool-ledger-mark" />
+        <Icon name={onlyPictures ? "image" : "toolLayers"} size={16} className="tool-ledger-mark" />
         <span className="tool-group-label">{label}</span>
         <span className="tool-row-meta">
           {summary.unasked > 0 && <span className="tool-meta" data-tone="quiet">{summary.unasked} ran without asking</span>}
@@ -438,7 +479,8 @@ export const ToolGroup = memo(function ToolGroup({ steps, sessionStatus, subagen
           <Icon name="chevronRight" size={14} className="tool-chevron" />
         </span>
       </button>
-      {open && <ToolSteps steps={steps} sessionStatus={sessionStatus} />}
+      {thumbOpen && thumbs.length > 0 && <ToolThumbs thumbs={thumbs} ask={near} onOpen={thumbOpen} />}
+      <Fold open={open} onOpen={() => setManual(true)}><ToolSteps steps={steps} sessionStatus={sessionStatus} /></Fold>
     </div>
   );
 }, (a, b) => a.sessionStatus === b.sessionStatus && a.subagent === b.subagent && a.endsTurn === b.endsTurn && sameSteps(a.steps, b.steps));
@@ -457,7 +499,7 @@ function StepCard({ step, sessionStatus, drawn, quiet = false }: { step: ToolSte
 /** A run's calls, under its summary line. A long run (STEPS_WINDOW_MIN) draws only the rows near the
  *  view; the rest stand as padding of their measured or estimated height, so the scrollbar, the
  *  follow-the-bottom and the scroll position all see the whole run. */
-function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus }) {
+export function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus }) {
   const listRef = useRef<HTMLDivElement>(null);
   const stepsRef = useRef(steps);
   stepsRef.current = steps;
@@ -468,7 +510,7 @@ function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessi
   const drawn = useRef<Set<string> | null>(null);
   drawn.current = shared ?? (own.current ??= new Set());
   const long = steps.length >= STEPS_WINDOW_MIN;
-  const finding = useFinding(listRef, long);
+  const finding = useContext(Finding) && long;
   return (
     <ToolOpenMemoryContext.Provider value={memory.current}>
       {long && !finding

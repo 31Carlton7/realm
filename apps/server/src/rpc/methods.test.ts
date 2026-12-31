@@ -308,6 +308,19 @@ describe("environments over rpc", () => {
     c.close();
   });
 
+  it("environments.forProject makes a project's checkout once, tells the window, and refuses a folder that is gone", async () => {
+    const { c, space } = await bootRepoSpace();
+    const folder = tempDir("realm-folder-");
+    const project = (await c.call("projects.create", { spaceId: space.id, name: "Parser", rootPath: folder })).result;
+    const made = (await c.call("environments.forProject", { projectId: project.id })).result;
+    expect(made).toMatchObject({ spaceId: space.id, path: folder, kind: "checkout" });
+    await waitFor(() => c.events.some((e) => e.event === "environments.changed" && e.payload.spaceId === space.id), { timeout: 2000 });
+    expect((await c.call("environments.forProject", { projectId: project.id })).result.id).toBe(made.id);
+    const gone = (await c.call("projects.create", { spaceId: space.id, name: "Gone", rootPath: join(folder, "gone") })).result;
+    expect(await c.call("environments.forProject", { projectId: gone.id })).toMatchObject({ ok: false, error: { code: "PATH_NOT_DIRECTORY" } });
+    c.close();
+  });
+
   it("sessions.create records the user-dispatch origin ONLY when userDispatched is claimed (Plan 13 W2)", async () => {
     const { c, space } = await bootRepoSpace();
     const plain = (await c.call("sessions.create", { spaceId: space.id, agentKind: "claude" })).result.session;
@@ -686,7 +699,7 @@ describe("the page about you over rpc", () => {
   it("cloud.disconnect refuses AWS without REALM_AWS_HOSTS=1, before touching the Keychain", async () => {
     const { c } = await boot();
     expect(await c.call("cloud.disconnect", { provider: "aws" })).toMatchObject({ ok: false, error: { message: expect.stringMatching(/cannot disconnect aws/) } });
-    expect(await c.call("cloud.disconnect", { provider: "azure" })).toMatchObject({ ok: false });
+    expect(await c.call("cloud.disconnect", { provider: "hetzner" })).toMatchObject({ ok: false });
     c.close();
   });
 

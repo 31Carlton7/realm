@@ -14,7 +14,7 @@ export type DriverId = z.infer<typeof DriverIdSchema>;
 export const DriverKindSchema = z.enum(["machine", "attach"]);
 export type DriverKind = z.infer<typeof DriverKindSchema>;
 
-export const OptionTypeSchema = z.enum(["string", "number", "boolean", "choice", "size", "duration", "labels", "secret"]);
+export const OptionTypeSchema = z.enum(["string", "number", "boolean", "choice", "size", "duration", "date", "labels", "secret"]);
 export type OptionType = z.infer<typeof OptionTypeSchema>;
 
 export const DriverChoiceSchema = z.object({ value: z.string(), label: z.string(), detail: z.string().optional() });
@@ -62,6 +62,8 @@ export const CapabilitiesSchema = z.object({
   shell: z.enum(["ssh", "exec"]),
   /** How the Mac reaches realm serve afterwards: its tailnet name, an SSH tunnel, or the provider's preview URL. */
   link: z.enum(["tailnet", "ssh-tunnel", "preview"]),
+  /** Whether Edit lists the machine's previews of its own ports (a Blaxel sandbox's). */
+  previews: z.boolean().optional(),
 });
 export type Capabilities = z.infer<typeof CapabilitiesSchema>;
 
@@ -123,7 +125,8 @@ export type SetupStepId = z.infer<typeof SetupStepIdSchema>;
 export const SetupStepStateSchema = z.enum(["waiting", "running", "done", "failed", "skipped"]);
 export type SetupStepState = z.infer<typeof SetupStepStateSchema>;
 
-/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`. */
+/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`; on a
+ *  done step it is what the person should know, such as a Mac that sleeps. */
 export const SetupStepSchema = z.object({
   step: SetupStepIdSchema,
   state: SetupStepStateSchema,

@@ -36,6 +36,9 @@ type Entry<W> = {
   land: string | null;
   /** When it was last focused, in registry order — the larger, the more recent. */
   focusedAt: number;
+  /** The session it holds alone, for a session window, else null. A session window is no space's
+   *  window: it shows one session of its space and never takes the space from the window showing it. */
+  session: string | null;
 };
 
 export class WindowRegistry<W extends RegisteredWindow> {
@@ -52,8 +55,10 @@ export class WindowRegistry<W extends RegisteredWindow> {
   /** A new window, opened for `profileId` (null for the first window). It counts as the most recently
    *  used, since a window that has just opened is the one in front; one opened `behind` the person's,
    *  for an agent's work, counts as used longest ago. */
-  add(win: W, profileId: string | null, spaceId: string | null = null, o: { behind?: boolean; land?: string | null } = {}): void {
-    this.entries.set(win.id, { win, bound: profileId, boundSpace: spaceId, showing: profileId, space: null, land: o.land ?? null, focusedAt: o.behind ? 0 : ++this.clock });
+  add(win: W, profileId: string | null, spaceId: string | null = null, o: { behind?: boolean; land?: string | null; session?: string | null } = {}): void {
+    const session = o.session ?? null;
+    this.entries.set(win.id, { win, bound: profileId, boundSpace: spaceId, showing: profileId, space: null,
+      land: session ? null : o.land ?? null, focusedAt: o.behind ? 0 : ++this.clock, session });
   }
 
   remove(win: W): void { this.entries.delete(win.id); }
@@ -74,7 +79,7 @@ export class WindowRegistry<W extends RegisteredWindow> {
    *  forgotten: the space is this window's now, and stays this window's when it moves on. */
   setSpace(win: W, spaceId: string | null): void {
     const e = this.entries.get(win.id);
-    if (!e) return;
+    if (!e || e.session) return;
     e.space = spaceId;
     if (spaceId !== null) this.held = this.held.filter((h) => h.land !== spaceId);
   }
@@ -83,12 +88,29 @@ export class WindowRegistry<W extends RegisteredWindow> {
   spaceOf(win: W): string | null { return this.entries.get(win.id)?.space ?? null; }
   landOf(win: W): string | null { return this.entries.get(win.id)?.land ?? null; }
   boundTo(win: W): string | null { return this.entries.get(win.id)?.bound ?? null; }
+  /** The session a session window holds, or null for any other window. */
+  sessionOf(win: W): string | null { return this.entries.get(win.id)?.session ?? null; }
+  /** The space of the session a session window holds. */
+  sessionSpaceOf(win: W): string | null {
+    const e = this.entries.get(win.id);
+    return e?.session ? e.boundSpace : null;
+  }
+
+  /** The live window holding this session on its own. */
+  windowForSession(sessionId: string): W | null {
+    return this.live().find((e) => e.session === sessionId)?.win ?? null;
+  }
+
+  /** Every session open in a window of its own. */
+  openSessions(): string[] {
+    return this.live().flatMap((e) => (e.session ? [e.session] : []));
+  }
 
   /** The live window showing this profile, other than `except` — the one to bring forward instead of
    *  opening a second window for the same profile. The most recently used, should two ever show it. */
   windowFor(profileId: string, except?: W): W | null {
     return this.live()
-      .filter((e) => e.showing === profileId && e.win.id !== except?.id)
+      .filter((e) => !e.session && e.showing === profileId && e.win.id !== except?.id)
       .sort((a, b) => b.focusedAt - a.focusedAt)[0]?.win ?? null;
   }
 
@@ -102,9 +124,10 @@ export class WindowRegistry<W extends RegisteredWindow> {
     return new Set(this.live().flatMap((e) => (e.space ? [e.space] : [])));
   }
 
-  /** The window to talk to when no window asked: the one used last. */
+  /** The window to talk to when no window asked: the one used last. A session window cannot switch
+   *  to another space or session, so it is never this one. */
   primary(): W | null {
-    return this.live().sort((a, b) => b.focusedAt - a.focusedAt)[0]?.win ?? null;
+    return this.live().filter((e) => !e.session).sort((a, b) => b.focusedAt - a.focusedAt)[0]?.win ?? null;
   }
 
   /** Where something about a space opens — a toast's session, a session picked from the menu bar:
@@ -114,6 +137,10 @@ export class WindowRegistry<W extends RegisteredWindow> {
   }
 
   all(): W[] { return this.live().map((e) => e.win); }
+
+  /** Whether any window other than session windows is open: a session window alone has no sidebar
+   *  to go back to. */
+  hasMain(): boolean { return this.live().some((e) => !e.session); }
 
   /** Keep these windows for later, in place of any held before. */
   hold(windows: readonly RestoredWindow[]): void { this.held = [...windows]; }
@@ -147,7 +174,9 @@ export class WindowRegistry<W extends RegisteredWindow> {
     const held = this.held.filter((w) => w.land !== null && !open.has(w.land))
       .map((w) => ({ profileId: w.profileId, spaceId: w.spaceId, showing: w.land }));
     return [...held, ...this.live().sort((a, b) => a.focusedAt - b.focusedAt)
-      .map((e) => ({ profileId: e.bound, spaceId: e.boundSpace, showing: e.space }))];
+      .map((e): SavedWindow => (e.session
+        ? { profileId: e.bound, spaceId: e.boundSpace, showing: null, session: e.session }
+        : { profileId: e.bound, spaceId: e.boundSpace, showing: e.space }))];
   }
 
   private live(): Entry<W>[] {
@@ -251,10 +280,11 @@ export class PaneWindows<W extends RegisteredWindow> {
  * A window to bring back on the next launch. `profileId` and `spaceId` are what it was opened for, so
  * it comes back with the same view key and the same saved place; `showing` is the space it was on.
  */
-export type SavedWindow = { profileId: string | null; spaceId: string | null; showing: string | null };
+export type SavedWindow = { profileId: string | null; spaceId: string | null; showing: string | null; session?: string };
 
-/** The window a relaunch opens: what to open it for, and the space it lands on (`--realm-land`). */
-export type RestoredWindow = { profileId: string | null; spaceId: string | null; land: string | null };
+/** The window a relaunch opens: what to open it for, and the space it lands on (`--realm-land`). A
+ *  session window carries its session, and `spaceId` is that session's space. */
+export type RestoredWindow = { profileId: string | null; spaceId: string | null; land: string | null; session?: string };
 
 /**
  * The windows to open at launch, from the ones saved at quit. Each lands on the space it showed; a
@@ -267,21 +297,30 @@ export function windowsToRestore(saved: readonly SavedWindow[], spaces: readonly
   const exists = (id: string | null): id is string => id !== null && profileOf.has(id);
   const out: RestoredWindow[] = [];
   for (const w of saved) {
+    // A session window comes back while its space does; a session deleted since closes its own window.
+    if (w.session) {
+      if (exists(w.spaceId) && !out.some((r) => r.session === w.session)) out.push({ profileId: profileOf.get(w.spaceId)!, spaceId: w.spaceId, land: null, session: w.session });
+      continue;
+    }
     const land = [w.showing, w.spaceId].find(exists) ?? null;
     if (land === null && w.profileId !== null) continue;
-    if (out.some((r) => r.land === land)) continue;
+    if (out.some((r) => !r.session && r.land === land)) continue;
     // A window opened for a profile comes back for the profile of the space it lands on, which is
     // the one it showed. The first window stays the first window.
     out.push({ profileId: land !== null && w.profileId !== null ? profileOf.get(land)! : null, spaceId: exists(w.spaceId) ? w.spaceId : null, land });
   }
-  return out.length > 0 ? out : [{ profileId: null, spaceId: null, land: null }];
+  // A session window is no window to come back to on its own: the first window comes back beside it.
+  return out.some((r) => !r.session) ? out : [{ profileId: null, spaceId: null, land: null }, ...out];
 }
 
 /** The windows to open now, the last `count` of `windowsToRestore` (the one used last still opening
  *  last, in front), and the ones to hold until their space is asked for. */
 export function splitLaunch(restore: readonly RestoredWindow[], count: number): { open: RestoredWindow[]; held: RestoredWindow[] } {
-  const at = Math.max(0, restore.length - count);
-  return { open: restore.slice(at), held: restore.slice(0, at) };
+  // A session window has no space of its own to be asked for by, so it always opens.
+  const spaces = restore.filter((w) => !w.session);
+  const at = Math.max(0, spaces.length - count);
+  const held = new Set(spaces.slice(0, at));
+  return { open: restore.filter((w) => !held.has(w)), held: [...held] };
 }
 
 export function readSavedWindows(
@@ -295,7 +334,8 @@ export function readSavedWindows(
     return raw.windows.flatMap((w: unknown) => {
       if (typeof w !== "object" || w === null) return [];
       const o = w as Record<string, unknown>;
-      return [{ profileId: id(o.profileId), spaceId: id(o.spaceId), showing: id(o.showing) }];
+      const session = id(o.session);
+      return [{ profileId: id(o.profileId), spaceId: id(o.spaceId), showing: id(o.showing), ...(session ? { session } : {}) }];
     });
   } catch {
     return []; // first launch, or a file edited by hand
@@ -345,4 +385,16 @@ export function spaceForNewWindow<S extends { id: string; profileId: string }>(
 export const CASCADE_OFFSET = 28;
 export function cascadeFrom(from: { x: number; y: number; width: number; height: number } | null): { x: number; y: number; width: number; height: number; maximized?: boolean; fullScreen?: boolean } | null {
   return from ? { x: from.x + CASCADE_OFFSET, y: from.y + CASCADE_OFFSET, width: from.width, height: from.height } : null;
+}
+
+/** A session window's size: a chat column with room for its bar and prompter, and no sidebar. */
+export const SESSION_WINDOW_SIZE = { width: 760, height: 880, minWidth: 480, minHeight: 480 };
+
+/**
+ * Where a session window opens the first time: beside the window it came from, at the chat column's
+ * size and no taller than that window, so it reads as the session lifted out of it.
+ */
+export function sessionWindowPlace(from: { x: number; y: number; width: number; height: number } | null): { x: number; y: number; width: number; height: number } | null {
+  if (!from) return null;
+  return { x: from.x + CASCADE_OFFSET, y: from.y + CASCADE_OFFSET, width: SESSION_WINDOW_SIZE.width, height: Math.min(SESSION_WINDOW_SIZE.height, from.height) };
 }

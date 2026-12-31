@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA, DEFAULT_SELECTION, applyTheme, overrideKey,
+import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA, DEFAULT_SELECTION, GROUND_ALPHA_RANGE, PANE_ALPHA_RANGE, applyTheme, overrideKey,
   paletteFor, type FontPref, type Mode, type ThemeOverrides, type ThemeSelection } from "@realm/ui";
+import { capabilities } from "../platform";
 
 export type ThemePref = "system" | "light" | "dark";
 
@@ -82,7 +83,11 @@ export function useApplyTheme({ color, pref, themes = DEFAULT_SELECTION, overrid
   useEffect(() => { if (booted) window.realm?.setAppearance?.(pref); }, [booted, pref]);
   useLayoutEffect(() => {
     const done = suppressTransitions(document.documentElement);
-    applyTheme({ space: color ?? "#7c6cff", mode, theme, override, contrast, fonts, groundAlpha, paneAlpha });
+    // With no material behind the window a thinned sheet shows the window's own dark ground
+    // (main/window-chrome.ts) in either face, so off a Mac both sheets are solid and the saved values wait.
+    const { windowMaterial } = capabilities();
+    applyTheme({ space: color ?? "#7c6cff", mode, theme, override, contrast, fonts,
+      groundAlpha: windowMaterial ? groundAlpha : GROUND_ALPHA_RANGE.max, paneAlpha: windowMaterial ? paneAlpha : PANE_ALPHA_RANGE.max });
     return done;
   }, [color, mode, theme, override, contrast, fonts, groundAlpha, paneAlpha]);
   return mode;

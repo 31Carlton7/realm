@@ -7,6 +7,20 @@
 .popover { z-index: var(--z-popover); box-sizing: border-box; padding: var(--sp-1-5); color: var(--ink);
   background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .popover.leave { pointer-events: none; }
+/* Get info (FileInfo.tsx): the file's name over label and value rows, the Finder's window of the
+   same name hung from the ⋯. The surface is the popover's; the rows are text, never controls. */
+.popover.file-info { width: 320px; max-width: calc(100vw - 2 * var(--sp-3)); padding: var(--sp-3) var(--sp-3) var(--sp-4) var(--sp-4); outline: none; }
+.file-info-head { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.file-info-name { flex: 1; min-width: 0; margin: var(--sp-1) 0 0; font-size: var(--t-body); line-height: var(--t-body-line);
+  font-weight: var(--t-weight-semibold); color: var(--ink); overflow-wrap: anywhere; }
+.file-info-gone { margin: var(--sp-1) var(--sp-1) 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.file-info-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) var(--sp-1) 0 0; }
+.file-info-row { display: contents; }
+.file-info-row dt { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.file-info-row dd { display: flex; align-items: flex-start; gap: var(--sp-1); min-width: 0; margin: 0;
+  font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); overflow-wrap: anywhere; }
+.file-info-row dd > span { flex: 1; min-width: 0; }
+.file-info-row dd > .icon-btn { flex: none; margin: calc(-1 * var(--sp-1)) 0; }
 /* The skill picker's search and its footer run edge to edge (skills.css); its list carries the gap. */
 .popover.skill-picker { padding: 0; }
 /* A row is 32 tall on the menu row's rung, concentric with the popover round it. It takes the rung's
@@ -53,6 +67,9 @@
 .menu-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .menu-label > svg { flex: none; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }
+/* A name typed in a menu ("New section…") stands where its row stood, at the row's height and on its
+   rung, so the rows round it hold still. */
+.menu .menu-field { flex: none; height: var(--h-md); border-radius: var(--r-md); corner-shape: var(--corner-md); }
 /* The shortcut chip. It used to be bare text held off the label by 18px of padding, which put the
    glyphs on the same plane as the words and left every row's binding at a different x — the eye had
    to re-find the column on each line. A filled chip gives the column an edge to hang on and says the

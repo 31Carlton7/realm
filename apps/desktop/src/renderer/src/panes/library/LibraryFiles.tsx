@@ -9,7 +9,7 @@ import { Menu } from "../../components/Menu";
 import { PageRail } from "../../components/page-nav";
 import { useDissolve } from "../../components/ScrollFades";
 import { tileToward } from "../../components/walk-grid";
-import { flipPlaces, flipPlay, type FlipPlaces } from "./flip";
+import { flipPlaces, flipPlay, type FlipPlaces } from "../../components/flip";
 
 /** The day a file landed, as a person asks about one. Groups the grid, the way a file browser does. */
 function dayLabel(ts: number, now = Date.now()): string {

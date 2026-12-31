@@ -79,6 +79,8 @@ import {
   LetterSpacingIcon, TextAlignLeftIcon, TextAlignCenterIcon, TextAlignRightIcon, TextAlignJustifyLeftIcon,
   // Boards (panes/canvas/): every glyph a board draws now or in a later piece, added here once.
   FitToScreenIcon, ZoomInAreaIcon, ZoomOutAreaIcon, Layers02Icon, LiveStreaming02Icon, SleepingIcon, LibraryIcon,
+  // A session title's menu: Share's tray, and Move to project's folder handing out.
+  Share08Icon, FolderExportIcon,
 } from "#hugeicons";
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
@@ -303,7 +305,9 @@ export const icons = {
   tiktok: TiktokIcon, instagram: InstagramIcon, youtube: YoutubeIcon,
   targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon, squareRoundCorner: SquareRoundCornerIcon,
   letterSpacing: LetterSpacingIcon, alignLeft: TextAlignLeftIcon, alignCenter: TextAlignCenterIcon, alignRight: TextAlignRightIcon, alignJustify: TextAlignJustifyLeftIcon,
-  browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
+  browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon,
+  // The session title's menu, one per row that has no glyph of its own yet.
+  share: Share08Icon, moveToProject: FolderExportIcon, markUnread: ViewIcon, section: LeftToRightListBulletIcon, newWindow: BrowserIcon, sourceCode: SourceCodeIcon,
   listView: ListViewIcon,
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
   settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,

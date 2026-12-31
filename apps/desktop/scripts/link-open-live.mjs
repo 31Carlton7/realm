@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9270);
@@ -217,7 +218,7 @@ async function main() {
 
   // Onboarding, and its session onto the fake agent, which echoes what it is sent.
   await setupLiveSpace({ eval: (js) => evalIn(c, js) }, "Live");
-  await until(() => evalIn(c, `!!document.querySelector('.composer-input')`), 30_000, "composer");
+  await until(() => evalIn(c, `${prompter().present()}`), 30_000, "composer");
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
   const [space] = await api.call("spaces.list", {});

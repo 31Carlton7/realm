@@ -1,5 +1,6 @@
 import { QuickChatModelRow } from "../../components/settings/QuickChatModelRow";
 import { MeetingsRow } from "../../components/settings/MeetingsRow";
+import { SubagentsNestRow } from "../../components/settings/SubagentsNestRow";
 import { LeadsAnswerRow } from "../../components/settings/LeadsAnswerRow";
 import { TERMINAL_COLOR_SCHEMES, TERMINALS_COLORS_COPY, AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, PERMISSION_MODES, SELECTABLE_AGENT_KINDS, TERMINALS_HISTORY_COPY, EVENT_RETENTION_COPY, retentionChoicesFor, type AgentKind, type MidTurnMode, EDITOR_NAMES, resolveEditor, type OpenFilesIn, type LinksOpenIn, type TerminalDockEdge, FEATURE_REQUEST_URL, REALM_REPO_URL, bugReportUrl } from "@realm/contracts";
 import { Icon } from "@realm/ui";
@@ -84,8 +85,9 @@ function OpenLinksInRow() {
   );
 }
 
-/** Classic is today's prompter. One row keeps the card to the "+", the words, the mic and send, with a
- *  second row for the model, access, computer and context, in the card or under it. */
+/** Classic is the card with its control row and the strip under it. One row keeps the card to the "+",
+ *  the words, the mic and send, with a second row for the model, access, computer and context, in the
+ *  card or under it (the default). */
 const PROMPTER_LAYOUT_CHOICES: { pref: PrompterLayout; label: string }[] = [
   { pref: "classic", label: "Classic" },
   { pref: "one-row", label: "One row" },
@@ -116,6 +118,8 @@ export function GeneralTab() {
   const setSubmitKey = useApp((s) => s.setSubmitKey);
   const home = useApp((s) => s.home);
   const setHome = useApp((s) => s.setHome);
+  const formatAsYouType = useApp((s) => s.formatAsYouType);
+  const setFormatAsYouType = useApp((s) => s.setFormatAsYouType);
   const prompterLayout = useApp((s) => s.prompterLayout);
   const setPrompterLayout = useApp((s) => s.setPrompterLayout);
   const prefs = useApp((s) => s.settingsPrefs);
@@ -182,6 +186,16 @@ export function GeneralTab() {
               </label>
             ))}
           </fieldset>
+        </div>
+        <div className="settings-row" data-setting="format-as-you-type"
+          title="A quote, inline code and a code block look in the prompter as they will once sent. The agent is sent exactly the markdown you typed, either way.">
+          <div className="settings-row-main">
+            <span className="settings-row-name">Format as you type</span>
+            <span className="settings-row-detail">Quotes and code look in the prompter as they will once sent</span>
+          </div>
+          <input type="checkbox" role="switch" className="switch" aria-label="Format as you type"
+            checked={formatAsYouType}
+            onChange={(e) => run(() => setFormatAsYouType(e.target.checked))} />
         </div>
         <div className="settings-row" data-setting="prompter-layout"
           title="Classic is the prompter as it is. One row keeps the card to the add button, your words, the mic and send, and puts the model, access, computer and context on a second row, inside the card or under it.">
@@ -256,6 +270,7 @@ export function GeneralTab() {
       </div>
 
       <h3 className="settings-head">Sub-agents</h3>
+      <SubagentsNestRow />
       <LeadsAnswerRow />
 
       {/* The switch the sidebar's space sections take their order from (Plan 27). It used to appear

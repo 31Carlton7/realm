@@ -31,6 +31,12 @@ describe("readTextFile", () => {
     expect(await readTextFile(join(dir, "plots.md"))).toEqual({ ok: false, reason: "large" });
   });
 
+  it("reads an HTML page past the documents ceiling", async () => {
+    const body = `<p>${"x".repeat(3 * 1024 * 1024)}</p>`;
+    await writeFile(join(dir, "page.html"), body);
+    expect(await readTextFile(join(dir, "page.html"))).toEqual({ ok: true, text: body });
+  });
+
   it("refuses past the ceiling without reading it", async () => {
     const p = join(dir, "big.log");
     await writeFile(p, "x".repeat(101));

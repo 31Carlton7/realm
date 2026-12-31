@@ -12,6 +12,9 @@ export type MenuItem =
       icon?: ReactNode;
       /** Right-aligned shortcut hint, e.g. "⌘W". Purely visual — the binding lives in the keymap (keys/). */
       kbd?: string;
+      /** A letter that runs this row while its menu has the keyboard ("P" for Pin), drawn where `kbd`
+       *  is. In a menu with letters they win over type-select; a menu without any types to select. */
+      letter?: string;
       /** A quiet line after the label saying what the row does — "Attach files to this message",
        *  drawn as the row's description. */
       detail?: string;
@@ -25,10 +28,14 @@ export type MenuItem =
   | { kind: "submenu"; label: string; items: MenuItem[]; icon?: ReactNode; value?: string; disabled?: boolean }
   | { kind: "separator" }
   /** A section's name, over the rows that follow it up to the next one — "Add", "Mode". */
-  | { kind: "header"; label: string };
+  | { kind: "header"; label: string }
+  /** A name typed in place of the row that asked for it — "New section…". It takes the keyboard as it
+   *  appears; Return gives the trimmed words to `onSubmit` and the menu goes, Escape gives the row back. */
+  | { kind: "field"; label: string; placeholder?: string; maxLength?: number; onSubmit: (value: string) => void; onCancel: () => void };
 
 type MenuRow = Extract<MenuItem, { onSelect: () => void }>;
 type SubmenuRow = Extract<MenuItem, { kind: "submenu" }>;
+type FieldRow = Extract<MenuItem, { kind: "field" }>;
 /** What the last menu was opened with. A menu a press opened lights no row until the pointer moves or
  *  a key is pressed: its first row still takes the focus for the arrows, but lit, it was a second
  *  highlight beside the row under a pointer that had not moved. One the keyboard opened lights its
@@ -39,7 +46,8 @@ if (typeof document !== "undefined") {
   document.addEventListener("keydown", () => { openedBy = "key"; }, true);
 }
 
-const isRow = (it: MenuItem | undefined): it is MenuRow => it !== undefined && it.kind !== "separator" && it.kind !== "header" && it.kind !== "submenu";
+const isRow = (it: MenuItem | undefined): it is MenuRow => it !== undefined && it.kind !== "separator" && it.kind !== "header" && it.kind !== "submenu" && it.kind !== "field";
+const isField = (it: MenuItem | undefined): it is FieldRow => it?.kind === "field";
 const isSubmenu = (it: MenuItem | undefined): it is SubmenuRow => it?.kind === "submenu";
 
 /** What an agent's refusal calls this row, or nothing for a row an agent may press. A row drawn red
@@ -88,7 +96,14 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
 }) {
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
-  const popover = usePopover({ anchorRef, at, beside: submenu, align, placement, onClose, returnFocusRef, exit: true });
+  /* Escape in a name field gives its row back and keeps the menu. */
+  const onEscape = () => {
+    const field = items.find(isField);
+    if (!field || !(document.activeElement instanceof HTMLInputElement) || !ref.current?.contains(document.activeElement)) return false;
+    field.onCancel();
+    return true;
+  };
+  const popover = usePopover({ anchorRef, at, beside: submenu, align, placement, onClose, onEscape, returnFocusRef, exit: true });
   const { ref, pos, close, room } = popover;
   /* As tall as the roomier side of its control, as the model picker is, not the stylesheet's 60vh,
      which scrolled Appearance's Import menu, "Describe a theme…" under the dissolve, in a window with
@@ -161,8 +176,18 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
       if (name(b).startsWith(text)) { focusItem(bs.indexOf(b)); return; }
     }
   };
+  /** The row a bare letter runs, or null when no row of this menu claims it. Off rows claim nothing. */
+  const letterRow = (e: ReactKeyboardEvent): HTMLButtonElement | null => {
+    if (e.key.length !== 1 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.nativeEvent.isComposing) return null;
+    const key = e.key.toUpperCase();
+    return buttons().find((b) => b.dataset.letter === key) ?? null;
+  };
   const onKeyDown = (e: ReactKeyboardEvent) => {
     setResting(false);
+    // A name being typed keeps its letters, its arrows and its Return.
+    if (e.target instanceof HTMLInputElement) return;
+    const lettered = letterRow(e);
+    if (lettered) { e.preventDefault(); lettered.click(); return; }
     // Out of a submenu first, whatever its rows: one with every row off (a History of one page) has none to be on.
     if (e.key === "ArrowLeft" && submenu) { e.preventDefault(); close(); return; }
     const bs = buttons(); if (bs.length === 0) return;
@@ -206,6 +231,8 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         <Icon name="chevronRight" size={14} className="menu-chevron" />
       </ListRow>
     )
+    : isField(it)
+    ? <MenuField key={i} field={it} onDone={close} />
     : !isRow(it)
     ? <div key={i} className="menu-sep" role="separator" />
     : (
@@ -215,6 +242,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         disabled={it.disabled} title={it.title} aria-checked={it.checked !== undefined ? it.checked : undefined}
         aria-describedby={it.detail ? `${id}-d${i}` : undefined}
         className={(it.checked ? "checked" : "") + (it.danger ? " danger" : "")} data-no-agent={noAgentOf(it)}
+        data-letter={it.letter?.toUpperCase()} aria-keyshortcuts={it.letter?.toUpperCase()}
         onPointerMove={(e) => {
           if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
           closeSubmenu(e.currentTarget);
@@ -225,6 +253,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         {/* The description, not part of the name: a row is still found by what it is called. */}
         {it.detail && <span id={`${id}-d${i}`} className="menu-detail" aria-hidden="true">{it.detail}</span>}
         {it.kbd && <kbd className="menu-kbd">{it.kbd}</kbd>}
+        {it.letter && !it.kbd && <kbd className="menu-kbd" aria-hidden="true">{it.letter.toUpperCase()}</kbd>}
         {it.checked && <Icon name={it.checkIcon ?? "check"} size={it.checkIcon ? 16 : 14} className="menu-check" />}
       </ListRow>
     );
@@ -240,10 +269,10 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
   const opened = sub ? items[sub.index] : undefined;
   /* A pick in the submenu is this menu's pick: both go, and the keyboard goes back where this menu
      would have sent it. */
-  const subItems = isSubmenu(opened) ? opened.items.map((it): MenuItem => !isRow(it) || it.keepOpen ? it : {
-    ...it, keepOpen: true,
-    onSelect: () => { it.onSelect(); subReturn.current = returnFocusRef?.current ?? opener.current; setSub(null); close(); },
-  }) : [];
+  const leaveFromSubmenu = () => { subReturn.current = returnFocusRef?.current ?? opener.current; setSub(null); close(); };
+  const subItems = isSubmenu(opened) ? opened.items.map((it): MenuItem => isField(it)
+    ? { ...it, onSubmit: (value: string) => { it.onSubmit(value); leaveFromSubmenu(); } }
+    : !isRow(it) || it.keepOpen ? it : { ...it, keepOpen: true, onSelect: () => { it.onSelect(); leaveFromSubmenu(); } }) : [];
   return (
     <>
     <Popover state={popover} enter={false} role="menu" aria-label={label} className={`menu${className ? ` ${className}` : ""}`}
@@ -268,5 +297,22 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         onClose={() => setSub(null)} submenu={sub.beside} focusOnOpen={sub.byKey} />
     )}
     </>
+  );
+}
+
+/** A menu's name field (`kind: "field"`): Return with words in it submits them and the menu goes. */
+function MenuField({ field, onDone }: { field: FieldRow; onDone: () => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <input className="rename menu-field" aria-label={field.label} placeholder={field.placeholder} maxLength={field.maxLength}
+      autoFocus value={value} onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        const name = value.trim();
+        if (!name) return;
+        field.onSubmit(name);
+        onDone();
+      }} />
   );
 }

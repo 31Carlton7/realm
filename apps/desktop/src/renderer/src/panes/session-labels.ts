@@ -1,4 +1,4 @@
-import type { DispatchKind } from "@realm/contracts";
+import type { DispatchKind, Session } from "@realm/contracts";
 
 /** Origin glyph + words per dispatch kind (Plan 13 W2). The agent kinds carry a parent-session link
  *  in the row; `user-dispatch` has no parent by definition.
@@ -14,8 +14,15 @@ export const ORIGIN_META: Record<DispatchKind, { icon: string; label: string }> 
   import: { icon: "download", label: "Imported from an agent CLI" },
   run: { icon: "bot", label: "Durable run" },
   session_open: { icon: "bot", label: "Opened by an agent" },
-  side_chat: { icon: "branch", label: "Side chat" },
+  side_chat: { icon: "comment", label: "Side chat" },
 };
+
+/** The words for where a session came from. A side chat names the session it is beside, when that
+ *  session is still there to name. */
+export function originLabel(origin: NonNullable<Session["dispatchedBy"]>, parentTitle: string | undefined): string {
+  if (origin.kind === "side_chat" && parentTitle) return `Side chat of ${parentTitle}`;
+  return ORIGIN_META[origin.kind].label;
+}
 
 /** The dispatch origins that make a session a delegated CHILD: listed under its lead's running-agents
  *  control and named by the call that started it, never given a row or a pane of its own. Kept in

@@ -1,4 +1,5 @@
 import type { ITheme } from "@xterm/xterm";
+import type { ISearchDecorationOptions, ISearchOptions } from "@xterm/addon-search";
 import { hexToOklch, oklchToHex, parseOklch, sameProgram, TERMINALS_COLORS_DEFAULT, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_STYLE_DEFAULT, type CaretShape, type Oklch, type TerminalColorScheme, type TerminalCursorStyle, type TerminalProgram, type EventName, type EventPayload, type MethodName, type MethodParams, type MethodResult } from "@realm/contracts";
 import { ANSI_NAMES, terminalPalette } from "@realm/ui";
 import { rpc } from "../rpc/client";
@@ -23,7 +24,15 @@ export type TerminalLike = {
   parser?: { registerCsiHandler(id: { intermediates?: string; final: string }, fn: (params: (number | number[])[]) => boolean): { dispose(): void } };
 };
 export type FitLike = { fit(): void };
-export type TerminalFactory = () => { term: TerminalLike; fit: FitLike };
+/** The subset of xterm's search addon the find bar drives. */
+export type SearchLike = {
+  findNext(term: string, opts?: ISearchOptions): boolean;
+  findPrevious(term: string, opts?: ISearchOptions): boolean;
+  clearDecorations(): void;
+  onDidChangeResults(fn: (r: { resultIndex: number; resultCount: number }) => void): { dispose(): void };
+};
+/** `search` is optional so a fake with nothing to find need not carry one. */
+export type TerminalFactory = () => { term: TerminalLike; fit: FitLike; search?: SearchLike };
 
 /** What the hub needs from the RPC layer: subscribe to events and issue calls. */
 export type HubTransport = {
@@ -36,6 +45,7 @@ export type HubEntry = {
   readonly host: HTMLDivElement;
   readonly term: TerminalLike;
   readonly fit: FitLike;
+  readonly search: SearchLike | null;
   /** Mount into `container` (moves the host element; opens xterm on first attach). */
   attach(container: HTMLElement): void;
   /** Take the host out of the DOM without disposing anything — the buffer/scrollback survive. */
@@ -98,6 +108,27 @@ export function terminalColors(doc: Document = document, scheme: TerminalColorSc
   };
 }
 
+/** Past this many matches the find bar's count says "+". */
+export const TERMINAL_FIND_LIMIT = 1000;
+
+/**
+ * How the find bar marks matches in a terminal: the session's find marks (`::highlight(realm-find)`)
+ * drawn as xterm decorations — every match washed in the accent, the current one deeper and ringed in
+ * it, so it is found by shape as well as by tone. xterm takes only `#RRGGBB` here, so each wash is the
+ * accent laid solid over the ground the terminal shows.
+ */
+export function terminalFindDecorations(doc: Document = document): ISearchDecorationOptions {
+  const mode = doc.documentElement.getAttribute("data-mode") === "light" ? "light" : "dark";
+  const ground = rootColor("--canvas", mode, doc);
+  const accent = rootColor("--accent", mode, doc);
+  const wash = (t: number) => oklchToHex({ l: ground.l + (accent.l - ground.l) * t, c: ground.c + (accent.c - ground.c) * t, h: accent.h });
+  const line = oklchToHex(accent);
+  return {
+    matchBackground: wash(0.16), activeMatchBackground: wash(0.36), activeMatchBorder: line,
+    matchOverviewRuler: line, activeMatchColorOverviewRuler: line,
+  };
+}
+
 /**
  * The faces that carry the icons a powerlevel10k prompt draws in its nerdfont modes — the branch, the
  * folder, the clock — which sit in private-use codepoints no code face has. Tried only for a glyph
@@ -129,12 +160,16 @@ export function terminalFontSize(doc: Document = document): number {
  * they are about 300 KB of script, and a window opened on a transcript never draws a terminal.
  * `TerminalHub.whenReady` is what a pane waits on before it acquires.
  */
-type Xterm = { Terminal: typeof import("@xterm/xterm").Terminal; FitAddon: typeof import("@xterm/addon-fit").FitAddon };
+type Xterm = {
+  Terminal: typeof import("@xterm/xterm").Terminal;
+  FitAddon: typeof import("@xterm/addon-fit").FitAddon;
+  SearchAddon: typeof import("@xterm/addon-search").SearchAddon;
+};
 let xterm: Xterm | null = null;
 let xtermLoading: Promise<void> | null = null;
 function loadXterm(): Promise<void> {
-  xtermLoading ??= Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]).then(
-    ([t, f]) => { xterm = { Terminal: t.Terminal, FitAddon: f.FitAddon }; },
+  xtermLoading ??= Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/addon-search")]).then(
+    ([t, f, s]) => { xterm = { Terminal: t.Terminal, FitAddon: f.FitAddon, SearchAddon: s.SearchAddon }; },
     (err: unknown) => { xtermLoading = null; throw err; },
   );
   return xtermLoading;
@@ -142,7 +177,7 @@ function loadXterm(): Promise<void> {
 
 const defaultFactory: TerminalFactory = () => {
   if (!xterm) throw new Error("xterm is not loaded: wait on TerminalHub.whenReady before acquiring");
-  const { Terminal, FitAddon } = xterm;
+  const { Terminal, FitAddon, SearchAddon } = xterm;
   /* `cursorBlink` is the hub's to set — it is a preference, and the hub is what knows the current
      answer for a terminal opened at any moment. Constructed on, then corrected in `acquire`, so a
      terminal opened while the switch is off never blinks even once. */
@@ -150,7 +185,8 @@ const defaultFactory: TerminalFactory = () => {
      `acquire` applies before the terminal is opened. */
   const term = new Terminal({ cursorBlink: true, fontSize: terminalFontSize(), fontFamily: terminalFont(), allowTransparency: true, allowProposedApi: true });
   const fit = new FitAddon(); term.loadAddon(fit);
-  return { term, fit };
+  const search = new SearchAddon({ highlightLimit: TERMINAL_FIND_LIMIT }); term.loadAddon(search);
+  return { term, fit, search };
 };
 
 /**
@@ -222,6 +258,8 @@ export class TerminalHub {
    *  empty-pane hint (V-F3). */
   private hasDataIds = new Set<string>();
   private firstDataListeners = new Map<string, Set<() => void>>();
+  /** Told after the colours change — the find bar's marks are drawn from the theme too. */
+  private colorListeners = new Set<() => void>();
 
   constructor(private transport: HubTransport, private factory: TerminalFactory = defaultFactory,
     private doc: Document = document) {}
@@ -426,7 +464,7 @@ export class TerminalHub {
     this.ensureSubscription();
     const existing = this.entries.get(terminalId);
     if (existing) return existing;
-    const { term, fit } = this.factory();
+    const { term, fit, search = null } = this.factory();
     const { vars, ...colors } = terminalColors(this.doc, this.colorScheme);
     if (term.options) { term.options.cursorBlink = this.cursorBlink; term.options.cursorStyle = this.cursorStyle; Object.assign(term.options, colors); }
     const host = this.doc.createElement("div");
@@ -447,7 +485,7 @@ export class TerminalHub {
       });
     };
     const entry = {
-      terminalId, host, term, fit, opened: false,
+      terminalId, host, term, fit, search, opened: false,
       subs: [] as { dispose(): void }[],
       attach: (container: HTMLElement) => {
         if (host.parentElement !== container) container.appendChild(host);
@@ -542,6 +580,12 @@ export class TerminalHub {
       if (e.term.options) Object.assign(e.term.options, colors);
       for (const [name, value] of Object.entries(vars)) e.host.style.setProperty(name, value);
     }
+    for (const fn of this.colorListeners) fn();
+  }
+
+  onColorsChange(fn: () => void): () => void {
+    this.colorListeners.add(fn);
+    return () => { this.colorListeners.delete(fn); };
   }
 
   /** Realm's sixteen or the shell's, into every live terminal and the next one — live for the reason

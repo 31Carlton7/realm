@@ -167,8 +167,8 @@
   background: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 :root:not([data-mode="light"])[data-squircle]:not([data-theme-bubble]) .msg-user:not(.quick-chat *) {
   --sq-fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
-:root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { background: var(--picture-veil); }
-:root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { --sq-fill: var(--picture-veil); }
+:root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { background: var(--picture-veil); --msg-edge: var(--shadow-message-edge-picture); }
+:root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *) { --sq-fill: var(--picture-veil); --msg-edge: var(--shadow-message-edge-picture); }
 /* A message another SESSION delivered keeps its accent ring — traced on the painted curve now,
    rather than as a box-shadow around a rounded rect the fill has already bulged past. */
 :root[data-squircle] .msg-user-row[data-from] .msg-user {
@@ -300,10 +300,11 @@
 }
 
 /* Fill only — no ring, and no ::before lift. A code block is content INSIDE a message, not a card
-   floating over the pane, and a shadow under one would lift it off the transcript it belongs to.
-   `overflow: hidden` still clips a square, which costs nothing here: the only child is a `<pre>`
-   with no background of its own, so there is nothing at the corners for the square clip to reveal. */
-:root[data-squircle] .md-code { --sq-fill: var(--fill-1); box-shadow: none; }
+   floating over the pane, and a shadow under one would lift it off the transcript it belongs to. Its
+   curve is the card rung's, the painter's `--r-md` being the `--sq-md` every other place states.
+   Its `overflow: clip` still clips a square, which costs nothing here: the `<pre>` has no background
+   of its own, and the head's bar takes a face only while it is stuck, a gap in from the edges. */
+:root[data-squircle] .md-code { --sq-fill: var(--fill-1); box-shadow: none; --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md); }
 /* A tool call's panel is a fenced block's panel on the card rung, painted the same way. */
 :root[data-squircle] .tool-panel { --sq-fill: var(--page); box-shadow: none;
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
@@ -398,6 +399,13 @@
   .app-view-request, .stat-tile, .usage-card) { --sq-fill: var(--fill-1); }
 :root[data-mode="light"]:not([data-squircle]) :is(.edit-summary, .permission-card, .question-card, .question-answered, .plan-card,
   .plan-decision, .app-view-request, .stat-tile, .usage-card) { background: var(--fill-1); }
+/* A card on a wall. Over the dither or a person's picture a card's fill alone let it sink into the
+   dots, so the cards that stand on a page or a transcript (a permission, a question, a plan, an app's request included) wear one hairline on their own curve, in
+   `--card-edge`, and nothing else: no lift, no lit edge, and under the pointer only the fill answers
+   (the owner, 12-29). The painted cards take it as the painter's ring, so it is one stroke on the
+   curve the fill is drawn on; the rest draw it as a border on their declared corner. */
+:is(.fcs, .sp-card, .usage-card, .stat-tile, .edit-summary, .permission-card, .question-card, .question-answered, .plan-card, .plan-decision, .app-view-request) { border: var(--hairline-w) solid var(--card-edge); }
+:root[data-squircle] :is(.usage-card, .stat-tile, .edit-summary, .permission-card, .question-card, .question-answered, .plan-card, .plan-decision, .app-view-request) { border: 0; --sq-ring: var(--card-edge); --sq-ring-w: var(--hairline-w); }
 :root[data-squircle] .saved-turn-open:hover { --sq-fill: var(--fill-2); }
 :root[data-squircle] .settings-link-row:hover { --sq-fill: var(--fill-2); }
 :root[data-squircle] .library-tile:hover { --sq-fill: var(--fill-2); }

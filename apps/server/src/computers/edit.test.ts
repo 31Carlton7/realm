@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { describe, expect, it } from "vitest";
 import { FakeCloudProvider } from "../cloud/fake";
 import { CloudHostService } from "../cloud/hosts";
@@ -284,6 +284,114 @@ describe("ComputerEdits", () => {
     expect(state.options.size).toBe("16384");
     expect(blaxel.calls).toContain(`update ${made.providerRef}`);
     expect(blaxel.machines.get(made.providerRef!)!.spec.blaxel?.labels).toEqual({ team: "web" });
+  });
+
+  it("reads a sandbox's own options beside its spec's, with variables by name only and Realm's own left out", async () => {
+    const { hosts, edits } = setup();
+    const blaxel = { ...BlaxelSandboxOptionsSchema.parse({}), displayName: "Web", labels: { team: "web" }, maxAge: "7d",
+      envs: [{ name: "TOKEN", value: "s3cret", secret: true }, { name: "SANDBOX_DISABLE_PROCESS_LOGGING", value: "true", secret: false }] };
+    const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel });
+    const { options } = await edits.state(made.id);
+    expect(options).toMatchObject({ size: DEFAULT_CLOUD_HOST_SPECS.blaxel.size, displayName: "Web", maxAge: "7d", envs: [{ name: "TOKEN", secret: true }] });
+    expect(options).not.toHaveProperty("labels");
+    expect(JSON.stringify(options)).not.toMatch(/s3cret|SANDBOX_DISABLE_PROCESS_LOGGING/);
+  });
+
+  it("reads a sandbox's network as one fixed line, its proxy secrets by name and never by value, and refuses a change to it", async () => {
+    const { hosts, edits, blaxel } = setup();
+    const options = BlaxelSandboxOptionsSchema.parse({ network: { allowedDomains: ["*.example.com"],
+      routing: [{ destinations: ["api.example.com"], secrets: [{ name: "key-one", value: "pr0xy-v4lue" }] }] } });
+    const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: options });
+    const state = await edits.state(made.id);
+    expect(state.options.network).toBe("allows *.example.com; to api.example.com with secrets key-one");
+    expect(JSON.stringify(state)).not.toContain("pr0xy");
+    await expect(edits.edit(made.id, { options: { network: "" } })).rejects.toThrow("Network can only be chosen when");
+    await expect(edits.edit(made.id, { options: { displayName: "Other" } })).rejects.toThrow("Realm does not keep their values");
+    expect(blaxel.calls.filter((c) => c.startsWith("update"))).toEqual([]);
+  });
+
+  it("reads no network for a sandbox made before Realm offered one", async () => {
+    const { hosts, edits } = setup();
+    const made = await hosts.add("blaxel", null);
+    expect((await edits.state(made.id)).options.network).toBeNull();
+  });
+
+  it("puts a sandbox's name in Blaxel and expiry into its Blaxel options, and grows its volume, with no restart to ask about", async () => {
+    const { hosts, setups, blaxel, edits, askedBusy } = setup({ turn: true });
+    const made = await hosts.add("blaxel", null);
+    setups.setState(made.id, "ready");
+    const deleteAt = "2027-02-01T08:00:00.000Z";
+    const state = await edits.edit(made.id, { options: { displayName: "Web", maxAge: "7d", deleteAt, diskGb: 80 } });
+    expect(state.options).toMatchObject({ displayName: "Web", maxAge: "7d", deleteAt, diskGb: 80 });
+    expect(hosts.get(made.id)!.spec.blaxel).toMatchObject({ displayName: "Web", maxAge: "7d", deleteAt });
+    expect(hosts.get(made.id)!.spec).not.toHaveProperty("displayName");
+    expect(blaxel.calls).toContain(`grow ${made.providerRef} 80`);
+    expect(askedBusy).toEqual([]);
+  });
+
+  it("keeps the graces a sandbox was made with through an Edit", async () => {
+    const { hosts, edits } = setup();
+    const old = { ...BlaxelSandboxOptionsSchema.parse({}), standbyGraceSeconds: 12, terminationGraceSeconds: 45 };
+    const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: old });
+    await edits.edit(made.id, { options: { size: "16384", displayName: "Web" } });
+    expect(hosts.get(made.id)!.spec.blaxel).toMatchObject({ standbyGraceSeconds: 12, terminationGraceSeconds: 45 });
+    await expect(edits.edit(made.id, { options: { standbyGraceSeconds: 30 } })).rejects.toThrow(/can only be chosen when/);
+  });
+
+  it("refuses a sandbox's memory or variables while a turn runs there, or while Realm there cannot say, and says it restarts", async () => {
+    for (const o of [{ turn: true }, { unreachable: true }]) {
+      const { hosts, setups, blaxel, edits, store } = setup(o);
+      const made = await hosts.add("blaxel", null);
+      setups.setState(made.id, "ready");
+      for (const options of [{ size: "16384" }, { envs: [{ name: "NEW", value: "v", secret: false }] }]) {
+        const refused = edits.edit(made.id, { options });
+        await expect(refused).rejects.toMatchObject(o.turn
+          ? { code: "HOST_BUSY", message: expect.stringMatching(/A turn is running on realm-.*restarts it, so save again once the turn ends/) }
+          : { code: "HOST_UNREACHABLE", message: expect.stringMatching(/cannot tell whether a turn is running there\. Try again once it answers\.$/) });
+      }
+      expect(blaxel.calls.some((c) => c.startsWith("update"))).toBe(false);
+      expect(store.get(made.id)!.spec).toMatchObject({ size: DEFAULT_CLOUD_HOST_SPECS.blaxel.size });
+    }
+  });
+
+  it("asks Realm there before restarting a sandbox Blaxel says is on standby, and an unchanged variable list asks nothing", async () => {
+    const { hosts, setups, blaxel, edits, askedBusy } = setup({ turn: true });
+    const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: { ...BlaxelSandboxOptionsSchema.parse({}), envs: [{ name: "TOKEN", value: "s3cret", secret: true }] } });
+    setups.setState(made.id, "ready");
+    await edits.edit(made.id, { options: { envs: [{ name: "TOKEN", secret: true }], displayName: "Web" } });
+    expect(askedBusy).toEqual([]);
+    // Blaxel can still say standby seconds after a request woke the sandbox, so a turn may be running.
+    blaxel.idle(made.providerRef!);
+    const updates = blaxel.calls.filter((c) => c.startsWith("update")).length;
+    await expect(edits.edit(made.id, { options: { size: "16384" } })).rejects.toMatchObject({ code: "HOST_BUSY" });
+    expect(askedBusy).toEqual([made.id]);
+    expect(blaxel.calls.filter((c) => c.startsWith("update"))).toHaveLength(updates);
+  });
+
+  it("restarts a sandbox on standby once Realm there says no turn is running", async () => {
+    const { hosts, setups, blaxel, edits, askedBusy } = setup();
+    const made = await hosts.add("blaxel", null);
+    setups.setState(made.id, "ready");
+    blaxel.idle(made.providerRef!);
+    expect((await edits.edit(made.id, { options: { size: "16384" } })).options.size).toBe("16384");
+    expect(askedBusy).toEqual([made.id]);
+  });
+
+  it("changes a sandbox's external id and record retention from Edit, and refuses its create-only options", async () => {
+    const { hosts, blaxel, edits } = setup();
+    const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: BlaxelSandboxOptionsSchema.parse({ kernel: ["iptables"], diskPercent: 50 }) });
+    const state = await edits.edit(made.id, { options: { externalId: "run-7", terminatedRetention: "1d" } });
+    expect(state.options).toMatchObject({ externalId: "run-7", terminatedRetention: "1d", kernel: ["iptables"], diskPercent: 50 });
+    expect(blaxel.machines.get(made.providerRef!)!.spec.blaxel).toMatchObject({ externalId: "run-7", terminatedRetention: "1d", kernel: ["iptables"], diskPercent: 50 });
+    for (const options of [{ kernel: [] }, { diskPercent: 60 }, { volumeTemplate: "tools:1" }, { scratchGb: 10 }, { scratchPath: "/tmp/x" }]) {
+      await expect(edits.edit(made.id, { options })).rejects.toThrow(/can only be chosen when/);
+    }
+  });
+
+  it("offers a VM's Edit exactly the options it had before sandboxes gained theirs", async () => {
+    const { hosts, edits } = setup();
+    const made = await hosts.add("gcp", null);
+    expect(Object.keys((await edits.state(made.id)).options).sort()).toEqual(["diskGb", "idleStopMinutes", "region", "size", "spot"]);
   });
 
   it("refuses a rename where the driver cannot rename", async () => {

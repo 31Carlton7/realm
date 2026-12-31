@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { prompter } from "./lib/prompter.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -112,14 +113,15 @@ globalThis.__live ??= {
     const caret = document.querySelector('.caret-layer .caret');
     if (!layer || !caret) return null;
     const cs = getComputedStyle(caret);
-    return { shown: layer.hasAttribute('data-shown'), rect: __live.rect(caret), opacity: Number(cs.opacity), clip: cs.clipPath, glide: caret.hasAttribute('data-glide'), glyph: caret.textContent };
+    return { shown: layer.hasAttribute('data-shown'), rect: __live.rect(caret), opacity: Number(cs.opacity), clip: cs.clipPath, scale: cs.scale, glide: caret.hasAttribute('data-glide'), glyph: caret.textContent };
   },
   keepKey() {
     const root = document.documentElement;
-    root.removeAttribute('data-window-inactive');
+    const awake = () => { root.removeAttribute('data-window-inactive'); root.removeAttribute('data-quiet'); };
+    awake();
     if (!globalThis.__keepKey) {
-      globalThis.__keepKey = new MutationObserver(() => { if (root.hasAttribute('data-window-inactive')) root.removeAttribute('data-window-inactive'); });
-      globalThis.__keepKey.observe(root, { attributes: true, attributeFilter: ['data-window-inactive'] });
+      globalThis.__keepKey = new MutationObserver(awake);
+      globalThis.__keepKey.observe(root, { attributes: true, attributeFilter: ['data-window-inactive', 'data-quiet'] });
     }
     return true;
   },
@@ -170,6 +172,7 @@ async function launch() {
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       REALM_ENABLE_FAKE_AGENT: "1",
+      REALM_FAKE_STANDS_IN: "claude,codex",
       LIVE_USER_DATA: path.join(scratch, "userData"),
       LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js"),
     },
@@ -302,6 +305,19 @@ const press = async (c, key, code, keyCode, modifiers = 0) => {
  *  such an engine the comparison is made with the 2px line, which only the app draws. */
 let drawnLine = "line-thin";
 
+/** The box once it has held one place for 300ms: a prompter that has just grown is still moving, and
+ *  the two carets are only comparable on a field that stands still between their pictures. */
+async function stillBox(c, clipExpr) {
+  let box = await evalIn(c, clipExpr);
+  for (let same = 0, tries = 0; same < 3 && tries < 40; tries++) {
+    await sleep(100);
+    const next = await evalIn(c, clipExpr);
+    same = JSON.stringify(next) === JSON.stringify(box) ? same + 1 : 0;
+    box = next;
+  }
+  return box;
+}
+
 /**
  * The platform's caret and the drawn one at the same offset of one field, both magenta: off (thin
  * blinking line — the platform's own), then on (a SOLID line — the app's). `select` puts the
@@ -311,7 +327,7 @@ async function compareAt(c, label, select, clipExpr, results) {
   await setCaret(c, { shape: "line-thin", animation: "blink", glide: false });
   await evalIn(c, select);
   await sleep(60);
-  const clip = await evalIn(c, clipExpr);
+  const clip = await stillBox(c, clipExpr);
   const native = await findCaret(c, `native-${label}`, clip);
   const offState = await evalIn(c, `({ marked: !!document.querySelector('[data-rl-caret]'), drawn: __live.drawn() })`);
   await setCaret(c, { shape: drawnLine, animation: "solid", glide: false });
@@ -350,8 +366,10 @@ async function main() {
   const { c } = await launch();
 
   // Onboarding, and its session onto the fake agent before anything could reach a real one.
-  await setupLiveSpace({ eval: (js) => evalIn(c, js) }, "Live");
-  await until(() => evalIn(c, `!!document.querySelector('.composer-input')`), 30_000, "composer");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
+  // A runner's Mac can have Reduce motion on, which holds every caret still. Section 11 turns it on for its own rows.
+  await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await until(() => evalIn(c, `${prompter().present()}`), 30_000, "composer");
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
   const [space] = await api.call("spaces.list", {});
@@ -369,7 +387,7 @@ async function main() {
     // Electron 45 (Chromium 156) has both: a block or a still thin line is then the platform's caret.
     for (const shape of ["line-thin", ...(env.supports.shape ? ["block"] : [])]) {
       await setCaret(c, { shape, animation: "solid", glide: false });
-      await evalIn(c, `(() => { document.querySelector('.composer-input').focus(); return true; })()`);
+      await evalIn(c, `${prompter().focus()}`);
       await sleep(120);
       const native = await evalIn(c, `({ caretShape: document.documentElement.style.getPropertyValue('caret-shape'), caretAnimation: document.documentElement.style.getPropertyValue('caret-animation'),
         marked: !!document.querySelector('[data-rl-caret]'), drawn: !!__live.drawn()?.shown })`);
@@ -384,7 +402,7 @@ async function main() {
   /* ── 1. The prompter: the drawn caret on the platform's pixel ─────────────────────────────────── */
   await magenta(c, true);
   const draft = "The quick brown fox jumps over the lazy dog, and the caret has to find its way along a line that wraps before it ends, past a soft wrap and on.";
-  await evalIn(c, `(() => { document.querySelector('.composer-input').focus(); return true; })()`);
+  await evalIn(c, `${prompter().focus()}`);
   await c.send("Input.insertText", { text: draft });
   await sleep(300);
   const wrapAt = await evalIn(c, `(() => {
@@ -473,7 +491,10 @@ async function main() {
   await until(() => evalIn(c, `!!document.querySelector('[data-setting=caret-preview]')`), 5000, "the Cursor section");
   await setCaret(c, { shape: "line", animation: "solid", glide: false, colour: "accent" });
   const section = async (tag) => {
-    await evalIn(c, `(() => { document.querySelector('[data-setting=caret-preview]').scrollIntoView({ block: 'start' }); document.activeElement?.blur?.(); return true; })()`);
+    // The Cursor rows are folded into a More row of Appearance: a folded row has a box and cannot be scrolled to.
+    await evalIn(c, `(() => { const row = document.querySelector('[data-setting=caret-preview]');
+      for (let d = row.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+      row.scrollIntoView({ block: 'start' }); document.activeElement?.blur?.(); return true; })()`);
     await sleep(500);
     const box = await evalIn(c, `(() => { const head = [...document.querySelectorAll('.settings-head')].find((h) => h.textContent === 'Cursor'); const last = document.querySelector('[data-setting=terminal-cursor-blink]');
       const a = head.getBoundingClientRect(), b = last.getBoundingClientRect(); return { x: Math.floor(Math.min(a.x, b.x)) - 16, y: Math.floor(a.y) - 12, width: Math.ceil(b.width) + 32, height: Math.ceil(b.bottom - a.y) + 24 }; })()`);
@@ -481,7 +502,8 @@ async function main() {
     console.log(`SCREENSHOT ${tag} ${path.join(SHOTS, `${tag}.png`)}`);
   };
   await section("settings-cursor-dark");
-  const preview = await evalIn(c, `({ drawn: __live.drawn(), field: __live.rect(document.querySelector('.caret-preview')), active: document.activeElement?.tagName })`);
+  const preview = await evalIn(c, `({ drawn: __live.drawn(), field: __live.rect(document.querySelector('.caret-preview')), active: document.activeElement?.tagName, window: innerHeight,
+    scroller: (() => { const s = document.querySelector('.settings-page-pane .page-content'); return s && { top: s.scrollTop, height: s.clientHeight, content: s.scrollHeight }; })() })`);
   check("the preview shows the caret while nothing is being typed in", preview.drawn?.shown && preview.drawn.rect.x > preview.field.x && preview.drawn.rect.x < preview.field.x + preview.field.width, preview);
 
   /* ── 5. Shapes, drawn, in the prompter — a specimen sheet ──────────────────────────────────────── */
@@ -489,7 +511,7 @@ async function main() {
   const ANIMATIONS = ["blink", "smooth", "phase", "expand", "pulse", "rest", "solid"];
   const backToSession = async () => {
     await evalIn(c, `(async () => { const st = __live.st(); st.closePageOverlay(); await st.revealSession(${JSON.stringify(sess.id)}, ${JSON.stringify(space.id)}); return true; })()`);
-    await until(() => evalIn(c, `!!document.querySelector('.composer-input') && !document.querySelector('.settings-page-pane')`), 10_000, "back to the session").catch(() => {});
+    await until(() => evalIn(c, `${prompter().present()} && !document.querySelector('.settings-page-pane')`), 10_000, "back to the session").catch(() => {});
   };
   await backToSession();
   await evalIn(c, `(() => { const ta = document.querySelector('.composer-input');
@@ -541,10 +563,10 @@ async function main() {
     fs.writeFileSync(path.join(SHOTS, `animations-${surface}-${face}.json`), JSON.stringify(traces, null, 1));
     return traces;
   };
-  const overlayState = `(() => { const d = __live.drawn(); return { opacity: d?.opacity ?? null, clip: d?.clip ?? null, shown: d?.shown ?? false }; })()`;
-  const overlayCaption = (s) => (s.clip && s.clip !== "none" ? s.clip.replace("inset", "") : `α${(s.opacity ?? 0).toFixed(2)}`);
+  const overlayState = `(() => { const d = __live.drawn(); return { opacity: d?.opacity ?? null, clip: d?.clip ?? null, scale: d?.scale ?? null, shown: d?.shown ?? false }; })()`;
+  const overlayCaption = (s) => (s.scale && s.scale !== "none" ? `×${s.scale}` : s.clip && s.clip !== "none" ? s.clip.replace("inset", "") : `α${(s.opacity ?? 0).toFixed(2)}`);
   const prompterTraces = await animationSheet("prompter", "dark", at(specimenAt), tightClip, overlayState, overlayCaption);
-  const varies = (t) => new Set(t.map((s) => `${s.opacity?.toFixed(2)}|${s.clip}`)).size > 1;
+  const varies = (t) => new Set(t.map((s) => `${s.opacity?.toFixed(2)}|${s.clip}|${s.scale}`)).size > 1;
   for (const a of ANIMATIONS) {
     const t = prompterTraces[a];
     if (a === "solid") check("Solid holds the prompter's caret still", !varies(t) && t.every((s) => s.opacity === 1), t.slice(0, 4));
@@ -705,20 +727,28 @@ async function main() {
   await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, 'Glide along this line'); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); ta.setSelectionRange(21, 21); return true; })()`);
   await setCaret(c, { shape: "line", animation: "solid", glide: true });
   await sleep(200);
-  const glideXs = [];
-  const start = await evalIn(c, `__live.drawn().rect.x`);
-  await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); ta.setSelectionRange(6, 6); return true; })()`);
-  for (let i = 0; i < 8; i++) { glideXs.push(await evalIn(c, `({ x: __live.drawn().rect.x, glide: __live.drawn().glide })`)); await sleep(14); }
-  const end = await evalIn(c, `__live.drawn().rect.x`);
-  note("a glide from the end of the line back to offset 6", { start, frames: glideXs, end });
-  check("with Glide on the caret passes through places between where it was and where it lands",
-    glideXs.some((f) => f.x < start - 2 && f.x > end + 2) && glideXs.some((f) => f.glide), { start, end, frames: glideXs.map((f) => f.x) });
+  // Read in the page, once a frame, since a read from outside can take longer than the glide. A busy
+  // machine can still drop its frames, so it is glided again, three times at most.
+  const between = (g) => g.frames.some((x) => x < g.start - 2 && x > g.end + 2);
+  let glided = null;
+  for (let i = 0; i < 3 && !(glided && between(glided)); i++) {
+    await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+    await sleep(500);
+    glided = await evalIn(c, `(async () => {
+      const ta = document.querySelector('.composer-input'), start = __live.drawn().rect.x, frames = []; let glide = false;
+      ta.setSelectionRange(6, 6);
+      for (const t0 = performance.now(); performance.now() - t0 < 500;) { await new Promise(requestAnimationFrame); const d = __live.drawn(); frames.push(d.rect.x); glide ||= d.glide; }
+      return { start, end: __live.drawn().rect.x, frames, glide };
+    })()`);
+  }
+  note("a glide from the end of the line back to offset 6", glided);
+  check("with Glide on the caret passes through places between where it was and where it lands", between(glided) && glided.glide, { start: glided.start, end: glided.end, frames: [...new Set(glided.frames)] });
   await setCaret(c, { shape: "line", animation: "solid", glide: false });
   await evalIn(c, `(() => { const ta = document.querySelector('.composer-input'); ta.setSelectionRange(21, 21); return true; })()`);
   await sleep(150);
   const jump = await evalIn(c, `(async () => { const ta = document.querySelector('.composer-input'); ta.setSelectionRange(6, 6);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return { x: __live.drawn().rect.x, glide: __live.drawn().glide }; })()`);
-  check("with Glide off it jumps", !jump.glide && Math.abs(jump.x - end) <= 1, { jump, end });
+  check("with Glide off it jumps", !jump.glide && Math.abs(jump.x - glided.end) <= 1, { jump, end: glided.end });
 
   /* ── 11. Reduce motion holds every caret still ─────────────────────────────────────────────────── */
   await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

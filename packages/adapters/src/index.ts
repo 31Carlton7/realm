@@ -19,6 +19,7 @@ export { createCodexMapper, codexRateLimitsReading } from "./codex/map-codex";
 export { CodexAdapter, CODEX_SANDBOX_REFUSAL, pickCodexDecision, codexPolicyFor } from "./codex/codex-adapter";
 export { probeCodex } from "./codex/probe";
 export { AcpAdapter, pickAcpOption, type AcpAgentSpec } from "./acp/acp-adapter";
+export { antigravityLimitsReading, readAntigravityLimits } from "./acp/antigravity-limits";
 export { findExecutable, killTree, spawnTarget, type SpawnTarget } from "./spawn-target";
 export { endProbes } from "./probe-children";
 export { agentChildren, AgentChildren, type AgentChild, type AgentsEnded, type AgentWatcher } from "./agent-children";

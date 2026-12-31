@@ -14,6 +14,8 @@ export const SETTING_THEME_CONTRAST = "ui.contrast";
 export const SETTING_THEME_OVERRIDES = "ui.themeOverrides";
 /** Which key sends a message: Return, or ⌘Return (and Return makes a new line). */
 export const SETTING_SUBMIT_KEY = "ui.submitKey";
+/** Whether the prompter turns markdown into formatting as it is typed. Off, it is the plain box. */
+export const SETTING_FORMAT_AS_YOU_TYPE = "ui.formatAsYouType";
 
 /** Whether a lead may answer the cards its own sub-agents raise (`agent_reply`). Off unless the person
  *  turned it on; off, every card waits for the person, as before leads could answer. Not on
@@ -41,6 +43,7 @@ export const AGENT_SETTINGS = {
   theme: { key: SETTING_THEME, values: ["system", "light", "dark"], fallback: "system", about: "light or dark, or follow macOS" },
   reduceMotion: { key: REDUCED_MOTION_KEY, values: REDUCED_MOTION_PREFS, fallback: REDUCED_MOTION_DEFAULT, about: "reduce animation: on, off, or follow macOS" },
   submitKey: { key: SETTING_SUBMIT_KEY, values: ["enter", "cmdEnter"], fallback: "enter", about: "which key sends a message — Return, or ⌘Return (Return then makes a new line)" },
+  formatAsYouType: { key: SETTING_FORMAT_AS_YOU_TYPE, values: [true, false], fallback: false, about: "whether the prompter shows quotes and code as formatting while a message is typed; what is sent is the same markdown" },
   midTurnMode: { key: MID_TURN_MODE_KEY, values: MID_TURN_MODES, fallback: "queue", about: "a message sent while an agent is working waits for the turn to end (queue) or goes into it now (steer)" },
   terminalCursorBlink: { key: TERMINALS_CURSOR_BLINK_KEY, values: [true, false], fallback: TERMINALS_CURSOR_BLINK_DEFAULT, about: "whether the terminal's cursor blinks" },
 } as const satisfies Record<string, AgentSetting>;

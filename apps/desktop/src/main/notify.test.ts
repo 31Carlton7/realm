@@ -27,8 +27,8 @@ function harness(o: { supported?: boolean; focused?: boolean; hasWindow?: boolea
       };
       return n;
     },
-    focusWindow: (spaceId) => { log.push(`focusWindow:${spaceId}`); },
-    activate: (id, spaceId) => { log.push(`activate:${id}:${spaceId}`); },
+    focusWindow: (spaceId, sessionId) => { log.push(sessionId ? `focusWindow:${spaceId}:${sessionId}` : `focusWindow:${spaceId}`); },
+    activate: (id, spaceId, sessionId) => { log.push(sessionId ? `activate:${id}:${spaceId}:${sessionId}` : `activate:${id}:${spaceId}`); },
     setBadge: (n) => { badge = n; log.push(`badge:${n}`); },
     respond: (sessionId, requestId, decision) => { log.push(`respond:${sessionId}:${requestId}:${decision}`); },
   });
@@ -96,6 +96,14 @@ describe("DesktopNotifier — the OS hop", () => {
     h.click();
     expect(h.log).toContain("focusWindow:sPersona");
     expect(h.log).toContain("activate:n3:sPersona");
+  });
+
+  it("a click names the row's session too, so a session open in a window of its own is found there", () => {
+    const h = harness();
+    h.notifier.show({ id: "n4", title: "Done", body: null, spaceId: "sPersona", sessionId: "sess1" });
+    h.click();
+    expect(h.log).toContain("focusWindow:sPersona:sess1");
+    expect(h.log).toContain("activate:n4:sPersona:sess1");
   });
 
   it("a permission it can answer gets Allow and Deny, and each answers that request without raising Realm", () => {

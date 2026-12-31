@@ -19,19 +19,21 @@ import { loadInstalledFaces, localFamilies, publishFontFaces } from "./font-sour
 import { createStore, useStore, type StoreApi } from "zustand";
 import { EMPTY_TRAIL, pushStop, settleStop, stepTarget, type WindowStop, type WindowTrail } from "./window-trail";
 import { parseSpaceScreens, sameScreen, screensSettingKey, type SpaceScreen, type SpaceScreens } from "./space-screens";
+import { sessionWindowView, withoutPanesElsewhere, panesElsewhere } from "./session-window";
+import { DRAFT_SLICES, giveSession, takeSession } from "./session-handoff";
 import {
   allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, vacateItem, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf, holdsGoalMode,
   lectureWrapUpPrompt, localDateStamp, sessionEvent,
   groupsFromLayout, SpaceGroupsSchema,
   besidePane, clampPanelShare, columnOf, emptyInView, firstPaneLeaf, normalizeView, openBesideInView, parseStoredView, primaryLeaves, pruneView, rememberSidePane, showInView, splitEmptyInView, viewFromGroups, withoutItem, type BesideEdge, type Room, type StoredView, type WindowView,
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
-  SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
+  SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, SETTING_FORMAT_AS_YOU_TYPE, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_VIEWS_KEY, AGENT_VIEWS_SEND_KEY, AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_DEFAULT, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_VIEWS_KEY, AGENT_VIEWS_SEND_KEY, AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, CHAT_PICTURES_DEFAULT, CHAT_PICTURES_KEY, chatPictures, type ChatPictures, TOOL_THUMBNAILS_DEFAULT, TOOL_THUMBNAILS_KEY, toolThumbnails, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_DEFAULT, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type MadeByRealm, type CloneSource, type ComputerAgent, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerSignIn, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudPreview, type CloudPreviewInput, type CloudStatus, type CloudAccountProvider, type MadeByRealm, type CloneSource, type ComputerAgent, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerSignIn, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type DelegationStrain, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -41,6 +43,7 @@ import { libraryRemoveNotice, libraryRestoreNotice } from "./library-remove";
 import { forgetThumbnails } from "../components/use-thumbnail";
 import { closeIntent } from "./close-intent";
 import { teammatesSlice, type TeammatesApi, type TeammatesSlice } from "./teammates-slice";
+import { notebooksSlice, type NotebooksApi, type NotebooksSlice } from "./notebooks-slice";
 import { panelPlace, splitRefusal } from "./view-room";
 import type { LibraryAddInput, LibraryAddResult, LibraryRemoveInput, LibraryRemoveResult, LibraryRestoreInput, LibraryRestoreResult } from "@realm/contracts";
 import { getMachineHub } from "../panes/machine/machine-hub";
@@ -188,7 +191,7 @@ export type ShareResult = { ok: true; profileName: string } | { ok: false; error
 
 /** Everything the store needs from the outside world: realm-server RPC plus what main provides over
  *  the preload bridge. Tests substitute a fake. */
-export type Api = TeammatesApi & {
+export type Api = TeammatesApi & NotebooksApi & {
   listProfiles(): Promise<Profile[]>;
   /** Icon/color left out are the server's defaults (`user` / grey) — the New space sheet's inline
    *  add asks only for a name; the New profile sheet asks for all three. */
@@ -221,6 +224,20 @@ export type Api = TeammatesApi & {
   /** A sign-in first run started has finished in the browser: this window comes forward, once, and only
    *  when no Realm window is in front already. */
   raiseAfterSignIn(): Promise<void>;
+  /** The session this WINDOW holds alone when it is a session window (`window.realm.sessionWindow`),
+   *  with its space; null for every other window. */
+  boundSessionWindow?(): { sessionId: string; spaceId: string | null } | null;
+  /** A session in a window of its own, or that window brought forward. */
+  openSessionWindow?(sessionId: string, spaceId: string): Promise<boolean>;
+  /** Whether a session is open in a window of its own — which, if so, main has brought forward. */
+  focusSessionWindow?(sessionId: string): Promise<boolean>;
+  /** Close a session's own window and open the session in the window showing its space. */
+  returnSessionWindow?(sessionId: string): Promise<void>;
+  /** The sessions open in windows of their own. */
+  listSessionWindows?(): Promise<string[]>;
+  onSessionWindows?(cb: (sessionIds: string[]) => void): () => void;
+  /** A session window's title, which is its session's. */
+  setSessionWindowTitle?(title: string): void;
   /** Global list across all profiles, in user sort order. */
   listSpaces(): Promise<Space[]>;
   listItems(spaceId: string): Promise<Item[]>;
@@ -256,6 +273,8 @@ export type Api = TeammatesApi & {
   reorderSpaces(ids: string[]): Promise<void>;
   deleteSpace(id: string): Promise<void>;
   createProject(spaceId: string, name: string, rootPath: string): Promise<Project>;
+  /** `environments.forProject` — the project's own checkout, made on first use. */
+  projectCheckout(projectId: string): Promise<Environment>;
   /** `cwd`: the checkout the shell starts in — the server's primary one when absent. */
   createTerminal(spaceId: string, cwd?: string): Promise<{ terminalId: string; itemId: string }>;
   /** `browsers.create` — row + item; the native view is the pane's own business (Plan 11 W1). An
@@ -298,6 +317,10 @@ export type Api = TeammatesApi & {
   plynnList(): Promise<{ available: boolean; folder: string; meetings: PlynnMeeting[] }>;
   plynnImport(spaceId: string, files: string[]): Promise<PlynnImportResult>;
   updateItem(input: UpdateItemInput): Promise<Item>;
+  /** File a session's row under a sidebar section, or back in the plain list with null. */
+  setItemSection(id: string, section: string | null): Promise<Item>;
+  /** Every row of the space under `from` to `to`, or to the plain list with null. How many moved. */
+  renameItemSection(spaceId: string, from: string, to: string | null): Promise<number>;
   /** Deleting a terminal item closes its pty server-side. */
   deleteItem(id: string): Promise<void>;
   getSetting(key: string): Promise<unknown>;
@@ -397,6 +420,10 @@ export type Api = TeammatesApi & {
   /** `sessions.fork` (Plan 16 W3): a new worktree restored to the checkpoint + a new session carrying
    *  the ancestor transcript as text. The ancestor is untouched. */
   forkSession(checkpointId: string, agentKind?: AgentKind): Promise<{ session: Session; itemId: string; environment: Environment }>;
+  /** `sessions.forkNow`: a fork of the session as its files stand now. */
+  forkSessionNow(id: string): Promise<{ session: Session; itemId: string; environment: Environment }>;
+  /** `sessions.sideChat`: a session in the same checkout, in Plan, carrying the conversation so far. */
+  sideChat(id: string): Promise<{ session: Session; itemId: string }>;
   /** `skills.list` for a space: the library folder and every skill in it, valid or not — the mention
    *  picker (W4) reads the skills, the settings panel (W5) also shows the root and the invalid rows. */
   listSkills(spaceId: string): Promise<{ root: string; skills: Skill[] }>;
@@ -464,6 +491,10 @@ export type Api = TeammatesApi & {
   promoteSkill(spaceId: string, id: string): Promise<void>;
   /** `skills.demote` — pin a profile-scoped skill to `spaceId` alone. */
   demoteSkill(spaceId: string, id: string): Promise<void>;
+  /** `skills.updateBundled` — take Realm's newer version of an edited bundled skill. */
+  updateBundledSkill(id: string): Promise<void>;
+  /** `skills.keepEdited` — keep the edited copy and stop offering this version. */
+  keepEditedSkill(id: string): Promise<void>;
   /** `mcp.test` — a live connection attempt from realm-server; resolves reached/failed with a sentence.
    *  The rest of the MCP surface is declared with the gateway methods further down. */
   testMcpServer(id: string): Promise<McpTestResult>;
@@ -493,6 +524,8 @@ export type Api = TeammatesApi & {
   sendSpoken(id: string, text: string): Promise<void>;
   /** `sessions.send` with `fromView`: a message a view the agent wrote sent on the person's click. */
   sendFromView(id: string, text: string, title: string): Promise<void>;
+  /** `sessions.interrupt` with `subAgents: "only"`: every sub-agent under the session, at any depth. */
+  stopSubagents(id: string): Promise<void>;
   /** `sessions.dequeue` — drop a queued message before its turn comes. */
   dequeuePrompt(id: string, queuedId: string): Promise<void>;
   /** `sessions.releaseQueued` — send one queued message now. Server-side by id, so the mentions and
@@ -535,6 +568,9 @@ export type Api = TeammatesApi & {
   cloudUpdateHost(id: string, spec: CloudHostSpec): Promise<CloudStatus>;
   cloudHostAnswers(id: string): Promise<{ answers: boolean }>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
+  cloudPreviews(id: string): Promise<{ previews: CloudPreview[] }>;
+  cloudAddPreview(id: string, preview: CloudPreviewInput): Promise<{ previews: CloudPreview[] }>;
+  cloudRemovePreview(id: string, name: string): Promise<{ previews: CloudPreview[] }>;
   /** Stops using the account the provider's CLI is signed in to and deletes Realm's own Keychain key
    *  for it, if any. The CLI stays signed in. */
   cloudDisconnect(provider: CloudAccountProvider, accountId?: string): Promise<CloudStatus>;
@@ -717,7 +753,7 @@ export type Api = TeammatesApi & {
   onUpdateStatus?(cb: (status: UpdateStatus) => void): () => void;
   /** Ask main to post an OS toast for a surfaced feed row. Answers whether one was actually shown —
    *  main suppresses it while the Realm window is focused, and that call is main's to make. */
-  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean>;
+  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null; sessionId?: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean>;
   /** Play one cue at `volume` (0…1). Synchronous and never throws — the synthesiser is a no-op wherever
    *  Web Audio is missing or still locked, and a silent renderer must not take the feed handler with
    *  it. Unlike the toast the sound is made in the window, but it still answers to main's decision
@@ -920,6 +956,8 @@ export type Api = TeammatesApi & {
   removeRemotePhone(phoneId: string): Promise<void>;
   /** `sessions.markSeen` — how far this user has read a session's transcript. */
   markSessionSeen(id: string, seq: number): Promise<void>;
+  /** `sessions.markUnread` — put a session's read mark one event behind its log. */
+  markSessionUnread(id: string): Promise<void>;
   /** `review.request` (Plan 13 W3): spawn the read-only reviewer over this environment. Returns as
    *  soon as the reviewer session exists; the verdict arrives as a `review.changed` broadcast. */
   requestReview(environmentId: string): Promise<{ sessionId: string; itemId: string }>;
@@ -966,6 +1004,8 @@ export type ProfileMemoryDoc = { profileId: string; path: string; doc: string };
 export type MemoryRepoOwner = { scope: MemoryRepoScope; id: string };
 /** A new memory for `memory.library.create`: into a Realm repo's root, or a space's folder of it. */
 export type MemoryLibraryNew = { sourceId: string; spaceId?: string; name: string; description: string; type: MemoryLibraryType; body: string };
+/** A session section's key in `sectionsFolded`: its space and its name. */
+export const sectionKey = (spaceId: string, name: string) => `${spaceId}/${name}`;
 /** One owner's key in the per-repo maps (`memoryRepoLog`). */
 export const memoryRepoKey = (o: MemoryRepoOwner): string => `${o.scope}:${o.id}`;
 
@@ -1078,6 +1118,8 @@ const SETTING_PROMPTER_LAYOUT = "ui.prompterLayout";
  *  inside the card ("one-row") or under it on the pane's ground ("one-row-below"). */
 export const PROMPTER_LAYOUTS = ["classic", "one-row", "one-row-below"] as const;
 export type PrompterLayout = (typeof PROMPTER_LAYOUTS)[number];
+/** What a home that never chose a layout gets. A layout picked by hand, Classic included, is kept. */
+export const DEFAULT_PROMPTER_LAYOUT: PrompterLayout = "one-row-below";
 const isPrompterLayout = (v: unknown): v is PrompterLayout => PROMPTER_LAYOUTS.includes(v as PrompterLayout);
 /** What a fresh prompter shows under the ask box. See `home`. */
 const SETTING_HOME = "ui.home";
@@ -1239,7 +1281,7 @@ export type Sheet =
   /** New teammate in a space, or — with `id` — the same sheet editing that one (TeammateSheet.tsx). */
   | { kind: "teammate"; spaceId: string; id?: string };
 
-export type AppState = TeammatesSlice & {
+export type AppState = TeammatesSlice & NotebooksSlice & {
   /** False until `boot()` has finished once. */
   booted: boolean;
   /** Latched at boot. An import can create spaces while setup is still open. */
@@ -1334,7 +1376,7 @@ export type AppState = TeammatesSlice & {
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
-  /** The session prompter's layout (`ui.prompterLayout`). Classic unless the row names another. */
+  /** The session prompter's layout (`ui.prompterLayout`). One row, under unless the row names another. */
   prompterLayout: PrompterLayout;
   /** What a fresh prompter shows under the ask box (`ui.home`). Plain unless the row names another. */
   home: HomeChoice;
@@ -1356,6 +1398,9 @@ export type AppState = TeammatesSlice & {
    *  told one, which is everyone by default — the packs ship sealed. */
   eggPacks: UnlockedEggPack[];
   submitKey: SubmitKey;
+  /** Whether the prompter is the rich box, which turns markdown into formatting as it is typed
+   *  (Settings ▸ General ▸ Format as you type). Off, the plain textarea. */
+  formatAsYouType: boolean;
   /** What a message typed during a running turn does. Top-level rather than inside `settingsPrefs`
    *  for the reason the notification switches are: the prompter reads it on every keystroke, and
    *  `settingsPrefs` stays null until someone opens Settings. */
@@ -1422,6 +1467,15 @@ export type AppState = TeammatesSlice & {
    *  Only Scheduled is written down; a space with no entry shows Sessions. */
   sidebarSides: Readonly<Record<string, "scheduled">>;
   setSidebarSide(spaceId: string, side: "sessions" | "scheduled"): Promise<void>;
+  /** The session sections folded in the sidebar, as `<spaceId>/<name>` (`ui.sidebarSectionsFolded`),
+   *  as a teammate group's fold is kept. */
+  sectionsFolded: readonly string[];
+  setSectionFolded(spaceId: string, name: string, folded: boolean): Promise<void>;
+  /** File a session's row under a section of its space, or back in the plain list with null. */
+  setItemSection(itemId: string, section: string | null): Promise<void>;
+  /** Rename a section across its space, or remove it with null: its sessions go back to the plain
+   *  list and none is deleted. A fold follows the name. */
+  renameSection(spaceId: string, from: string, to: string | null): Promise<void>;
   /** A space whose Schedule a task sheet the Schedules page opens on next, from the sidebar's "+"
    *  on its Scheduled side. The page takes it and clears it. */
   scheduleTaskFor: string | null;
@@ -1799,6 +1853,11 @@ export type AppState = TeammatesSlice & {
   /** The Updates row's state (Plan 15 W1), exactly as main's gated updater reported it; null until
    *  the App tab first asks. A disabled state renders its reason — never a dead button. */
   updateStatus: UpdateStatus | null;
+  /** Sessions open in windows of their own (main's `window:session-windows`): no pane of them here,
+   *  and a click on one brings its window forward. */
+  sessionWindows: string[];
+  /** The session this window holds alone, when it is a session window; else null. */
+  windowSession: string | null;
   /** Composer drafts by session id — store-owned so layout reshapes/pane remounts never lose typed
    *  text (A-M9). Never persisted; dropped when the session's item is deleted. */
   drafts: Record<string, string>;
@@ -1935,6 +1994,9 @@ export type AppState = TeammatesSlice & {
    *  array, so the map stays the size of the delegation actually happening. */
   delegatedRuns: Record<string, DelegatedRun[]>;
   delegationGroups: Record<string, DelegationGroup[]>;
+  /** What one more sub-agent of each session would be warned of, by DELEGATING session id, as
+   *  `delegation.changed` last said it. A session the server says nothing of holds no entry. */
+  delegationStrain: Record<string, DelegationStrain>;
   /** The sub-agents a lead session started (`delegation.children`), by LEAD session id, oldest first:
    *  what its Agents tab lists and its transcript's delegation lines read. The newest page, and each
    *  older page Show older asked for; besides those, any older one still running or that something
@@ -2231,6 +2293,17 @@ export type AppState = TeammatesSlice & {
   /** File ▸ New Window (⌘⇧N): a window on the next space nobody is looking at — or, with every space
    *  already open, the New space sheet here. */
   newWindow(): Promise<void>;
+  /** Open in new window: the session in a window of its own, with its draft and reading place. Its
+   *  pane here goes once main says the window is open (`applySessionWindows`). */
+  openSessionInWindow(sessionId: string): Promise<void>;
+  /** Move back to main window: this session window closes and the window showing its space opens it. */
+  returnSessionToMainWindow(sessionId: string): Promise<void>;
+  /** Main says which sessions are open in windows of their own: their panes leave this window, and one
+   *  that came back brings its draft and place with it. */
+  applySessionWindows(sessionIds: string[]): Promise<void>;
+  /** A session window's page is going (closed, or unloaded): its draft and place are written down for
+   *  whichever window shows the session next. */
+  handOffWindowSession(): void;
   /** The New space sheet's Create: the space, then a session in it with the keyboard — never the
    *  space's Overview (see `openNewSpace`). The sheet stays up while it runs and is closed HERE, just
    *  before the landing. `made` carries a failed attempt's work into the next; an aborted `signal` (the
@@ -2311,6 +2384,7 @@ export type AppState = TeammatesSlice & {
   /** Set the sidebar's width, clamped to SIDEBAR_WIDTH and persisted on a debounce. */
   setSidebarWidth(px: number): Promise<void>;
   setSubmitKey(v: SubmitKey): Promise<void>;
+  setFormatAsYouType(v: boolean): Promise<void>;
   refreshSpaces(): Promise<void>;
   /** Re-read one space's items — or, with no space named, every space of the active profile's — and
    *  take whatever was deleted off the screen. */
@@ -2571,6 +2645,11 @@ export type AppState = TeammatesSlice & {
   editComputer(id: string, edit: ComputerEdit): Promise<ComputerState>;
   /** Removes a computer from the Edit window, and the lists that showed it. */
   removeComputer(id: string): Promise<void>;
+  /** A sandbox's previews from the Edit window, read from its provider each time. Add and remove
+   *  apply at once and answer the list after. */
+  computerPreviews(id: string): Promise<CloudPreview[]>;
+  addComputerPreview(id: string, preview: CloudPreviewInput): Promise<CloudPreview[]>;
+  removeComputerPreview(id: string, name: string): Promise<CloudPreview[]>;
   /** The key Realm trusted for a computer refused for its host key, and the one it offers now. */
   checkHostKey(id: string): Promise<HostKeyCheck>;
   /** Pins the keys the person was shown and tries the computer again, then reads the lists that name it. */
@@ -2726,12 +2805,20 @@ export type AppState = TeammatesSlice & {
    *  A no-op while a turn is live, and a no-op when the user has not sent anything yet. */
   retryLastTurn(id: string): Promise<void>;
   interruptSession(id: string): Promise<void>;
+  /** Stop every sub-agent under a session, at any depth, and leave the session itself alone. */
+  stopSubagents(id: string): Promise<void>;
   /** Write this session's transcript out as Markdown, to a file the USER names in a native dialog.
    *  Resolves the saved path, or null when they cancelled — and null too where there is no bridge to
    *  ask with (jsdom, and a renderer that loaded before the preload). */
   exportSession(id: string): Promise<string | null>;
+  /** The whole conversation as the Markdown `exportSession` writes, or null for a session not here. */
+  sessionMarkdown(id: string): Promise<string | null>;
   /** The Share sheet for a session — `/share`, and the session's ⋯ menu. */
   shareSession(id: string): void;
+  /** Share from the title menu: the chat printed to a PDF and handed to the share sheet at `at`, or
+   *  saved where the person says where there is no share sheet. False when no PDF was made; a
+   *  failure is said in a toast. */
+  shareSessionPdf(id: string, at?: { x: number; y: number }): Promise<boolean>;
   /** What a shared page of the session is built from, read whole from the server and the disk
    *  (share/gather.ts). Null for a session this window does not know. */
   gatherShare(id: string): Promise<SharedSession | null>;
@@ -2797,6 +2884,8 @@ export type AppState = TeammatesSlice & {
    *  selector, Plan 12 W1). Same server guard as the agent switch — after the first event the chip is a
    *  label, so this is only ever called while it is legal. */
   setSessionEnvironment(id: string, environmentId: string): Promise<void>;
+  /** The id of a project's own checkout, made if no session has run there yet. */
+  projectCheckout(projectId: string): Promise<string>;
   /** The selector's "New worktree…": make the worktree (titled from the draft's first words, or the
    *  server's "session" default) AND move the session into it — one action, so creating without
    *  selecting cannot happen. */
@@ -3039,6 +3128,9 @@ export type AppState = TeammatesSlice & {
   promoteSkill(spaceId: string, id: string): Promise<void>;
   /** Pin a profile-scoped skill to `spaceId` alone (W4's "Move to this space"), then re-read. */
   demoteSkill(spaceId: string, id: string): Promise<void>;
+  /** Take or decline Realm's newer version of an edited bundled skill, then re-read `spaceId`. */
+  updateBundledSkill(spaceId: string, id: string): Promise<void>;
+  keepEditedSkill(spaceId: string, id: string): Promise<void>;
   /** `mcp.test`, resolved to the caller: the result is per-click UI state, not store state. The rest of
    *  the MCP actions live with the gateway slice below (`refreshMcpServers` and friends). */
   testMcpServer(id: string): Promise<McpTestResult>;
@@ -3270,7 +3362,7 @@ export type AppState = TeammatesSlice & {
   refreshDelegatedRuns(sessionId: string): Promise<void>;
   /** The `delegation.changed` handler. The payload is the WHOLE set, so it replaces rather than
    *  merges; an empty one drops the key instead of parking an empty array nobody will clear. */
-  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true; group?: DelegationGroup }): void;
+  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true; group?: DelegationGroup; strain?: DelegationStrain | null }): void;
   retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** Re-read a lead's newest page of sub-agents into `subagents`, keeping the older pages held. */
   refreshSubagents(sessionId: string): Promise<void>;
@@ -3504,11 +3596,22 @@ export type AppState = TeammatesSlice & {
    * the dot that is the whole point.
    */
   markSessionSeen(sessionId: string): Promise<void>;
+  /**
+   * "Mark as unread": the person's word that a session on screen still has something to read. The dot
+   * shows at once and goes back if the server refuses. While the session is the focused pane it stays
+   * unread (`releaseUnreadHold` ends that): nothing that arrives, and not the pane's own read, clears it.
+   * A session with fewer than two events cannot be marked.
+   */
+  markSessionUnread(sessionId: string): Promise<void>;
+  /** "Mark as read" from a row: the mark to the newest event, whether or not the transcript is held. */
+  markSessionRead(sessionId: string): Promise<void>;
+  /** The person left the session, or spoke in it: reading it clears the dot again. */
+  releaseUnreadHold(sessionId: string): void;
   /** Sends at once the read marks a watched chat's events left waiting. */
   sendReadMarks(): void;
   /** The `session.seen` handler: the read mark moved, here, in another window or on the phone. A
    *  teammate's row follows on the `teammates.changed` the server sends with it. */
-  applySessionSeen(payload: { sessionId: string; seenSeq: number }): void;
+  applySessionSeen(payload: { sessionId: string; seenSeq: number; unread?: true }): void;
   /** The `notifications.changed` handler: applies the server's unread count, folds a surfaced row into
    *  the held feed, and auto-reads a `session_done` for the session pane the user is looking at (the
    *  renderer is the one honest holder of focus — see the server service's doc comment). */
@@ -3562,6 +3665,12 @@ export type AppState = TeammatesSlice & {
   /** Terminal view's prompter (Settings ▸ Appearance): the compact line, or the raised surface. */
   terminalPrompter: TerminalPrompterStyle;
   setTerminalPrompter(style: TerminalPrompterStyle): Promise<void>;
+  /** The pictures a reply names (Settings ▸ Appearance): one row of thumbnails, or a card each. */
+  chatPictures: ChatPictures;
+  setChatPictures(style: ChatPictures): Promise<void>;
+  /** A tool call that reads a picture, a video or a PDF shows it small under its line (Settings ▸ Appearance). */
+  toolThumbnails: boolean;
+  setToolThumbnails(on: boolean): Promise<void>;
   /** Each session's own choice from its ••• menu, which beats the default. */
   sessionViewOverrides: Record<string, SessionView>;
   setSessionView(sessionId: string, view: SessionView): Promise<void>;
@@ -3697,6 +3806,10 @@ export type AppState = TeammatesSlice & {
    *  closes the sheet. The ancestor session and its checkout are untouched — workspace fork only.
    *  `agentKind` forks onto a DIFFERENT agent; omitted keeps the ancestor's. */
   forkFromCheckpoint(checkpointId: string, agentKind?: AgentKind): Promise<void>;
+  /** The session's ⋯ Fork: a fork of it as it stands, opened like any new session. */
+  forkSessionNow(sessionId: string): Promise<void>;
+  /** The session's ⋯ Side chat: a side chat of it, opened as a tab of its side panel. */
+  openSideChat(sessionId: string): Promise<void>;
   /** Re-fetch this space's MCP servers. Called on `McpSection` mount (sheet open) and on `mcp.changed`
    *  while that space's settings sheet is the one showing. Applies the result only if the sheet is
    *  still open for this exact space — a slow response after the user closed or switched must not
@@ -4194,10 +4307,29 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     /** Where this window keeps its view of `pid`: a window opened for one of the profile's spaces keeps
      *  its own, so it and the profile's other window never write over each other's panes. */
     const windowSpaceOf = (pid: string): string | null => {
+      // A session window keeps a view of its own, apart from every space window's.
+      const own = api.boundSessionWindow?.();
+      if (own) return `session${own.sessionId}`;
       const bound = api.boundSpaceId();
       return get().spaces.some((sp) => sp.id === bound && sp.profileId === pid) ? bound : null;
     };
     const windowViewKey = (pid: string): string => viewSettingKey(pid, windowSpaceOf(pid));
+    /** A session's draft and place handed over by the window it was in (session-handoff.ts). */
+    const takeHandoff = (sessionId: string) => {
+      const draft = takeSession(localStorage, sessionId);
+      if (!draft) return;
+      const s = get();
+      // The returning draft replaces the old one, including anything removed in the other window.
+      const changes: Record<string, Record<string, unknown>> = {};
+      for (const k of DRAFT_SLICES) {
+        if (s[k][sessionId] === draft[k]) continue;
+        const slice: Record<string, unknown> = { ...s[k] };
+        if (draft[k] === undefined) delete slice[sessionId];
+        else slice[sessionId] = draft[k];
+        changes[k] = slice;
+      }
+      if (Object.keys(changes).length) set(changes as Partial<AppState>);
+    };
     /** The screen this window last showed of each space (`SpaceScreen`), stored beside its view and
      *  keyed the same way, so a relaunch and a second window each bring back their own. */
     let spaceScreens: SpaceScreens = {};
@@ -4561,6 +4693,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (!held.some((c) => c.session.id === r.sessionId)) void get().run(() => get().loadSubagent(leadId, r.sessionId));
       }
     };
+    const setStrain = (sessionId: string, strain: DelegationStrain | null) => {
+      const { [sessionId]: _was, ...rest } = get().delegationStrain;
+      set({ delegationStrain: strain ? { ...rest, [sessionId]: strain } : rest });
+    };
     const setDelegation = (sessionId: string, running: DelegatedRun[], groups?: DelegationGroup[]) => {
       const { [sessionId]: _idle, ...rest } = get().delegatedRuns;
       const delegatedRuns = running.length === 0 ? rest : { ...rest, [sessionId]: running };
@@ -4738,7 +4874,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        `now` skips the wait, for the events that have the server announce the team: every window re-reads
        it straight away, and a mark still waiting shows the chat on screen as unread until it lands. */
     const pendingReads = new Map<string, { seq: number; timer: ReturnType<typeof setTimeout> }>();
-    const sendRead = (sessionId: string, seq: number) => void get().run(() => api.markSessionSeen(sessionId, seq));
+    /* Sessions the person marked unread while looking at them: nothing reads these until they leave or speak. */
+    const heldUnread = new Set<string>();
+    /* Marks this window sent and has not yet heard back: "read" once a read of ours went out after it, so
+       the echo of the mark, arriving late, does not put the dot back on a session the person returned to. */
+    const ownUnread = new Map<string, "sent" | "read">();
+    const noteRead = (sessionId: string) => { if (ownUnread.has(sessionId)) ownUnread.set(sessionId, "read"); };
+    const sendRead = (sessionId: string, seq: number) => { noteRead(sessionId); void get().run(() => api.markSessionSeen(sessionId, seq)); };
     const queueRead = (sessionId: string, seq: number, now: boolean) => {
       const waiting = pendingReads.get(sessionId);
       if (now) {
@@ -5587,6 +5729,28 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     storeApi.subscribe((s, prev) => {
       if (s.focusedLeafId !== prev.focusedLeafId && s.focusedLeafId && s.view && layoutHydrated) schedulePersist();
     });
+    // A native close can tear down the renderer before pagehide reaches the other window.
+    // Keep the hand-off current as the detached draft changes. Unrelated store updates
+    // (including streamed replies) leave storage alone.
+    storeApi.subscribe((s, prev) => {
+      const id = s.windowSession;
+      if (!id || !s.booted) return;
+      if (DRAFT_SLICES.some((k) => s[k][id] !== prev[k][id])) giveSession(localStorage, id, s);
+    });
+    /* A session coming on screen takes the draft and place its own window left, however it was opened:
+       that window may have closed while no page had the session loaded. Taken here, ahead of the render,
+       so the transcript mounts at its place. */
+    const sessionsShown = (s: AppState): string[] => {
+      const shown = new Set([...allItems(s.layout ?? emptyLayout()), s.peek?.item.id]);
+      return s.items.flatMap((i) => (i.kind === "session" && shown.has(i.id) ? [i.refId] : []));
+    };
+    storeApi.subscribe((s, prev) => {
+      if (s.layout === prev.layout && s.peek === prev.peek && s.items === prev.items) return;
+      const before = new Set(sessionsShown(prev));
+      for (const id of sessionsShown(s)) {
+        if (!before.has(id) && !s.sessionWindows.includes(id)) takeHandoff(id);
+      }
+    });
 
     /* ── The window's trail ──────────────────────────────────────────────────────────────────────
        Recorded from ONE place: a subscription to every write. Every way the keyboard moves — a row
@@ -5678,8 +5842,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null, onboardingGuided: false, onboardingSteps: null, onboardingStep: null, onboardingFolderPicked: false, onboardingFolded: false, importLatest: null, phoneCard: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundEffect: "dither", themeBubble: false, prompterLayout: "classic", home: "plain", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundEffect: "dither", themeBubble: false, prompterLayout: DEFAULT_PROMPTER_LAYOUT, home: "plain", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", formatAsYouType: false, midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
+      ...notebooksSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
       appPick: null,
@@ -5690,23 +5855,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       cloud: null, cloudRestarts: {}, cloudMade: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionTurnSince: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionTurnSince: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, sessionWindows: [], windowSession: api.boundSessionWindow?.()?.sessionId ?? null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
-      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
+      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, delegationStrain: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voice: null, voicePrefs: DEFAULT_VOICE_PREFS,
       hosts: [], computerDrivers: null, computerSetups: {}, sessionHeld: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
-      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, agentViews: true, agentViewsSend: null, viewFills: {}, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, autoInstallUpdates: UPDATES_AUTO_INSTALL_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
+      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, agentViews: true, agentViewsSend: null, viewFills: {}, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, chatPictures: CHAT_PICTURES_DEFAULT, toolThumbnails: TOOL_THUMBNAILS_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, autoInstallUpdates: UPDATES_AUTO_INSTALL_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
 
       activeSpace() { const id = get().activeSpaceId; return id ? get().spaces.find((s) => s.id === id) : undefined; },
       profileSpaces() { const pid = get().activeProfileId; return pid === null ? [] : get().spaces.filter((s) => s.profileId === pid); },
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, backgroundEffect, themeBubble, onboardingPending, prompterLayout, home, phoneCard] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, backgroundEffect, themeBubble, onboardingPending, prompterLayout, home, phoneCard, formatAsYouType] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5729,6 +5894,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(SETTING_PROMPTER_LAYOUT),
           api.getSetting(SETTING_HOME),
           api.getSetting(SETTING_PHONE_CARD),
+          api.getSetting(SETTING_FORMAT_AS_YOU_TYPE),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5759,10 +5925,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
           backgroundEffect: effectChoice(backgroundEffect),
           themeBubble: themeBubble === true,
-          prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : "classic",
+          prompterLayout: isPrompterLayout(prompterLayout) ? prompterLayout : DEFAULT_PROMPTER_LAYOUT,
           home: isHomeChoice(home) ? home : "plain", phoneCard: parsePhoneCard(phoneCard),
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
-          submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
+          submitKey: isSubmitKey(submitKey) ? submitKey : "enter", formatAsYouType: formatAsYouType === true, sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
           sidebarWidth: typeof sidebarWidth === "number" ? clampSidebarWidth(sidebarWidth) : SIDEBAR_WIDTH.default,
           // Rows unless the row says cards: an unset key, and a word a newer build wrote that this
@@ -5815,11 +5981,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           ?? profiles.find((p) => spaces.some((sp) => sp.profileId === p.id))?.id ?? profiles[0]?.id ?? null;
         /* A window opened for a space lands on it — where it was left, or its own empty view the first
            time, when the window has no view of its own yet to bring back. */
-        const boundSpace = landing ?? spaces.find((sp) => sp.id === api.boundSpaceId() && sp.profileId === pid);
+        const own = api.boundSessionWindow?.() ?? null;
+        const ownSpace = own ? spaces.find((sp) => sp.id === own.spaceId && sp.profileId === pid) : undefined;
+        const boundSpace = landing ?? ownSpace ?? spaces.find((sp) => sp.id === api.boundSpaceId() && sp.profileId === pid);
         if (pid) await enterProfile(pid, boundSpace?.id ?? savedSpace?.id ?? null);
         if (boundSpace && (get().activeSpaceId !== boundSpace.id || allItems(get().layout ?? emptyLayout()).length === 0)) {
           await get().selectSpace(boundSpace.id);
         }
+        // A session window shows its one session, with the draft and place the window it came from
+        // handed over. A session gone since closes the window.
+        if (own) {
+          const item = get().items.find((i) => i.kind === "session" && i.refId === own.sessionId && !i.archived);
+          if (!item) { window.close(); return; }
+          set(writeView(sessionWindowView(item, get().view)));
+          layoutHydrated = true;
+          await persist();
+          takeHandoff(own.sessionId);
+        }
+        set({ sessionWindows: (await api.listSessionWindows?.().catch(() => null)) ?? [] });
         // Cross-space badges need every session's space + status, not just the profile's.
         await get().refreshAllSessions();
         await restoreQuickChat(quick);
@@ -5831,14 +6010,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, autoInstall, voicePrefs] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, pictures, thumbnails, autoInstall, voicePrefs] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
           read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
           read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
-          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY),
+          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY), read(CHAT_PICTURES_KEY), read(TOOL_THUMBNAILS_KEY),
           // Told apart from an unset key: a stored "off" nobody could read must not reach main as on.
           api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null), read(VOICE_PREFS_KEY),
         ]);
@@ -5861,7 +6040,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ caret: parseCaretPrefs(caret, { editorBlink }) });
         set({ terminalColors: isTerminalColorScheme(colorScheme) ? colorScheme : TERMINALS_COLORS_DEFAULT });
         set({ terminalDock: isTerminalDockEdge(dockEdge) ? dockEdge : TERMINALS_DOCK_DEFAULT });
-        set({ sessionViewDefault: isSessionView(view) ? view : SESSION_VIEW_DEFAULT, sessionViewOverrides: sessionViewOverrides(viewOverrides), terminalPrompter: terminalPrompterStyle(prompterStyle) });
+        set({ sessionViewDefault: isSessionView(view) ? view : SESSION_VIEW_DEFAULT, sessionViewOverrides: sessionViewOverrides(viewOverrides), terminalPrompter: terminalPrompterStyle(prompterStyle), chatPictures: chatPictures(pictures), toolThumbnails: toolThumbnails(thumbnails) });
         // Only an explicit `true` keeps a Mac awake: an unset key and a failed read both mean nobody
         // asked, and the battery is not ours to spend on a guess.
         set({ preventSleep: awake === true });
@@ -5900,7 +6079,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       selectSpace(id, by) { return switchingSpace(holdTrail(async () => {
         const space = get().spaces.find((s) => s.id === id);
         if (!space) return;
-        if (id !== get().activeSpaceId && await api.focusSpaceWindow(id, undefined, by)) return;
+        if (id !== get().activeSpaceId && !get().windowSession && await api.focusSpaceWindow(id, undefined, by)) return;
         if (space.profileId !== get().activeProfileId) await get().selectProfile(space.profileId);
         if (get().activeProfileId !== space.profileId) return;
         if (!get().heldSpaces.includes(id)) {
@@ -6154,6 +6333,33 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async newWindow() {
         if (!(await api.newWindow())) get().openSheet({ kind: "new-space" });
       },
+      async openSessionInWindow(sessionId) {
+        const spaceId = get().sessionSpace[sessionId] ?? get().sessions[sessionId]?.spaceId;
+        if (!spaceId || !api.openSessionWindow || get().windowSession === sessionId) return;
+        if (get().sessionWindows.includes(sessionId) && await api.focusSessionWindow?.(sessionId)) return;
+        // What its last window left and nothing has shown since goes on to the next one.
+        takeHandoff(sessionId);
+        giveSession(localStorage, sessionId, get());
+        await api.openSessionWindow(sessionId, spaceId);
+      },
+      async returnSessionToMainWindow(sessionId) {
+        giveSession(localStorage, sessionId, get());
+        await api.returnSessionWindow?.(sessionId);
+      },
+      async applySessionWindows(sessionIds) {
+        const was = get().sessionWindows;
+        set({ sessionWindows: sessionIds });
+        if (get().windowSession) return;
+        // Back from its own window to this one, the window holding its space: its draft and place come too.
+        for (const id of was) if (!sessionIds.includes(id) && get().items.some((i) => i.kind === "session" && i.refId === id)) takeHandoff(id);
+        if (!layoutHydrated || panesElsewhere(viewNow(), get().items, sessionIds).length === 0) return;
+        set(writeView(withoutPanesElsewhere(viewNow(), get().items, sessionIds)));
+        await persist();
+      },
+      handOffWindowSession() {
+        const own = get().windowSession;
+        if (own) giveSession(localStorage, own, get());
+      },
       async switchProfile(profileId) {
         if (await api.focusProfileWindow(profileId)) return;
         await get().selectProfile(profileId);
@@ -6344,8 +6550,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const before = get().sidebarLens;
         const beforeGrouping = get().sessionGrouping;
         const beforeSides = get().sidebarSides;
-        const [lens, grouping, sides] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy"),
-          api.getSetting("ui.sidebarSides")]);
+        const beforeFolds = get().sectionsFolded;
+        const [lens, grouping, sides, folds] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy"),
+          api.getSetting("ui.sidebarSides"), api.getSetting("ui.sidebarSectionsFolded")]);
         // Anything but the words it knows reads as the resting state. A choice made while the setting
         // was being read wins over what it said.
         if (get().sidebarLens === before) set({ sidebarLens: lens === "recent" ? "recent" : "spaces" });
@@ -6353,6 +6560,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (get().sidebarSides === beforeSides) {
           const read = sides && typeof sides === "object" ? Object.entries(sides).filter(([, side]) => side === "scheduled") : [];
           set({ sidebarSides: Object.fromEntries(read) as Record<string, "scheduled"> });
+        }
+        if (get().sectionsFolded === beforeFolds) {
+          set({ sectionsFolded: Array.isArray(folds) ? folds.filter((x): x is string => typeof x === "string") : [] });
         }
       },
       async setSidebarLens(lens) {
@@ -6369,6 +6579,29 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (side === "scheduled") sides[spaceId] = side; else delete sides[spaceId];
         set({ sidebarSides: sides });
         await api.setSetting("ui.sidebarSides", sides);
+      },
+      sectionsFolded: [],
+      async setSectionFolded(spaceId, name, folded) {
+        const key = sectionKey(spaceId, name);
+        // A fold of a space that is gone is dropped on the next write, as a teammate group's is.
+        const known = new Set(get().spaces.map((sp) => sp.id));
+        const kept = get().sectionsFolded.filter((k) => k !== key && known.has(k.slice(0, k.indexOf("/"))));
+        const next = folded ? [...kept, key] : kept;
+        set({ sectionsFolded: next });
+        await api.setSetting("ui.sidebarSectionsFolded", next);
+      },
+      async setItemSection(itemId, section) {
+        const it = await api.setItemSection(itemId, section);
+        const swap = (list: readonly Item[]) => list.map((x) => (x.id === it.id ? it : x));
+        set({ items: swap(get().items), allItems: swap(get().allItems) });
+      },
+      async renameSection(spaceId, from, to) {
+        await api.renameItemSection(spaceId, from, to);
+        if (get().sectionsFolded.includes(sectionKey(spaceId, from))) {
+          await get().setSectionFolded(spaceId, from, false);
+          if (to) await get().setSectionFolded(spaceId, to, true);
+        }
+        await Promise.all([get().refreshItems(spaceId), get().refreshAllItems()]);
       },
       scheduleTaskFor: null,
       scheduleTaskIn(spaceId) {
@@ -6495,6 +6728,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setSubmitKey(v) {
         set({ submitKey: v });
         await api.setSetting(SETTING_SUBMIT_KEY, v);
+      },
+      async setFormatAsYouType(v) {
+        set({ formatAsYouType: v });
+        await api.setSetting(SETTING_FORMAT_AS_YOU_TYPE, v);
       },
       async linkProject(rootPath, spaceId = null) {
         const sid = spaceFor(spaceId); if (!sid) return;
@@ -6823,6 +7060,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await persist();
       },
       async openItem(itemId, leafId = null) {
+        // A session open in a window of its own is in one place: its window comes forward instead.
+        const asked = get().items.find((i) => i.id === itemId);
+        if (asked?.kind === "session" && asked.refId !== get().windowSession && get().sessionWindows.includes(asked.refId)
+          && await api.focusSessionWindow?.(asked.refId)) return;
         const reading = holdSpaceOfItem(itemId);
         if (reading) await reading;
         revealPanes(); // the row was clicked to be looked at — see `revealPanes`
@@ -7269,6 +7510,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await Promise.all([get().loadCloud(), get().loadHosts()]);
         return state;
       },
+      computerPreviews: async (id) => (await api.cloudPreviews(id)).previews,
+      addComputerPreview: async (id, preview) => (await api.cloudAddPreview(id, preview)).previews,
+      removeComputerPreview: async (id, name) => (await api.cloudRemovePreview(id, name)).previews,
       async removeComputer(id) {
         try {
           await api.computerRemove(id);
@@ -7667,7 +7911,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            session being watched went unread and read again on every event, and the rows the sidebar
            derives from were rewritten twice per event of the very session on screen. */
         const held = get().transcripts[ev.sessionId];
-        const reads = !ev.ephemeral && ev.seq > 0 && !loading.has(ev.sessionId) && held !== undefined && ev.seq > held.lastSeq && isFocusedSession(ev.sessionId);
+        const reads = !ev.ephemeral && ev.seq > 0 && !loading.has(ev.sessionId) && held !== undefined && ev.seq > held.lastSeq && isFocusedSession(ev.sessionId) && !heldUnread.has(ev.sessionId);
         const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq, reads) : undefined;
         /* …and, for a prompt or a reply, the session's activity: the conversation moved, so its row
            comes up — the server's `persist` keeps the same rule. */
@@ -7868,6 +8112,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async sendMessage(id, text, afterGroupId, drivenBy) {
         // A delegated child the user writes to is theirs from here on — see `delegatedChildren`.
         delegatedChildren.delete(id);
+        // Speaking in a session is reading it: a session marked unread while on screen is read again.
+        heldUnread.delete(id);
         /* The row comes to the top as the prompt goes, not when the server's echo arrives. Not while a
            turn is in flight: the message may be queued, and a queued message moves its session when
            it goes out (the server's `user_message`), not when it is written. */
@@ -8009,6 +8255,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await api.sendMessage(id, msg.text, msg.attachments ?? [], mentions);
       },
       async interruptSession(id) { await api.interruptSession(id); },
+      async stopSubagents(id) { await api.stopSubagents(id); },
       /**
        * Export the transcript the pane is showing.
        *
@@ -8023,20 +8270,37 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * pane's error toast for a reason the user cannot act on.
        */
       async exportSession(id) {
+        const text = await get().sessionMarkdown(id);
+        if (text === null) return null;
+        const title = get().items.find((i) => i.kind === "session" && i.refId === id)?.title ?? get().sessions[id]?.title ?? "";
+        return (await window.realm?.saveText?.({ name: exportFileName(title, Date.now()), text })) ?? null;
+      },
+      async sessionMarkdown(id) {
         // The whole conversation, not the stretch the pane has read so far.
         await get().loadEventsThrough(id, 0);
         const t = get().transcripts[id]?.t;
         const session = get().sessions[id];
         if (!t || !session) return null;
         const title = get().items.find((i) => i.kind === "session" && i.refId === id)?.title ?? session.title;
-        const now = Date.now();
-        const text = exportSessionMarkdown({
+        return exportSessionMarkdown({
           title, transcript: t, agentLabel: AGENT_META[session.agentKind].label,
-          model: session.model, cwd: session.cwd, now,
+          model: session.model, cwd: session.cwd, now: Date.now(),
         });
-        return (await window.realm?.saveText?.({ name: exportFileName(title, now), text })) ?? null;
       },
       shareSession(id) { get().openSheet({ kind: "share-session", sessionId: id }); },
+      async shareSessionPdf(id, at) {
+        const failed = () => { get().toast({ tone: "warning", text: "Realm could not make a PDF of this chat." }); return false; };
+        try {
+          const [shared, { buildSharePage }] = await Promise.all([get().gatherShare(id), import("../panes/session/share/page")]);
+          if (!shared) return failed();
+          const page = buildSharePage(shared, undefined, "print");
+          const made = await window.realm?.shareSessionPdf?.(page.title, page.html, at);
+          if (made && !made.ok) return failed();
+          return !!made;
+        } catch {
+          return failed();
+        }
+      },
       /**
        * Everything the shared page is built from, read FRESH rather than off the pane's transcript —
        * unlike the Markdown export above. The page carries what the pane cannot: each answered
@@ -8266,6 +8530,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // what was persisted, never what was hoped.
         mergeSession(await api.setSessionEnvironment(id, environmentId));
         refreshGitFor(id); // a different checkout: the branch/diff chips must describe THAT tree now
+      },
+      async projectCheckout(projectId) {
+        const env = await api.projectCheckout(projectId);
+        if (inProfile(env.spaceId)) set({ environments: { ...get().environments, [env.id]: env } });
+        return env.id;
       },
       async moveSessionToNewWorktree(sessionId) {
         const s = get().sessions[sessionId]; if (!s) return;
@@ -8793,6 +9062,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       async demoteSkill(spaceId, id) {
         await api.demoteSkill(spaceId, id);
+        await get().refreshSkills(spaceId);
+      },
+      async updateBundledSkill(spaceId, id) {
+        await api.updateBundledSkill(id);
+        await get().refreshSkills(spaceId);
+      },
+      async keepEditedSkill(spaceId, id) {
+        await api.keepEditedSkill(id);
         await get().refreshSkills(spaceId);
       },
       testMcpServer: (id) => api.testMcpServer(id),
@@ -9415,12 +9692,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       applyBrowserClosed(browserId) { api.destroyBrowserView(browserId); },
       async refreshDelegatedRuns(sessionId) {
-        const { running, groups } = await api.listDelegatedRuns(sessionId);
+        const { running, groups, strain } = await api.listDelegatedRuns(sessionId);
         setDelegation(sessionId, running, groups ?? []);
+        if (strain !== undefined) setStrain(sessionId, strain);
         readRunningSubagents(sessionId);
       },
       retryDelegationReports(sessionId, groupId) { return api.retryDelegationReports(sessionId, groupId); },
-      applyDelegationChanged({ sessionId, running, childId, placesOnly, group }) {
+      applyDelegationChanged({ sessionId, running, childId, placesOnly, group, strain }) {
+        if (strain !== undefined) setStrain(sessionId, strain);
         const groups = group ? [...(get().delegationGroups[sessionId] ?? [])] : undefined;
         if (group && groups) {
           const index = groups.findIndex((entry) => entry.id === group.id);
@@ -9672,6 +9951,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
             if (isReducedMotionPref(value)) { set({ reduceMotion: value }); get().run(() => api.setReducedMotion(value)); }
             return;
           case AGENT_SETTINGS.submitKey.key: if (isSubmitKey(value)) set({ submitKey: value }); return;
+          case AGENT_SETTINGS.formatAsYouType.key: if (typeof value === "boolean") set({ formatAsYouType: value }); return;
           case AGENT_SETTINGS.midTurnMode.key: set({ midTurnMode: resolveMidTurnMode(value) }); return;
           case AGENT_SETTINGS.terminalCursorBlink.key: if (typeof value === "boolean") set({ terminalCursorBlink: value }); return;
           /* `theme_import` wears the theme it just imported. The themes are read again first, for
@@ -9998,16 +10278,59 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async markSessionSeen(sessionId) {
         const t = get().transcripts[sessionId];
         const row = get().sessions[sessionId] ?? get().allSessions[sessionId];
-        if (!t || !row || t.lastSeq <= sessionCounts(get(), sessionId).seen) return;
+        if (!t || !row || t.lastSeq <= sessionCounts(get(), sessionId).seen || heldUnread.has(sessionId)) return;
         // Optimistic, because the dot is on screen and waiting a round trip to clear it is a flicker
         // the user reads as the app not noticing them. Only the read mark moves: writing the whole row
         // back would write its status over the live one too, and the row is only as fresh as the last
         // list — the focused pane reads on arrival now, which may be long after that.
         const patch = readTo(sessionId, t.lastSeq);
         if (patch) set(patch);
+        noteRead(sessionId);
         await api.markSessionSeen(sessionId, t.lastSeq);
       },
-      applySessionSeen({ sessionId, seenSeq }) {
+      async markSessionUnread(sessionId) {
+        const before = sessionCounts(get(), sessionId);
+        if (before.last < 2) return;
+        // A read still waiting for its turn would land after this and put the dot out again.
+        const waiting = pendingReads.get(sessionId);
+        if (waiting) { clearTimeout(waiting.timer); pendingReads.delete(sessionId); }
+        if (isFocusedSession(sessionId)) heldUnread.add(sessionId);
+        set(countsMoved(sessionId, { last: before.last, seen: before.last - 1 }));
+        ownUnread.set(sessionId, "sent");
+        try { await api.markSessionUnread(sessionId); }
+        catch (e) {
+          heldUnread.delete(sessionId);
+          set(countsMoved(sessionId, before));
+          throw e;
+        }
+        // The echo comes ahead of the reply, and not at all when the server's mark was already there.
+        finally { ownUnread.delete(sessionId); }
+      },
+      async markSessionRead(sessionId) {
+        const before = sessionCounts(get(), sessionId);
+        heldUnread.delete(sessionId);
+        if (before.last <= before.seen) return;
+        set(countsMoved(sessionId, { last: before.last, seen: before.last }));
+        noteRead(sessionId);
+        try { await api.markSessionSeen(sessionId, before.last); }
+        catch (e) { set(countsMoved(sessionId, before)); throw e; }
+      },
+      releaseUnreadHold(sessionId) { heldUnread.delete(sessionId); },
+      applySessionSeen({ sessionId, seenSeq, unread }) {
+        if (unread) {
+          // Our own mark coming back, after we have read again: the person has moved on from it.
+          const own = ownUnread.get(sessionId);
+          ownUnread.delete(sessionId);
+          if (own === "read") return;
+          // The person's word, from another window or the phone: the mark as given, down included. A
+          // read still waiting here would put it back.
+          const now = sessionCounts(get(), sessionId);
+          const waiting = pendingReads.get(sessionId);
+          if (waiting) { clearTimeout(waiting.timer); pendingReads.delete(sessionId); }
+          if (isFocusedSession(sessionId)) heldUnread.add(sessionId);
+          if (seenSeq !== now.seen) set(countsMoved(sessionId, { last: Math.max(now.last, seenSeq), seen: seenSeq }));
+          return;
+        }
         const patch = readTo(sessionId, seenSeq);
         if (patch) set(patch);
       },
@@ -10052,7 +10375,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           if (get().desktopNotifications) {
             const cue = CUE_BY_CATEGORY[n.category];
             const answer = payload.answerable && n.sessionId && n.refId ? { sessionId: n.sessionId, requestId: n.refId } : null;
-            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId, ...(answer ? { answer } : {}) })
+            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId, sessionId: n.sessionId ?? null, ...(answer ? { answer } : {}) })
               .then((posted) => { if (posted && cue && get().soundCues) api.playCue(cue, get().soundVolume); })
               .catch(() => {});
           }
@@ -10199,6 +10522,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setTerminalPrompter(style) {
         set({ terminalPrompter: style });
         await api.setSetting(TERMINAL_PROMPTER_KEY, style);
+      },
+      async setChatPictures(style) {
+        set({ chatPictures: style });
+        await api.setSetting(CHAT_PICTURES_KEY, style);
+      },
+      async setToolThumbnails(on) {
+        set({ toolThumbnails: on });
+        await api.setSetting(TOOL_THUMBNAILS_KEY, on);
       },
       async setSessionView(sessionId, view) {
         const was = get().sessionViewOverrides[sessionId] ?? get().sessionViewDefault;
@@ -10477,6 +10808,20 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ sheet: null });
         await adoptItem(session.spaceId, itemId, null);
         await get().openSession(session.id);
+      },
+      async forkSessionNow(sessionId) {
+        const { session, itemId, environment } = await api.forkSessionNow(sessionId);
+        if (inProfile(session.spaceId)) {
+          mergeSession(session);
+          set({ environments: { ...get().environments, [environment.id]: environment } });
+        }
+        await adoptItem(session.spaceId, itemId, null);
+        await get().openSession(session.id);
+      },
+      async openSideChat(sessionId) {
+        const { session, itemId } = await api.sideChat(sessionId);
+        if (inProfile(session.spaceId)) mergeSession(session);
+        await adoptItem(session.spaceId, itemId, null, { sessionId });
       },
       async askRestoreCheckpoint(id) {
         const preview = await api.previewCheckpoint(id);

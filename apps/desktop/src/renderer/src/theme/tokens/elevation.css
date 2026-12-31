@@ -64,6 +64,7 @@
   --shadow-app-icon-edge: 0 0 0 1px oklch(0 0 0 / 0.08);
   --shadow-brand-ring: inset 0 0 0 1px rgb(0 0 0 / 0.08);
   --shadow-badge-cutout: 0 0 0 2px var(--page);
+  --shadow-dot-cutout: 0 0 0 2px var(--canvas);
   --shadow-sidebar-attention: 0 0 0 3px var(--orange-tint);
   --shadow-button-edge: 0 0 0 var(--hairline-w) var(--line);
   --shadow-card-focus-edge: 0 0 0 var(--hairline-w) var(--line-strong);
@@ -82,6 +83,8 @@
   --shadow-edge-strong: inset 0 0 0 1.5px var(--line-strong);
   --shadow-group-focus-edge: 0 0 0 1px var(--line-strong);
   --shadow-hairline-inset-strong: inset 0 0 0 var(--hairline-w) var(--line-strong);
+  --shadow-message-edge: inset 0 0 0 var(--hairline-w) var(--card-edge);
+  --shadow-message-edge-picture: inset 0 0 0 var(--hairline-w) var(--picture-edge);
   --shadow-hairline-inset: inset 0 0 0 var(--hairline-w) var(--line);
   --shadow-ignored-attachment-edge: 0 0 0 var(--hairline-w) var(--orange);
   --shadow-knob-edge: 0 0 0 var(--hairline-w) #00000014;

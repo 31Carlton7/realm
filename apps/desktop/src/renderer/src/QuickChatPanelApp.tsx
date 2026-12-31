@@ -58,7 +58,7 @@ export function QuickChatPanelApp() {
        to the page's first control, the answer pill, which then wears the focus ring and its tooltip.
        A key typed there is caught by the window, so nothing needs to hold the focus. */
     const focusBar = () => {
-      const input = document.querySelector<HTMLTextAreaElement>(".quick-chat .composer-input");
+      const input = document.querySelector<HTMLElement>(".quick-chat .composer-input");
       if (input) input.focus();
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     };
@@ -73,10 +73,10 @@ export function QuickChatPanelApp() {
       if (!up) foldPanel();
       up = true;
       return step(() => store.getState().showQuickChatPanel()).then(() => {
-        /* A mark still waiting to fade in goes at once: its fade out starts from full, and would
-           flash it over the bar. */
-        const boot = document.getElementById("boot");
-        if (boot && getComputedStyle(boot).opacity === "0") boot.remove();
+        /* A mark still waiting to fade in goes at once: left to the boot mark's fade out, it would
+           go on fading in under it and flash over the bar. */
+        const mark = document.querySelector("#boot .boot-mark");
+        if (mark && getComputedStyle(mark).opacity === "0") document.getElementById("boot")?.remove();
         dismissBootSplash();
         if (up) panelCameIn();
         focusBar();

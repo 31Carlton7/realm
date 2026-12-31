@@ -99,7 +99,9 @@ function AccountLines({ row, now }: { row: PlanLimits; now: number }) {
   return (
     <>
       <div className="who" title={[plan, row.organization, age && windows.length > 0 && !row.unavailable ? age : null].filter(Boolean).join(" · ") || undefined}>
-        <b className="dot" style={{ background: engineVar(kind) }} />{AGENT_META[kind].label}
+        {kind === "acp:antigravity"
+          ? <Icon name={AGENT_META[kind].icon} size={12} colored />
+          : <b className="dot" style={{ background: engineVar(kind) }} />}{AGENT_META[kind].label}
         {row.account && <span className="acct">{accountWords(row)}</span>}
       </div>
       {row.unavailable ? (

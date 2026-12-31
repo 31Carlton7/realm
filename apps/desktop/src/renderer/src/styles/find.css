@@ -27,6 +27,9 @@
 
 .find-scope { flex: none; }
 
+/* A terminal pane stacks the bar over its terminal, which takes the rest. */
+.terminal-pane-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
 /* All sessions: the space's matching sessions hang under the bar as a popover does, over the
    transcript rather than pushing it down, and the rows scroll inside the surface that casts the
    shadow. */
@@ -46,3 +49,31 @@
 .find-hit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .find-hit-snippet { font-size: var(--t-small); color: var(--ink-2); }
 .find-hit-snippet mark { background: none; color: var(--ink); font-weight: var(--t-weight-medium); }
+
+/* ⌘F in the code editor (panes/documents/CodeFindPanel.tsx): the session bar's row, at the head of the
+   editor in CodeMirror's panel slot. It sits on the pane's own surface and is not ruled off from the
+   code, which clips at its own edge. A second row, opened by the chevron, replaces. */
+.code-find {
+  display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3);
+  animation: rl-popover-in var(--dur-menu) var(--ease-out) both;
+}
+.code-find-row { display: flex; align-items: center; gap: var(--sp-1); }
+.code-find-field { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; color: var(--ink-3); }
+.code-find-field .search-field { padding-right: calc(var(--sp-3) + 96px); }
+.code-find-field .search-field::-webkit-search-cancel-button, .code-find-field .search-field-input::-webkit-search-cancel-button { display: none; }
+.code-find-replace { flex: 1; }
+/* Under the field, not under the expander: the row is indented by the expander's own width and gap. */
+.code-find-row[data-replace] { padding-left: calc(var(--h-sm) + var(--sp-1)); }
+/* The three toggles are lit in the accent when on: the fill step alone would read as a button that was
+   only pressed. */
+.code-find-toggle { font-size: var(--t-meta); font-weight: var(--t-weight-medium); line-height: 1; color: var(--ink-2); }
+.code-find-toggle[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); }
+
+/* The ruler down the editor's right edge: one canvas, a tick per match at its place in the file. Its
+   top and height are set from the scroller, below the bar. */
+.cm-editor:has(> .code-find-ruler:not([hidden])) > .cm-scroller { margin-right: 12px; }
+.code-find-ruler {
+  position: absolute; right: 0; width: 12px; z-index: var(--z-local-control);
+  animation: rl-fade-in var(--dur-menu) var(--ease-out) both;
+}
+.code-find-ruler[hidden] { display: none; }
