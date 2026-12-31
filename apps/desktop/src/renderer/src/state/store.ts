@@ -4318,12 +4318,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const takeHandoff = (sessionId: string) => {
       const draft = takeSession(localStorage, sessionId);
       if (!draft) return;
-      const s = get() as unknown as Record<string, Record<string, unknown>>;
+      const s = get();
       // The returning draft replaces the old one, including anything removed in the other window.
       const changes: Record<string, Record<string, unknown>> = {};
       for (const k of DRAFT_SLICES) {
         if (s[k][sessionId] === draft[k]) continue;
-        const slice = { ...s[k] };
+        const slice: Record<string, unknown> = { ...s[k] };
         if (draft[k] === undefined) delete slice[sessionId];
         else slice[sessionId] = draft[k];
         changes[k] = slice;
