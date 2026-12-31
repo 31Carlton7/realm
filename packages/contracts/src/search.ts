@@ -18,8 +18,8 @@ export const SEARCH_GROUP_LIMIT_MAX = 20;
 export const SearchSnippetSchema = z.array(z.object({ text: z.string(), match: z.boolean() }));
 export type SearchSnippet = z.infer<typeof SearchSnippetSchema>;
 
-/** One transcript hit: a user/assistant event whose text matched. `seq` names the exact event, should
- *  a future transcript learn to scroll to it; today Enter opens the session. */
+/** One transcript hit: a user/assistant event whose text matched. `seq` names the exact event: picked
+ *  from the find bar, the session opens drawn back to it, with the bar on its match. */
 export const SessionSearchHitSchema = z.object({
   sessionId: IdSchema,
   spaceId: IdSchema,

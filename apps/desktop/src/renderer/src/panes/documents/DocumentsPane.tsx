@@ -1,12 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import {
-  chordFromEvent, documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isNotebookPath, isPictureFile, ownerOfTab, refineDocumentKind,
+  DOCUMENT_MAX_BYTES, chordFromEvent, documentExtension, documentKindFor, documentMaxBytes, documentStem, documentTemplate, freeFileName, isNotebookPath, isPictureFile, megabytes, ownerOfTab, refineDocumentKind,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace,
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { FileInfo, getInfoItem } from "../../components/FileInfo";
 import { downloadPdfItems, revealFile } from "../../components/file-menu";
 import { tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useTabPress, useWheelScrollsSideways } from "../../components/tab-strip";
 import { ShowAllTabs } from "../../components/ShowAllTabs";
@@ -18,8 +19,8 @@ import type { PaneProps } from "../registry";
 import { useScrollMemory } from "../scroll-memory";
 import { capabilities } from "../../platform";
 import {
-  binaryChanged, canRecreate, canSave, edited, externalChange, isBinaryKind, keepMine, mayWrite, opened, saved, takeTheirs,
-  writeRejected, type Buffer,
+  binaryChanged, canRecreate, canSave, edited, externalChange, isBinaryKind, keepMine, mayWrite, opened, takeTheirs,
+  writeLanded, writeRejected, type Buffer,
 } from "./buffers";
 import { DocumentsHome, showLibrarySide } from "./DocumentsHome";
 import { folderName, isOutsideTab, tildePath } from "./home-model";
@@ -37,6 +38,7 @@ import { FileManagerMark, fileManagerRowIcon } from "../../components/FileManage
 import { isEditableTarget } from "../../keys/commands";
 import { EMPTY_HISTORY, arrive, renameStops, stepTarget, type History, type Stop } from "./pane-history";
 import { FolderCrumb } from "./FolderCrumb";
+import { clearPdfMarks } from "./pdf-agent";
 
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
@@ -61,7 +63,11 @@ export function unshownReason(path: string, error: unknown): { says: string; gon
   const code = (error as { code?: unknown } | null)?.code;
   const message = error instanceof Error ? error.message : String(error);
   if (code === "NOT_FOUND" || /ENOENT|no such file/i.test(message)) return { says: `${name} is no longer on disk.`, gone: true };
-  if (code === "TOO_LARGE") return { says: `${name} is too large to show here. The pane opens ${isNotebookPath(path) ? "notebooks up to 64 MB" : "files up to 2 MB"}.`, gone: false };
+  if (code === "TOO_LARGE") {
+    const kind = documentKindFor(path);
+    const what = kind === "notebook" ? "notebooks" : kind === "html" ? "HTML pages" : kind === "code" ? "code and text files" : "files";
+    return { says: `${name} is too large to show here. The pane opens ${what} up to ${megabytes(documentMaxBytes(path))}.`, gone: false };
+  }
   if (code === "BINARY") return { says: `${name} is not text, so the pane cannot show it.`, gone: false };
   if (code === "NOT_UTF8") return { says: `${name} is not UTF-8 text, so the pane cannot show it.`, gone: false };
   return { says: `${name} could not be read: ${message}`, gone: false };
@@ -302,7 +308,7 @@ export function DocumentsPane({ item }: PaneProps) {
     const going = new Set(paths);
     const drop = <T,>(prev: Record<string, T>) => Object.fromEntries(Object.entries(prev).filter(([p]) => !going.has(p)));
     // Closing the tab is the reader letting its typing go, if any was kept from a switch.
-    for (const path of paths) forgetKeptTyping(documentsId, path);
+    for (const path of paths) { forgetKeptTyping(documentsId, path); clearPdfMarks(documentsId, path); }
     setKeptGuides((prev) => prev.filter((p) => !going.has(p)));
     setBuffers(drop);
     setUnshown(drop);
@@ -322,7 +328,7 @@ export function DocumentsPane({ item }: PaneProps) {
     // PDF, a Quick Look render or a video — their buffer is empty — nor a deleted file not asked for.
     if (!b || isOutsideTab(path) || !mayWrite(b, recreate)) return false;
     const res = await writeDocument(documentsId, path, b.text, b.baseHash);
-    if (res.ok) setBuffer(path, (cur) => (cur.text === b.text ? saved(cur, res.hash) : cur));
+    if (res.ok) setBuffer(path, (cur) => writeLanded(cur, b.text, res.hash));
     else setBuffer(path, (cur) => writeRejected(cur, res.currentText, res.currentHash));
     // Disk holds what was typed: written now, or by the same words landing first (`writeRejected`).
     return res.ok || res.currentText === b.text;
@@ -793,7 +799,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
      claim a write nobody did. It still says when the file is gone or needs a decision. */
   const readOnly = readsOnly(buffer.path);
   const outside = isOutsideTab(buffer.path);
-  const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
+  const tooLong = tooLongToType(buffer, kind);
+  const state = buffer.missing ? "missing" : readOnly || tooLong ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
   const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
   return (
     <div className="documents-head">
@@ -818,7 +825,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {/* Shown, never edited: the rename field takes the name, and the extension stays the file's. */}
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
-      <span className="documents-state t-xs muted" data-state={state} role="status">
+      <span className="documents-state t-xs muted" data-state={state} role="status"
+        title={tooLong ? `The pane edits a page's source up to ${megabytes(DOCUMENT_MAX_BYTES)}. Open this one in another editor to change it.` : undefined}>
         {state === "read-only" && <Icon name="padlock" size={12} />}{stateLabel}
       </span>
       {/* Where an outside file lives: the unbounded part of the row, so it yields first. The way to
@@ -853,16 +861,18 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   );
 }
 
-/** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
- *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF,
- *  and for a PDF whether its page map is out. */
+/** The bar's More: the actions the pane already has for this file, in one place. Get info, Reveal,
+ *  Open with the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only),
+ *  Save as PDF, and for a PDF whether its page map is out. */
 function DocumentMore({ kind, filePath, readOnly, onRename }: {
   kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(false);
   const mapOn = usePdfMapOn();
   const items: MenuItem[] = [
+    ...(filePath ? [getInfoItem(() => setInfo(true))] : []),
     ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
     ...(filePath && canReveal() ? [{ label: showInLabel(), ...fileManagerRowIcon(), onSelect: () => revealPath(filePath) }] : []),
     ...(filePath ? [{ label: "Open with the default app", onSelect: () => { void window.realm?.openAttachment?.(filePath); } }] : []),
@@ -874,9 +884,10 @@ function DocumentMore({ kind, filePath, readOnly, onRename }: {
   if (items.length === 0) return null;
   return (
     <>
-      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open} title="More"
-        onClick={() => setOpen(true)}><Icon name="more" size={16} /></button>
+      <button ref={anchor} type="button" className="icon-btn documents-more" aria-label="More" aria-haspopup="menu" aria-expanded={open || info} title="More"
+        onClick={() => { setInfo(false); setOpen(true); }}><Icon name="more" size={16} /></button>
       {open && <Menu anchorRef={anchor} align="right" label="More" items={items} onClose={() => setOpen(false)} />}
+      {info && filePath && <FileInfo key={filePath} path={filePath} anchorRef={anchor} onClose={() => setInfo(false)} />}
     </>
   );
 }
@@ -902,6 +913,10 @@ function DocumentNameInput({ stem, onCommit, onCancel }: { stem: string; onCommi
 
 /** A file outside the space, and a notebook: 3.1 reads notebooks and writes none. */
 const readsOnly = (path: string): boolean => isOutsideTab(path) || isNotebookPath(path);
+
+/** An HTML page past the ceiling the plain source view is typed into. Its source is shown and not
+ *  typed into, because a textarea holding 10 MB took about 3 s to answer each keystroke. */
+const tooLongToType = (b: Buffer, kind: DocumentKind): boolean => kind === "html" && b.text.length > DOCUMENT_MAX_BYTES;
 
 /** Which kinds have a view other than their source, and what that view is. A PDF is the odd one: it
  *  has no text to show, so it is preview-only and gets no toggle.
@@ -994,6 +1009,7 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
   const blinkCaret = useApp((s) => s.caret.animation !== "solid");
   // A PDF and a Quick Look render have no text at all, so neither has a source view to toggle to.
   const showStructured = structured !== null && (mode === "rich" || structured === "pdf" || structured === "render");
+  const sourceReadOnly = readOnly || tooLongToType(buffer, kind);
   const outside = useOutsidePictures(documentsId, showStructured && structured === "rich" && isOutsideTab(buffer.path));
   return (
     <div className="documents-editor" data-kind={kind}>
@@ -1044,9 +1060,9 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
         ) : (
           // Prose wraps and source does not, as in the code editor: a row of a CSV or a line of HTML
           // folded onto three lines is no longer a row or a line, so those scroll sideways instead.
-          <textarea className="documents-source" ref={sourceScroll} value={buffer.text} spellCheck={false} readOnly={readOnly}
+          <textarea className="documents-source" ref={sourceScroll} value={buffer.text} spellCheck={false} readOnly={sourceReadOnly}
             wrap={PROSE_KINDS.has(kind) ? "soft" : "off"}
-            aria-label={`${readOnly ? "Read" : "Edit"} ${baseName(buffer.path)}`} onChange={(e) => onChange(e.target.value)} />
+            aria-label={`${sourceReadOnly ? "Read" : "Edit"} ${baseName(buffer.path)}`} onChange={(e) => onChange(e.target.value)} />
         )}
       </div>
     </div>

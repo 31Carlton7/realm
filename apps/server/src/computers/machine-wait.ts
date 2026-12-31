@@ -72,6 +72,27 @@ export async function waitForMachine(d: MachineWaitDeps): Promise<MachineUp> {
   }
 }
 
+/**
+ * Wait for a sandbox Realm reaches through its provider's own API, not SSH: polls until the provider
+ * says it is up, or on standby, which the next request wakes, and the sandbox's own API answers.
+ */
+export async function waitForSandbox(d: {
+  provider: Pick<CloudProvider, "state" | "answers">; ref: string; signal: AbortSignal; pollMs?: number; deadlineMs?: number; now?(): number;
+}): Promise<void> {
+  const now = d.now ?? Date.now;
+  const started = now();
+  for (;;) {
+    const state = await d.provider.state(d.ref);
+    if (state === null) throw new SetupError("The provider has no such sandbox any more", "Remove it and add a new one.");
+    const up = state === "running" || state === "paused";
+    if (up && (await d.provider.answers?.(d.ref) ?? true)) return;
+    if (now() - started >= (d.deadlineMs ?? WAIT_DEADLINE_MS)) {
+      throw new SetupError(up ? "The sandbox is up but its own API does not answer" : `The sandbox did not start: it is ${state}`, "Try again from Wait.");
+    }
+    await sleep(d.pollMs ?? 5_000, d.signal);
+  }
+}
+
 /** Whether a TCP connection to the target's port opens within five seconds. */
 export function tcpAnswers(target: SshTarget): Promise<boolean> {
   return new Promise((resolve) => {

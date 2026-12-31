@@ -7,6 +7,20 @@
 .popover { z-index: var(--z-popover); box-sizing: border-box; padding: var(--sp-1-5); color: var(--ink);
   background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .popover.leave { pointer-events: none; }
+/* Get info (FileInfo.tsx): the file's name over label and value rows, the Finder's window of the
+   same name hung from the ⋯. The surface is the popover's; the rows are text, never controls. */
+.popover.file-info { width: 320px; max-width: calc(100vw - 2 * var(--sp-3)); padding: var(--sp-3) var(--sp-3) var(--sp-4) var(--sp-4); outline: none; }
+.file-info-head { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.file-info-name { flex: 1; min-width: 0; margin: var(--sp-1) 0 0; font-size: var(--t-body); line-height: var(--t-body-line);
+  font-weight: var(--t-weight-semibold); color: var(--ink); overflow-wrap: anywhere; }
+.file-info-gone { margin: var(--sp-1) var(--sp-1) 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.file-info-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) var(--sp-1) 0 0; }
+.file-info-row { display: contents; }
+.file-info-row dt { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.file-info-row dd { display: flex; align-items: flex-start; gap: var(--sp-1); min-width: 0; margin: 0;
+  font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); overflow-wrap: anywhere; }
+.file-info-row dd > span { flex: 1; min-width: 0; }
+.file-info-row dd > .icon-btn { flex: none; margin: calc(-1 * var(--sp-1)) 0; }
 /* The skill picker's search and its footer run edge to edge (skills.css); its list carries the gap. */
 .popover.skill-picker { padding: 0; }
 /* A row is 32 tall on the menu row's rung, concentric with the popover round it. It takes the rung's

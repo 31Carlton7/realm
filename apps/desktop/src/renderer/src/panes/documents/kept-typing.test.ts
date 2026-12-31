@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CODE_MAX_BYTES } from "@realm/contracts";
 import { edited, externalChange, opened } from "./buffers";
 import { KEPT_TYPING_MAX_CHARS, forgetKeptTyping, keepTyping, keptTyping } from "./kept-typing";
 
@@ -19,6 +20,13 @@ describe("kept typing", () => {
     expect(keepTyping("d", huge)).toBe(false);
     expect(keptTyping("d").has("a.md")).toBe(false);
     expect(keepTyping("d", typed("a.md", "m".repeat(KEPT_TYPING_MAX_CHARS)))).toBe(true);
+  });
+
+  it("keeps typing in a source file at its ceiling, with theirs beside it in a conflict", () => {
+    // THE MUTANT: the copy held to the 2 MB editors' ceiling, and a 10 MB log typed into is dropped.
+    const log = externalChange(typed("run.log", "m".repeat(CODE_MAX_BYTES)), "t".repeat(CODE_MAX_BYTES), "h-t");
+    expect(keepTyping("d", log)).toBe(true);
+    forgetKeptTyping("d", "run.log");
   });
 
   it("forgets a copy on a landed write only while it is still the copy that was sent", () => {

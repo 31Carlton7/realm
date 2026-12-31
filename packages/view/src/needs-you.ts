@@ -105,20 +105,20 @@ export function nestChildren<T extends NestableRow>(rows: readonly T[]): Nested<
   return [...out.values()];
 }
 
-/** How far up a chain of sub-agents `rootLeadOf` looks. Delegation is one level deep now and was two;
- *  the cap is what keeps a cycle in bad data from hanging the sidebar. */
-const MAX_HOPS = 4;
-
 /** The session a sub-agent's chain of leads ends at — the one the person started — or null when
- *  this window does not hold a link in the chain. A session that is nobody's sub-agent is its own. */
+ *  this window does not hold a link in the chain, or the chain loops in bad data. A session that is
+ *  nobody's sub-agent is its own. Sub-agents may start their own, so the chain has no fixed length. */
 export function rootLeadOf(s: Pick<NeedsYouState, "sessions" | "allSessions">, session: SessionListRow): string | null {
+  const seen = new Set<string>();
   let at: SessionListRow | undefined = session;
-  for (let hop = 0; hop < MAX_HOPS && isChild(at); hop++) {
+  while (isChild(at)) {
+    if (seen.has(at!.id)) return null;
+    seen.add(at!.id);
     const lead: string | null | undefined = at!.dispatchedBy?.sessionId;
     at = lead ? sessionOf(s, lead) : undefined;
     if (!at) return null;
   }
-  return isChild(at) ? null : at!.id;
+  return at!.id;
 }
 
 /** The spaces whose rows come from the window's own `items`; every other space's come from `allItems`. */

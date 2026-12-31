@@ -1,12 +1,13 @@
 import type {
   CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, MadeByRealm, SshTarget,
 } from "@realm/contracts";
-import type { MachineDriverFactory } from "../computers/driver";
+import type { MachineDriverFactory, Shell } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
 
 /** What create made: the provider's id for the machine, and where its realm-server answers when the
- *  provider knows that up front (a Blaxel preview URL does; a VM's tailnet name comes once it joins). */
-export type CreatedHost = { providerRef: string; endpoint: CloudHostEndpoint | null };
+ *  provider knows that up front (a Blaxel preview URL does; a VM's tailnet name comes once it joins).
+ *  `region` is where the provider put a machine asked for in its automatic region. */
+export type CreatedHost = { providerRef: string; endpoint: CloudHostEndpoint | null; region?: string };
 
 /** What a machine Realm sets up over SSH is made with: the public line of the computer's own key. */
 export type CreateAccess = { sshPublicKey: string };
@@ -34,9 +35,11 @@ export interface CloudProvider {
   /** `access` is given to a provider Realm logs in to over SSH (one with `target`), and puts the key on
    *  the machine as it is made. */
   create(name: string, spec: CloudHostSpec, access?: CreateAccess): Promise<CreatedHost>;
-  /** Changes a made machine to `spec`, for a provider that allows changes after create. The caller has
-   *  already refused a change to anything that can only be chosen at create. */
-  update?(providerRef: string, spec: CloudHostSpec): Promise<void>;
+  /** Changes a made machine from `was` to `spec`, for a provider that allows changes after create. The
+   *  caller has already refused a change to anything that can only be chosen at create. */
+  update?(providerRef: string, spec: CloudHostSpec, was: CloudHostSpec): Promise<void>;
+  /** Grows the machine's disk to `spec.diskGb` while it runs. A disk never shrinks. */
+  growDisk?(providerRef: string, spec: CloudHostSpec): Promise<void>;
   /** The size and state the provider says the machine has now, read after an `update` that failed
    *  part way, when the machine may or may not have taken the new size. */
   sizeNow?(providerRef: string): Promise<{ size: string; state: CloudHostState }>;
@@ -50,8 +53,9 @@ export interface CloudProvider {
   state(providerRef: string): Promise<CloudHostState | null>;
   endpoint(providerRef: string): Promise<CloudHostEndpoint | null>;
   /** Headers every request to the endpoint carries besides Realm's own access token, for a provider
-   *  that puts a lock of its own in front of it (a Blaxel private preview's token). */
-  accessHeaders?(providerRef: string): Promise<Record<string, string>>;
+   *  that puts a lock of its own in front of it (a Blaxel private preview's token). `renew` makes a new
+   *  lock in place of the one kept, after the endpoint refused it. */
+  accessHeaders?(providerRef: string, renew?: boolean): Promise<Record<string, string>>;
   /** List prices, no network: an estimate for a host nobody has made yet. */
   estimate(spec: CloudHostSpec): CloudEstimate;
   /** The machine named `name`, null when the provider has none. */
@@ -64,6 +68,8 @@ export interface CloudProvider {
   /** The machine's SSH host keys as the provider shows them, to pin before the first login. Empty
    *  while it shows none yet. */
   hostKeys?(providerRef: string): Promise<string[]>;
+  /** A Shell through the provider's own API, for a machine Realm does not log in to over SSH. */
+  exec?(providerRef: string): Promise<Shell>;
   /** The machine's page in the provider's own console. */
   consoleUrl?(providerRef: string): string;
 }

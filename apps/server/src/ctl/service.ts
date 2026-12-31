@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { userInfo } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { CtlError } from "./errors";
 import type { Exec } from "./tailscale";
 
@@ -25,6 +26,15 @@ export type ServiceSpec = {
   home: string;
 };
 
+/** The launchd label for a server on `home`: the plain one for ~/Realm, and one of its own for any other
+ *  home, so a second Realm on the same Mac (another Mac's setup) never replaces the person's agent.
+ *  `plain` is the plain label's plist, when there is one: a home it already runs keeps it, since every
+ *  home was installed under that label before 3.3. */
+export function launchdLabel(home: string, userHome: string, plain: string | null = null): string {
+  const runs = `<string>--home</string>\n    <string>${xml(resolve(home))}</string>`;
+  return resolve(home) === join(userHome, "Realm") || plain?.includes(runs) ? LAUNCHD_LABEL : `${LAUNCHD_LABEL}.${createHash("sha256").update(resolve(home)).digest("hex").slice(0, 8)}`;
+}
+
 export type ServicePlatform = "linux" | "darwin";
 
 export function servicePlatform(platform: string): ServicePlatform {
@@ -32,10 +42,10 @@ export function servicePlatform(platform: string): ServicePlatform {
   throw new CtlError("UNSUPPORTED", `realm service knows systemd (Linux) and launchd (macOS), not ${platform}; run realm serve under your own supervisor`);
 }
 
-export function serviceFile(platform: ServicePlatform, userHome: string, env: NodeJS.ProcessEnv): string {
+export function serviceFile(platform: ServicePlatform, userHome: string, env: NodeJS.ProcessEnv, label: string = LAUNCHD_LABEL): string {
   return platform === "linux"
     ? join(env.XDG_CONFIG_HOME || join(userHome, ".config"), "systemd", "user", SYSTEMD_UNIT)
-    : join(userHome, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
+    : join(userHome, "Library", "LaunchAgents", `${label}.plist`);
 }
 
 /** One systemd word: quoted, with the specifier (`%`) and variable (`$`) characters it would expand
@@ -70,7 +80,7 @@ export function systemdUnit(s: ServiceSpec): string {
 
 const xml = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
-export function launchdPlist(s: ServiceSpec): string {
+export function launchdPlist(s: ServiceSpec, label: string = LAUNCHD_LABEL): string {
   const log = join(s.home, "logs", "service.log");
   const env: [string, string][] = [["REALM_SERVICE", "1"], ["PATH", s.path], ...(s.runAsNode ? [["ELECTRON_RUN_AS_NODE", "1"] as [string, string]] : [])];
   return [
@@ -78,7 +88,7 @@ export function launchdPlist(s: ServiceSpec): string {
     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
     '<plist version="1.0">',
     "<dict>",
-    `  <key>Label</key><string>${LAUNCHD_LABEL}</string>`,
+    `  <key>Label</key><string>${xml(label)}</string>`,
     "  <key>ProgramArguments</key>",
     "  <array>",
     ...s.argv.map((a) => `    <string>${xml(a)}</string>`),
@@ -107,7 +117,11 @@ export type ServiceDeps = {
   exec: Exec;
   writeFile: (path: string, text: string) => void;
   removeFile: (path: string) => boolean;
+  /** A file's text, or null when it is not there. */
+  readFile?: (path: string) => string | null;
   mkdir: (path: string) => void;
+  /** The launchd label, `launchdLabel` of the home; LAUNCHD_LABEL when absent. */
+  label?: string;
 };
 
 async function must(exec: Exec, command: string, args: string[]): Promise<void> {
@@ -143,7 +157,8 @@ async function enableLinger(exec: Exec, user: string): Promise<{ linger: "on" | 
 
 /** Writes the service file and starts it. Returns what was written, whether linger is on (Linux only), and any advice worth printing. */
 export async function installService(d: ServiceDeps, s: ServiceSpec): Promise<{ file: string; linger: "on" | "off" | null; advice: string | null }> {
-  const file = serviceFile(d.platform, d.userHome, d.env);
+  const label = d.label ?? LAUNCHD_LABEL;
+  const file = serviceFile(d.platform, d.userHome, d.env, label);
   d.mkdir(join(file, ".."));
   if (d.platform === "linux") {
     d.writeFile(file, systemdUnit(s));
@@ -157,32 +172,41 @@ export async function installService(d: ServiceDeps, s: ServiceSpec): Promise<{ 
     const { linger, advice } = await enableLinger(d.exec, user);
     return { file, linger, advice };
   }
+  // A login over SSH while nobody is logged in at the screen has no gui domain, and bootstrap into it
+  // fails with a code that says nothing of why.
+  const gui = await d.exec("launchctl", ["print", `gui/${d.uid}`]).catch(() => null);
+  if (gui?.code !== 0) {
+    const user = d.env.USER || d.env.LOGNAME || osUsername();
+    throw new CtlError("SERVICE", `Nobody is logged in at this Mac's screen, so its launchd agent cannot start. Log in at ${user}'s screen once, then try again.`);
+  }
   d.mkdir(join(s.home, "logs"));
-  d.writeFile(file, launchdPlist(s));
+  d.writeFile(file, launchdPlist(s, label));
   // Unloaded first, in case an older copy is running: bootstrap refuses a label that is loaded.
-  await d.exec("launchctl", ["bootout", `gui/${d.uid}/${LAUNCHD_LABEL}`]).catch(() => null);
+  await d.exec("launchctl", ["bootout", `gui/${d.uid}/${label}`]).catch(() => null);
   await must(d.exec, "launchctl", ["bootstrap", `gui/${d.uid}`, file]);
   return { file, linger: null, advice: `It starts when you log in. Its output goes to ${join(s.home, "logs", "service.log")}` };
 }
 
 export async function uninstallService(d: ServiceDeps): Promise<{ file: string; removed: boolean }> {
-  const file = serviceFile(d.platform, d.userHome, d.env);
+  const label = d.label ?? LAUNCHD_LABEL;
+  const file = serviceFile(d.platform, d.userHome, d.env, label);
   if (d.platform === "linux") {
     await d.exec("systemctl", ["--user", "disable", "--now", SYSTEMD_UNIT]).catch(() => null);
     const removed = d.removeFile(file);
     await d.exec("systemctl", ["--user", "daemon-reload"]).catch(() => null);
     return { file, removed };
   }
-  await d.exec("launchctl", ["bootout", `gui/${d.uid}/${LAUNCHD_LABEL}`]).catch(() => null);
+  await d.exec("launchctl", ["bootout", `gui/${d.uid}/${label}`]).catch(() => null);
   return { file, removed: d.removeFile(file) };
 }
 
 export async function serviceStatus(d: ServiceDeps): Promise<{ file: string; running: boolean }> {
-  const file = serviceFile(d.platform, d.userHome, d.env);
+  const label = d.label ?? LAUNCHD_LABEL;
+  const file = serviceFile(d.platform, d.userHome, d.env, label);
   if (d.platform === "linux") {
     const r = await d.exec("systemctl", ["--user", "is-active", SYSTEMD_UNIT]).catch(() => null);
     return { file, running: r?.stdout.trim() === "active" };
   }
-  const r = await d.exec("launchctl", ["print", `gui/${d.uid}/${LAUNCHD_LABEL}`]).catch(() => null);
+  const r = await d.exec("launchctl", ["print", `gui/${d.uid}/${label}`]).catch(() => null);
   return { file, running: r !== null && r.code === 0 && /\bstate = running\b/.test(r.stdout) };
 }

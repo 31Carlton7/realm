@@ -29,7 +29,8 @@ const signedOut: CloudStatus = {
   hosts: [],
   disconnectedAccounts: [],
   accounts: [],
-  defaultAccounts: { gcp: "cli", aws: "cli", blaxel: "cli" },
+  azure: null,
+  defaultAccounts: { gcp: "cli", aws: "cli", blaxel: "cli", azure: "cli" },
 };
 const blaxel = () => within(screen.getByRole("list", { name: "Blaxel" }));
 const ec2 = () => within(screen.getByRole("list", { name: "AWS" }));

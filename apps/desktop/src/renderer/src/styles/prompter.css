@@ -715,7 +715,7 @@
 
 /* The session status and target sit outside the message card. */
 .composer-dock[data-layout="lifted"] .composer-overstrip {
-  gap: var(--composer-gap);
+  gap: var(--sp-2);
   flex-wrap: wrap;
   margin: 0;
   padding: 0;
@@ -727,6 +727,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   height: 28px;
   padding: 0 12px;
   max-width: 100%;
@@ -747,6 +748,7 @@
 .composer-status-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .composer-status-time { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .composer-review {
+  flex: none;
   display: inline-flex;
   align-items: center;
   height: 22px;
@@ -761,6 +763,41 @@
   border-radius: var(--r-pill);
   corner-shape: round;
 }
+/* Folded tray trigger seated beside Review in the over-strip: inherits .composer-status height,
+   capsule geometry, ground, blur, and shadow, with a flat hover tint behind its content. */
+.prompter-stack-pill {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  gap: var(--sp-1-5);
+  padding: 0 10px 0 12px;
+  animation: rl-fade-in var(--dur-pop) var(--ease-fade);
+}
+.prompter-stack-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-local-background);
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--fill-2);
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.prompter-stack-pill:hover::before { opacity: 1; }
+.prompter-stack-pill:is([data-pressed], :active:focus-visible)::before {
+  background: var(--fill-3);
+  opacity: 1;
+  transition-duration: var(--dur-instant);
+}
+.prompter-stack-pill[data-leaving] {
+  pointer-events: none;
+  animation: rl-fade-out var(--dur-exit) var(--ease-fade) forwards;
+}
+.prompter-stack-pill .prompter-stack-part { gap: var(--sp-1-5); }
+.prompter-stack-pill .prompter-stack-rule { height: 12px; margin: 0 var(--sp-0-5); }
+.prompter-stack-pill .spinner { flex: none; color: var(--accent); }
+.prompter-stack-pill > .prompter-stack-chevron { flex: none; color: var(--ink-2); }
 
 .composer-dock[data-layout="lifted"] .composer-queue {
   margin: 0;
@@ -887,7 +924,7 @@
 }
 .composer-dock[data-layout="lifted"] :is(.composer-understrip .ghost-chip, .composer-bar .ghost-chip, .composer-bar .composer-attach):not([data-static], [aria-pressed="true"], [data-warning]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
   --fill: var(--fill-2);
-  color: var(--ink-2);
+  color: var(--understrip-ink, var(--ink-2));
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] :is(.composer-understrip, .composer-bar) .ghost-chip:focus-visible {
   outline: var(--outline-focus);
@@ -955,7 +992,7 @@
   font-size: var(--t-meta);
   line-height: var(--t-meta-line);
   font-weight: var(--t-weight-regular);
-  color: var(--ink-2);
+  color: var(--understrip-ink, var(--ink-2));
 }
 .composer-understrip .ghost-chip > svg { color: var(--understrip-icon, var(--ink-3)); }
 /* The chip centres the Apple's 12px box, but the mark stands on its foot: lift it onto This Mac's baseline. */
@@ -988,7 +1025,11 @@
   --composer-picture-fill: color-mix(in srgb, var(--canvas) 84%, transparent);
   --composer-picture-blur: blur(32px) saturate(1.15);
 }
-:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip {
+/* Classic's strip over a new session's picture is a capsule of the card's ground. The row under the
+   card (One row, under) is not: it stands on the picture with nothing behind it in every state, and its
+   chips keep only their own hover fill (the owner, 12-28: "no background on the bottom at all, no
+   matter the state"). */
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip:not([data-place="ground"]) {
   background: var(--composer-picture-fill);
   backdrop-filter: var(--composer-picture-blur);
 }
@@ -1001,12 +1042,12 @@
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
 /* Over a picture the strip is a capsule, so its chips are capsules seated one gap in from its ends,
    the gap they stand from its top and foot, and a chip lit at either end follows the strip's curve. */
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:not([data-place="ground"]) {
   --understrip-icon: var(--ink-2);
   border-radius: var(--r-pill);
   padding: 0 3px;
 }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip {
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:not([data-place="ground"]) .ghost-chip {
   border-radius: var(--r-pill);
   corner-shape: round;
 }
@@ -1133,6 +1174,21 @@
   box-shadow: var(--shadow-raised);
   border-radius: var(--r-lg) var(--r-lg) 0 0;
   corner-shape: var(--corner-lg);
+}
+/* Collapsed, the sheet collapses out of the layout so the compact pill sits at the normal gap over the card. */
+.composer-dock[data-layout="lifted"] .prompter-stack:not([data-open], [data-leaving]) {
+  height: 0;
+  margin: 0 16px calc(-1 * var(--composer-gap));
+  padding: 0 var(--sp-1-5);
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.composer-dock[data-layout="lifted"] .prompter-stack[data-open] {
   animation: rl-stack-in var(--dur-enter) var(--spring-smooth);
 }
 /* It rises from behind the card and sinks back the same way, faster. */
@@ -1142,6 +1198,16 @@
 }
 @keyframes rl-stack-in { from { translate: 0 calc(10px * var(--travel)); opacity: 0; } }
 @keyframes rl-stack-out { to { translate: 0 calc(8px * var(--travel)); opacity: 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer-dock[data-layout="lifted"] .prompter-stack[data-leaving] {
+    padding-block: 0;
+    margin-block-end: calc(-1 * var(--composer-gap));
+    transition: padding-block var(--dur-exit) var(--ease-fade), margin-block-end var(--dur-exit) var(--ease-fade);
+  }
+  .prompter-stack[data-leaving] .prompter-stack-top { overflow: clip; }
+  .prompter-stack[data-leaving] .prompter-stack-line { height: 0; transition: height var(--dur-exit) var(--ease-fade); }
+}
 
 /* The line is the one control that opens the sheet and folds it: folded, the whole of it; open, the
    whole head, at the same size and on the same corner. */
@@ -1248,9 +1314,26 @@
   transition: translate var(--dur-press) var(--ease-out), width var(--dur-press) var(--ease-out);
 }
 
-.prompter-stack-body { flex: 0 1 auto; min-height: 0; overflow: auto; margin-top: var(--sp-1); }
-/* A tab's list comes in on a fade; the one it replaces is simply gone. */
-.prompter-stack-panel:not([hidden]) { animation: rl-fade-in var(--dur-pop) var(--ease-fade); }
+/* Both lists stand in one cell, so the sheet is as tall as the taller and a switch of tab moves no edge
+   of it. Each list scrolls in its own box under the cap, the shorter one never into empty space. They
+   cross on one fade, one going exactly as fast as the other comes, so the sheet never dims between them,
+   however quickly the tabs are clicked back and forth. */
+.prompter-stack-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 0 1 auto; min-height: 0; margin-top: var(--sp-1); }
+/* A list that arrives or goes while the other is shown (sub-agents joining or all done) grows or folds
+   the sheet on the insert's timing rather than jumping it. */
+.prompter-stack-panel {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow: auto;
+  opacity: 0;
+  interpolate-size: allow-keywords;
+  transition: opacity var(--dur-swap) var(--ease-fade);
+  animation: rl-panel-in var(--dur-enter) var(--ease-out-strong);
+}
+.prompter-stack-panel[data-shown] { opacity: 1; }
+.prompter-stack-panel[data-leaving] { animation: rl-panel-out var(--dur-swap) var(--ease-fade) forwards; }
+@keyframes rl-panel-in { from { height: 0; } }
+@keyframes rl-panel-out { to { height: var(--fold-to, 0px); } }
 
 /* Rows stand on the sheet's own fill, with no fill of their own at rest, under the pointer or in a
    drag, and a hairline between one and the next (the owner, 12-21). */
@@ -1360,31 +1443,32 @@
   .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { display: none; }
   .prompter-stack-head { gap: var(--sp-1); }
   .prompter-stack-seg .seg-opt { gap: var(--sp-1); padding: 0 var(--sp-1-5); }
-  .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
-  /* "needs you" is what the line is for, so it stays whole and the words beside it give way first. */
-  .prompter-stack-line .prompter-stack-roll { flex: none; }
+  .prompter-stack-pill .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
+  /* "needs you" is what the pill is for, so it stays whole and the words beside it give way first. */
+  .prompter-stack-pill .prompter-stack-roll { flex: none; }
   /* A count and its word are two items on a line one row tall: where the word does not fit it wraps
-     below and is clipped whole, so the line never reads "8…". */
-  .prompter-stack-line .prompter-stack-agents b { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; height: var(--t-small-line); overflow: hidden; }
-  .prompter-stack-line .prompter-stack-agent-word { white-space: pre; }
+     below and is clipped whole, so the pill never reads "8…". */
+  .prompter-stack-pill .prompter-stack-agents b { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; height: var(--t-small-line); overflow: hidden; }
+  .prompter-stack-pill .prompter-stack-agent-word { white-space: pre; }
   /* Wrapped out of sight, the word still held its width in the count's box, a gap before the roll;
      PrompterStack takes it out once it wraps. */
-  .prompter-stack-line .prompter-stack-agents[data-word-hidden] .prompter-stack-agent-word { display: none; }
-  .prompter-stack-line { gap: var(--sp-1-5); }
-  .prompter-stack-line .prompter-stack-rule { margin: 0; }
+  .prompter-stack-pill .prompter-stack-agents[data-word-hidden] .prompter-stack-agent-word { display: none; }
+  .prompter-stack-pill { gap: var(--sp-1); }
+  .prompter-stack-pill .prompter-stack-rule { margin: 0; }
   /* The time and the two marks go before "needs you" would: the head drops its time at this width
      too, and the words already name both kinds. */
-  .prompter-stack-line .prompter-stack-time { display: none; }
-  .prompter-stack-line .prompter-stack-part > :is(svg, .spinner) { display: none; }
+  .prompter-stack-pill .prompter-stack-time { display: none; }
+  .prompter-stack-pill:has(.prompter-stack-rule) .prompter-stack-part > :is(svg, .spinner) { display: none; }
 }
 
 /* Reduce motion: nothing travels or grows, and what arrives or leaves still fades. */
 @media (prefers-reduced-motion: reduce) {
-  .composer-dock[data-layout="lifted"] .prompter-stack { animation: rl-fade-in var(--dur-enter) var(--ease-fade) both !important; }
+  .prompter-stack-pill { animation: rl-fade-in var(--dur-pop) var(--ease-fade) both !important; }
+  .prompter-stack-pill[data-leaving] { animation: rl-fade-out var(--dur-exit) var(--ease-fade) forwards !important; }
+  .composer-dock[data-layout="lifted"] .prompter-stack[data-open] { animation: rl-fade-in var(--dur-enter) var(--ease-fade) both !important; }
   .composer-dock[data-layout="lifted"] .prompter-stack[data-leaving] { animation: rl-fade-out var(--dur-exit) var(--ease-fade) forwards !important; }
   .prompter-stack[data-open] .prompter-stack-head,
   .prompter-stack[data-open] .prompter-stack-body,
-  .prompter-stack-panel:not([hidden]),
   .stack-agent-mark { animation: rl-fade-in var(--dur-pop) var(--ease-fade) both !important; }
 }
 
@@ -1429,19 +1513,27 @@
 .composer-host-note > .btn { flex: none; white-space: nowrap; }
 
 /* ── One row (Settings ▸ General ▸ Prompter layout) ─────────────────────
-   A choice beside Classic, which stays the default. The card's first row is the message alone: the "+", the
-   words, the mic and send, one line tall when empty. As the draft grows the card grows upward and the
-   "+", the mic and send stay on its last line, as Messages holds them. The second row is everything
-   that sets how the message runs, in one order: the model, the access and the mode it sets aside, the
-   computer and its checkout, and the context meter at the far end. It is the under-strip's quiet row
-   wherever it stands: inside the card under the words (`one-row`), with no rule between them since the
-   card holds none, or under the card on the pane's ground (`one-row-below`), where the strip was. */
+   One row, under is the default, with Classic and One row beside it. The card's first row is the
+   message alone: the "+", the words, the mic and send, one line tall when empty. As the draft grows
+   the card grows upward and the "+", the mic and send stay on its last line, as Messages holds them.
+   The second row is everything that sets how the message runs, in one order: the model, the access
+   and the mode it sets aside, the computer and its checkout, and the context meter at the far end. It
+   is the under-strip's quiet row wherever it stands: inside the card under the words (`one-row`), with
+   no rule between them since the card holds none, or under the card on the pane's ground
+   (`one-row-below`), where the strip was. */
+.composer-dock[data-prompter] {
+  --composer-line-pad: var(--sp-2);
+  --composer-line-gap: var(--sp-1);
+  --composer-input-pad: var(--sp-1-5);
+  --composer-plus-size: var(--h-sm);
+  --composer-gutter: calc(var(--composer-line-pad) + var(--composer-plus-size) + var(--composer-line-gap) + var(--composer-input-pad));
+}
 .composer-dock[data-prompter] .composer-line {
   align-items: flex-end;
   justify-content: flex-start;
-  gap: var(--sp-1);
+  gap: var(--composer-line-gap);
   min-height: 0;
-  padding: var(--sp-2);
+  padding: var(--composer-line-pad);
 }
 /* Each end is one control tall and centres its buttons, so the 28px "+" and mic and the 32px send
    share a centre line with the draft's line beside them. */
@@ -1450,7 +1542,15 @@
   height: var(--h-md);
   align-items: center;
 }
-.composer-dock[data-prompter] .composer-line .composer-opts .composer-attach { margin-inline-start: 0; }
+.composer-dock[data-prompter] .composer-line .composer-opts .composer-attach {
+  width: var(--composer-plus-size);
+  height: var(--composer-plus-size);
+  margin-inline-start: 0;
+}
+/* Attached media, tab cards, session refs, and notes share the text column's left edge past the "+" gutter. */
+.composer-dock[data-prompter] .composer > :is(.composer-attachments, .composer-refs, .composer-attach-note) {
+  padding-inline-start: var(--composer-gutter);
+}
 /* The text box is exactly a control tall on one line: its inset is what the line leaves of the send's
    height, so the first line's centre is the buttons' centre. The scroll fade keeps the same depth. */
 .composer-dock[data-prompter] .composer-line > .composer-editor {
@@ -1460,7 +1560,7 @@
   align-self: stretch;
 }
 .composer-dock[data-prompter] .composer-line :is(.composer-highlight, .composer-input, .composer-hint) {
-  padding: var(--composer-text-inset) var(--sp-1-5);
+  padding: var(--composer-text-inset) var(--composer-input-pad);
 }
 
 /* The second row runs the card's full width in both places, so the meter ends on the same line as
@@ -1507,9 +1607,10 @@
    send, two groups on one line. On a new session the checkout follows the computer until the first
    message, and as the row's unbounded name it shortens first; the model's name shortens after it. */
 .composer-dock[data-prompter="one-row-below"] .composer-settings > .understrip-end { flex: 0 1 auto; min-width: 0; gap: 2px; }
-/* Over a new session's picture the row is the strip's capsule, at the card's width; its chips keep the
-   row's own inset, so they still start under the "+" and the meter still ends under send. */
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter="one-row-below"] .composer-settings { padding: 0 var(--sp-2); }
+/* Over a picture the row has no ground of its own, so its words and glyphs hold by their ink alone: body
+   ink rather than the quiet one. On One light's Sky Canyon the quiet ink read 3.1:1 on average against
+   the new session's sky, and the ground's pole under 2:1 (prompter-under-default-live.mjs). */
+.session-pane:has(> .hero-backdrop) .composer-dock[data-prompter="one-row-below"] .composer-settings { --understrip-ink: var(--ink); --understrip-icon: var(--ink); }
 .composer-dock[data-prompter="one-row-below"] .composer-settings .understrip-end > .model-chip { flex: 0 1 auto; min-width: 0; }
 /* The level stays past Classic's 440px here, so the name keeps its tight join to the dot until the
    level leaves at 360px. */
