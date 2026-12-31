@@ -28,6 +28,8 @@
 export type DesktopNotificationInput = { id: string; title: string; body: string | null;
   /** The space the row is about, so a click opens it in the window showing that space. */
   spaceId?: string | null;
+  /** The session the row is about, so a click finds that session's own window when it has one. */
+  sessionId?: string | null;
   /** A plain permission the notification answers itself, with Allow and Deny (`answerable` on the
    *  feed's broadcast). Absent for everything else, which a click opens. */
   answer?: { sessionId: string; requestId: string } | null };
@@ -65,9 +67,9 @@ export class DesktopNotifier {
     respond?: (sessionId: string, requestId: string, decision: "allow" | "deny") => void;
     /** Bring Realm forward — a click on a toast is a request to be here — in the window showing the
      *  row's space, when one does. */
-    focusWindow: (spaceId: string | null) => void;
+    focusWindow: (spaceId: string | null, sessionId: string | null) => void;
     /** Hand the row id back to that window's renderer, which owns jumping to its target. */
-    activate: (id: string, spaceId: string | null) => void;
+    activate: (id: string, spaceId: string | null, sessionId: string | null) => void;
     setBadge: (count: number) => void;
   }) {}
 
@@ -88,7 +90,8 @@ export class DesktopNotifier {
     const n = this.d.create({ title: input.title, body: input.body ?? "",
       ...(answer ? { actions: NOTIFICATION_ANSWERS.map((a) => ({ type: "button" as const, text: a.text })) } : {}) });
     const spaceId = input.spaceId ?? null;
-    n.on("click", () => { this.d.focusWindow(spaceId); this.d.activate(input.id, spaceId); });
+    const sessionId = input.sessionId ?? null;
+    n.on("click", () => { this.d.focusWindow(spaceId, sessionId); this.d.activate(input.id, spaceId, sessionId); });
     // A button answers where the person is, without bringing Realm forward.
     if (answer) n.on("action", ({ actionIndex }) => {
       const picked = NOTIFICATION_ANSWERS[actionIndex];

@@ -16,6 +16,8 @@ interface Window {
     landSpaceId?: string;
     /** "quick-chat" in the quick chat panel's page; undefined in a Realm window. */
     surface?: string;
+    /** The session a session window holds alone, and its space; undefined in every other window. */
+    sessionWindow?: { sessionId: string; spaceId: string | null };
     /** The quick chat panel's meeting assistant: the menu bar's red mark while it listens, and the
      *  mark's Stop. Answered for the panel's own page only. */
     meetingAssistant?: {
@@ -53,6 +55,12 @@ interface Window {
       focusSpace(spaceId: string, sessionId?: string, by?: "agent"): Promise<boolean>;
       setSpace(spaceId: string | null): void;
       newWindow(): Promise<boolean>;
+      openSession?(sessionId: string, spaceId: string): Promise<boolean>;
+      focusSession?(sessionId: string): Promise<boolean>;
+      returnSession?(sessionId: string): Promise<void>;
+      sessionWindows?(): Promise<string[]>;
+      onSessionWindows?(cb: (sessionIds: string[]) => void): () => void;
+      setSessionTitle?(title: string): void;
       /** Once booted, at the next frame: the quick chat panel made ahead waits for it. */
       drawn(): void;
       /** Once booted: the agents' panes this window was opened for, told before it could hear them. */

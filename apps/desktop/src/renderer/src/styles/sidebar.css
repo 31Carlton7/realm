@@ -802,3 +802,8 @@ input.sb-space-name { flex: 1; }
 .item-delete[data-confirming] { background: var(--danger-fill); color: var(--on-danger); }
 .item[data-dragging] { opacity: .45; }
 .rename { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); outline: none; }
+/* A session window: one session with its bar and prompter, no rail and no sidebar. The frame starts
+   at the window's edge, and the session's bar starts after back and forward. */
+.app[data-session-window] { --rail-w: 0px; }
+.app[data-session-window] .panel[data-first-leaf]:not([data-tabbed]) > .panel-bar {
+  padding-left: calc(var(--lead-nav-end) - var(--frame-border)); }
