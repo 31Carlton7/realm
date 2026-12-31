@@ -297,6 +297,25 @@ describe("ComputerEdits", () => {
     expect(JSON.stringify(options)).not.toMatch(/s3cret|SANDBOX_DISABLE_PROCESS_LOGGING/);
   });
 
+  it("reads a sandbox's network as one fixed line, its proxy secrets by name and never by value, and refuses a change to it", async () => {
+    const { hosts, edits, blaxel } = setup();
+    const options = BlaxelSandboxOptionsSchema.parse({ network: { allowedDomains: ["*.example.com"],
+      routing: [{ destinations: ["api.example.com"], secrets: [{ name: "key-one", value: "pr0xy-v4lue" }] }] } });
+    const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: options });
+    const state = await edits.state(made.id);
+    expect(state.options.network).toBe("allows *.example.com; to api.example.com with secrets key-one");
+    expect(JSON.stringify(state)).not.toContain("pr0xy");
+    await expect(edits.edit(made.id, { options: { network: "" } })).rejects.toThrow("Network can only be chosen when");
+    await expect(edits.edit(made.id, { options: { displayName: "Other" } })).rejects.toThrow("Realm does not keep their values");
+    expect(blaxel.calls.filter((c) => c.startsWith("update"))).toEqual([]);
+  });
+
+  it("reads no network for a sandbox made before Realm offered one", async () => {
+    const { hosts, edits } = setup();
+    const made = await hosts.add("blaxel", null);
+    expect((await edits.state(made.id)).options.network).toBeNull();
+  });
+
   it("puts a sandbox's name in Blaxel and expiry into its Blaxel options, and grows its volume, with no restart to ask about", async () => {
     const { hosts, setups, blaxel, edits, askedBusy } = setup({ turn: true });
     const made = await hosts.add("blaxel", null);
@@ -328,22 +347,34 @@ describe("ComputerEdits", () => {
         const refused = edits.edit(made.id, { options });
         await expect(refused).rejects.toMatchObject(o.turn
           ? { code: "HOST_BUSY", message: expect.stringMatching(/A turn is running on realm-.*restarts it, so save again once the turn ends/) }
-          : { code: "HOST_UNREACHABLE", message: expect.stringMatching(/Try again once it answers, or change its .* while realm-.* is on standby/) });
+          : { code: "HOST_UNREACHABLE", message: expect.stringMatching(/cannot tell whether a turn is running there\. Try again once it answers\.$/) });
       }
       expect(blaxel.calls.some((c) => c.startsWith("update"))).toBe(false);
       expect(store.get(made.id)!.spec).toMatchObject({ size: DEFAULT_CLOUD_HOST_SPECS.blaxel.size });
     }
   });
 
-  it("changes a sandbox on standby without asking Realm there, and an unchanged variable list asks nothing", async () => {
+  it("asks Realm there before restarting a sandbox Blaxel says is on standby, and an unchanged variable list asks nothing", async () => {
     const { hosts, setups, blaxel, edits, askedBusy } = setup({ turn: true });
     const made = await hosts.add("blaxel", null, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, blaxel: { ...BlaxelSandboxOptionsSchema.parse({}), envs: [{ name: "TOKEN", value: "s3cret", secret: true }] } });
     setups.setState(made.id, "ready");
     await edits.edit(made.id, { options: { envs: [{ name: "TOKEN", secret: true }], displayName: "Web" } });
     expect(askedBusy).toEqual([]);
+    // Blaxel can still say standby seconds after a request woke the sandbox, so a turn may be running.
+    blaxel.idle(made.providerRef!);
+    const updates = blaxel.calls.filter((c) => c.startsWith("update")).length;
+    await expect(edits.edit(made.id, { options: { size: "16384" } })).rejects.toMatchObject({ code: "HOST_BUSY" });
+    expect(askedBusy).toEqual([made.id]);
+    expect(blaxel.calls.filter((c) => c.startsWith("update"))).toHaveLength(updates);
+  });
+
+  it("restarts a sandbox on standby once Realm there says no turn is running", async () => {
+    const { hosts, setups, blaxel, edits, askedBusy } = setup();
+    const made = await hosts.add("blaxel", null);
+    setups.setState(made.id, "ready");
     blaxel.idle(made.providerRef!);
     expect((await edits.edit(made.id, { options: { size: "16384" } })).options.size).toBe("16384");
-    expect(askedBusy).toEqual([]);
+    expect(askedBusy).toEqual([made.id]);
   });
 
   it("changes a sandbox's external id and record retention from Edit, and refuses its create-only options", async () => {

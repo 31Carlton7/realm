@@ -1,8 +1,9 @@
 import {
   BLAXEL_AUTO_REGION, BLAXEL_IDLE_CHOICES, BLAXEL_IMAGES, BLAXEL_KERNEL_GENERATION, BLAXEL_KERNEL_OPTIONS, BLAXEL_KERNEL_WORDS,
   BLAXEL_LOGGING_VARIABLE, BLAXEL_MAX_AGE_CHOICES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, BLAXEL_RETENTION_CHOICES,
-  BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelKernelProblem, blaxelMemoryWord, isRealmVariable,
-  type BlaxelKernelOption, type BlaxelSandboxOptions, type CloudHost, type CloudHostSpec,
+  BLAXEL_FIREWALL_RULESETS, BLAXEL_FIREWALL_WORDS, BlaxelNetworkSchema, BlaxelSandboxOptionsSchema, blaxelEstimate, blaxelHostsLeftOut,
+  blaxelKernelProblem, blaxelMemoryWord, blaxelNetworkProblem, isRealmVariable,
+  type BlaxelFirewallRuleset, type BlaxelKernelOption, type BlaxelNetwork, type BlaxelSandboxOptions, type CloudHost, type CloudHostSpec,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useState } from "react";
@@ -26,7 +27,25 @@ type Draft = {
   maxAge: string; idleDelete: string; deleteOn: string; standbyGrace: string; terminationGrace: string;
   externalId: string; retention: string; diskPercent: string; kernel: BlaxelKernelOption[];
   template: string; scratchGb: string; scratchPath: string;
+  vpc: string; subnet: string; egressGateway: string; egressMode: string;
+  allowed: string; forbidden: string; bypass: string; rules: Rule[]; firewall: BlaxelFirewallRuleset[];
 };
+
+/** A proxy routing rule as typed: where it applies, one header to add (`Name: value`), and one secret
+ *  the header can name as {{SECRET:name}}. */
+type Rule = { destinations: string; header: string; secretName: string; secretValue: string };
+
+const words = (list: readonly string[]) => list.join(", ");
+const listOf = (text: string) => text.split(",").map((p) => p.trim()).filter(Boolean);
+
+/** A typed rule as Blaxel takes it, or null when every field is empty. A value with no name keeps its
+ *  empty name, for the schema to refuse. */
+function ruleOf(r: Rule): BlaxelNetwork["routing"][number] | null {
+  if (!r.destinations.trim() && !r.header.trim() && !r.secretName.trim() && !r.secretValue) return null;
+  const colon = r.header.indexOf(":");
+  const headers = r.header.trim() === "" ? {} : colon < 0 ? { [r.header.trim()]: "" } : { [r.header.slice(0, colon).trim()]: r.header.slice(colon + 1).trim() };
+  return { destinations: listOf(r.destinations), headers, body: {}, secrets: r.secretName.trim() || r.secretValue ? [{ name: r.secretName.trim(), value: r.secretValue }] : [] };
+}
 
 function draftOf(spec: CloudHostSpec): Draft {
   const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
@@ -44,6 +63,13 @@ function draftOf(spec: CloudHostSpec): Draft {
     externalId: o.externalId ?? "", retention: o.terminatedRetention ?? "",
     diskPercent: o.diskPercent === null ? DISK_PERCENT_DEFAULT : String(o.diskPercent), kernel: o.kernel,
     template: o.volumeTemplate ?? "", scratchGb: o.scratchGb === null ? "" : String(o.scratchGb), scratchPath: o.scratchPath ?? SCRATCH_PATH,
+    vpc: o.network.vpc ?? "", subnet: o.network.subnet ?? "", egressGateway: o.network.egressGateway ?? "", egressMode: o.network.egressMode ?? "",
+    allowed: words(o.network.allowedDomains), forbidden: words(o.network.forbiddenDomains), bypass: words(o.network.bypass),
+    rules: o.network.routing.map((r) => {
+      const [name, value] = Object.entries(r.headers)[0] ?? [];
+      return { destinations: words(r.destinations), header: name === undefined ? "" : `${name}: ${value}`, secretName: r.secrets[0]?.name ?? "", secretValue: r.secrets[0]?.value ?? "" };
+    }),
+    firewall: o.network.firewall,
   };
 }
 
@@ -76,17 +102,27 @@ export function specOf(base: CloudHostSpec, d: Draft): { spec: CloudHostSpec } |
     volumeTemplate: d.template.trim() || null,
     scratchGb: d.scratchGb.trim() === "" ? null : Number(d.scratchGb),
     scratchPath: d.scratchGb.trim() === "" ? null : d.scratchPath.trim(),
+    network: networkOf(d),
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
     const where = {
       image: "Image", displayName: "Name in Blaxel", ports: "Port", envs: "Variable", standbyGraceSeconds: "Standby grace",
       terminationGraceSeconds: "Termination grace", externalId: "External id", diskPercent: "Memory for files",
-      volumeTemplate: "Volume template", scratchGb: "Scratch disk", scratchPath: "Scratch disk path",
+      volumeTemplate: "Volume template", scratchGb: "Scratch disk", scratchPath: "Scratch disk path", network: "Network",
     }[String(issue.path[0])];
     return { problem: issue.code === "custom" ? `${issue.message}.` : `${where ?? "A field"}: ${issue.message}.` };
   }
   return { spec: { ...base, region: d.region, size: d.memory, diskGb: volumeGb, blaxel: parsed.data } };
+}
+
+/** The draft's network as the schema takes it, every empty field at its default. */
+function networkOf(d: Draft) {
+  return {
+    vpc: d.vpc.trim() || null, subnet: d.subnet.trim() || null, egressGateway: d.egressGateway.trim() || null, egressMode: d.egressMode || null,
+    allowedDomains: listOf(d.allowed), forbiddenDomains: listOf(d.forbidden), bypass: listOf(d.bypass),
+    routing: d.rules.map(ruleOf).filter((r) => r !== null), firewall: d.firewall,
+  };
 }
 
 function localDate(d: Date): string {
@@ -130,6 +166,14 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
   const made = host !== undefined;
   const expiring = d.maxAge !== "" || d.idleDelete !== "" || d.deleteOn !== "";
   const kernelProblem = blaxelKernelProblem(d.kernel);
+  const network = BlaxelNetworkSchema.safeParse(networkOf(d));
+  const networkProblem = network.success ? blaxelNetworkProblem(network.data, d.kernel, d.diskPercent.trim() === DISK_PERCENT_DEFAULT ? null : Number(d.diskPercent)) : null;
+  const leftOut = blaxelHostsLeftOut(listOf(d.allowed));
+  const setRule = (i: number, patch: Partial<Rule>) => set({ rules: d.rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const text = (label: string, value: string, placeholder: string, title: string, onChange: (v: string) => void) => (
+    <label className="field"><span>{label}</span>
+      <input aria-label={label} value={value} placeholder={placeholder} title={title} spellCheck={false} onChange={(e) => onChange(e.target.value)} /></label>
+  );
   const grace = (label: string, value: string, title: string, onChange: (v: string) => void) => (
     <label className="field"><span>{label}</span>
       <input type="number" aria-label={label} min={0} step={1} value={value} title={title} onChange={(e) => onChange(e.target.value)} /></label>
@@ -289,12 +333,69 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
                     )}
                   </div>
                 </div>
+                <div className="field" role="group" aria-label="Network"><span>Network</span>
+                  <div className="form">
+                    {text("VPC", d.vpc, "default", "A VPC in your workspace. Blaxel uses its default VPC when this is empty.", (vpc) => set({ vpc }))}
+                    {text("Subnet", d.subnet, "default", "A subnet of that VPC. Blaxel uses the default subnet when this is empty.", (subnet) => set({ subnet }))}
+                    {text("Egress gateway", d.egressGateway, "None", "A gateway in your workspace's default VPC, for a dedicated outbound IP. Blaxel offers these in private preview.",
+                      (egressGateway) => set({ egressGateway }))}
+                    <label className="field"><span>Egress mode</span>
+                      <select aria-label="Egress mode" value={d.egressMode} onChange={(e) => set({ egressMode: e.target.value })}>
+                        <option value="">Shared</option>
+                        <option value="dedicated">Dedicated</option>
+                      </select>
+                    </label>
+                    {text("Allowed domains", d.allowed, "Every domain", "Only these domains can be reached, through Blaxel's proxy. Separate them with commas; *.example.com covers its subdomains.",
+                      (allowed) => set({ allowed }))}
+                    {text("Forbidden domains", d.forbidden, "None", "These domains cannot be reached. Separate them with commas.", (forbidden) => set({ forbidden }))}
+                    {text("Skip the proxy for", d.bypass, "None", "Domains reached directly, not through the proxy. Separate them with commas.", (bypass) => set({ bypass }))}
+                  </div>
+                  {leftOut.length > 0 && (
+                    <p className="blaxel-note" role="status">
+                      The allowed domains leave out {words(leftOut)}, which Realm and its agents use. Without them setup is slower, and agents may not work.
+                    </p>
+                  )}
+                  {d.rules.map((r, i) => (
+                    <div key={i} className="form" role="group" aria-label={`Proxy rule ${i + 1}`}>
+                      <div className="blaxel-pair">
+                        <input aria-label={`Proxy rule ${i + 1} domains`} value={r.destinations} placeholder="api.example.com" spellCheck={false}
+                          onChange={(e) => setRule(i, { destinations: e.target.value })} />
+                        <input aria-label={`Proxy rule ${i + 1} header`} value={r.header} placeholder="Authorization: Bearer {{SECRET:key}}" spellCheck={false}
+                          onChange={(e) => setRule(i, { header: e.target.value })} />
+                      </div>
+                      <div className="blaxel-pair">
+                        <input aria-label={`Proxy rule ${i + 1} secret name`} value={r.secretName} placeholder="Secret name" spellCheck={false}
+                          onChange={(e) => setRule(i, { secretName: e.target.value })} />
+                        <input aria-label={`Proxy rule ${i + 1} secret value`} type="password" value={r.secretValue} placeholder="Secret value" spellCheck={false}
+                          onChange={(e) => setRule(i, { secretValue: e.target.value })} />
+                        <button type="button" className="icon-btn" aria-label={`Remove proxy rule ${i + 1}`} title="Remove"
+                          onClick={() => set({ rules: d.rules.filter((_, j) => j !== i) })}><Icon name="close" size={12} /></button>
+                      </div>
+                    </div>
+                  ))}
+                  <button type="button" className="profile-add-link"
+                    onClick={() => set({ rules: [...d.rules, { destinations: "", header: "", secretName: "", secretValue: "" }] })}>Add a proxy rule</button>
+                  {d.rules.length > 0 && (
+                    <p className="blaxel-note">{"Realm keeps a rule's domains and header as typed. Put a key in the secret, and name it in the header as {{SECRET:name}}."}</p>
+                  )}
+                  {d.rules.some((r) => r.secretName.trim() !== "") && (
+                    <p className="blaxel-note">Secret values go to Blaxel when the sandbox is made. Realm keeps only the names, so a sandbox with secrets cannot be changed in Edit, only grown.</p>
+                  )}
+                  {BLAXEL_FIREWALL_RULESETS.map((f) => (
+                    <label key={f} className="blaxel-secret">
+                      <input type="checkbox" className="checkbox" checked={d.firewall.includes(f)} aria-invalid={networkProblem !== null && d.firewall.includes(f) || undefined}
+                        onChange={(e) => set({ firewall: e.target.checked ? [...d.firewall, f] : d.firewall.filter((x) => x !== f) })} />
+                      Firewall: {BLAXEL_FIREWALL_WORDS[f].toLowerCase()} · Mark 3.0 only
+                    </label>
+                  ))}
+                  {networkProblem && <p className="blaxel-note" role="alert" data-tone="danger">{networkProblem}</p>}
+                </div>
               </div>
             </details>
           </>
         )}
         {"problem" in result
-          ? result.problem !== kernelProblem && <p className="blaxel-note" role="alert" data-tone="danger">{result.problem}</p>
+          ? result.problem !== kernelProblem && result.problem !== networkProblem && <p className="blaxel-note" role="alert" data-tone="danger">{result.problem}</p>
           : estimate && <p className="confirm-body">About {usd(estimate.runningPerHour)} an hour while busy. Paused, about {usd(estimate.pausedPerMonth)} a month until you remove it. Realm can't run sessions on it yet.</p>}
       </div>
     </Sheet>

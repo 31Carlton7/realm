@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it, vi } from "vitest";
+import type { CtlError } from "../ctl/errors";
 import { BLAXEL_HOME, BLAXEL_REALM_PORT, BlaxelProvider, PROCESS_LOGGING_OFF, blaxelAuth, blaxelWorkspace, onBlaxelLifecycle, SandboxApi, standbyReady, type Bl } from "./blaxel";
 
 type Call = { method: string; url: string; headers: Record<string, string>; body: unknown };
@@ -19,6 +20,7 @@ function fakeBlaxel(answers: Record<string, unknown>) {
     if (!(key in answers)) throw new Error(`unexpected ${key}`);
     let a = answers[key];
     if (typeof a === "function") a = a();
+    if (a instanceof Response) return a;
     if (typeof a === "number") return new Response(a === 404 ? "not found" : "", { status: a });
     return new Response(a === undefined ? "" : JSON.stringify(a), { status: 200 });
   }) as typeof fetch;
@@ -31,6 +33,16 @@ const SANDBOX = { metadata: { name: "realm-h1", url: "https://sbx-realm-h1.us-pd
 const holding = (...envs: { name: string; value?: string; secret?: boolean }[]) => ({ ...SANDBOX, spec: { ...SANDBOX.spec, runtime: { envs } } });
 const PREVIEW_URL = "https://abc.us-pdx-1.preview.bl.run";
 const noWait = async () => {};
+/** A real sandbox read on standby and right after a dial (Dec 29 2026), the fields Realm reads. */
+const ASLEEP = { ...SANDBOX, metadata: { ...SANDBOX.metadata, labels: { "made-by": "realm" } }, spec: { ...SANDBOX.spec, runtime: { memory: 4096 } }, status: "DEPLOYED", state: "STANDBY", lastUsedAt: "2026-12-29T16:09:31.000Z" };
+const AWAKE = { ...ASLEEP, state: "RUNNING", lastUsedAt: "2026-12-29T16:09:42.000Z" };
+/** Blaxel's answer to a volume over the plan's limit, as recorded (Dec 29 2026, host and ids left out). */
+const OVER_LIMIT = {
+  action: "Change the request to fit the limit named in the message and resend.", code: "REQUEST_EXCEEDS_LIMIT", dispatch_state: "not_dispatched",
+  error: "Volume size 10240MB exceeds maximum allowed size", error_code: "REQUEST_EXCEEDS_LIMIT", message: "Volume size 10240MB exceeds maximum allowed size",
+  retryable: false, status: 400, status_code: 400,
+};
+const answering = (status: number, answer: unknown, headers: Record<string, string> = {}) => () => new Response(JSON.stringify(answer), { status, headers });
 
 describe("reading the Blaxel sign-in", () => {
   it("takes BL_API_KEY and BL_WORKSPACE when both are set, and asks bl nothing", async () => {
@@ -75,12 +87,12 @@ describe("BlaxelProvider", () => {
     const made = await new BlaxelProvider(signedIn, b.http).create("realm-h1", SPEC);
     expect(made).toEqual({ providerRef: "realm-h1", endpoint: { kind: "preview", url: PREVIEW_URL } });
     expect(b.said()).toEqual(["POST /volumes", "POST /sandboxes", "POST /sandboxes/realm-h1/previews"]);
-    expect(b.calls[0]!.body).toEqual({ metadata: { name: "realm-h1-home", labels: { "made-by": "realm" } }, spec: { size: 50 * 1024, region: "us-pdx-1" } });
+    expect(b.calls[0]!.body).toEqual({ metadata: { name: "realm-h1-home", labels: { "made-by": "realm" } }, spec: { size: 8 * 1024, region: "us-pdx-1" } });
     expect(b.calls[1]!.body).toMatchObject({
       metadata: { name: "realm-h1", labels: { "made-by": "realm" } },
       spec: {
         region: "us-pdx-1",
-        runtime: { memory: 8192, ports: [{ target: BLAXEL_REALM_PORT, protocol: "HTTP" }] },
+        runtime: { image: "blaxel/ts-app:latest", memory: 8192, ports: [{ target: BLAXEL_REALM_PORT, protocol: "HTTP" }] },
         volumes: [{ name: "realm-h1-home", mountPath: BLAXEL_HOME, readOnly: false }],
       },
     });
@@ -192,7 +204,7 @@ describe("BlaxelProvider", () => {
       spec: {
         region: "us-pdx-1",
         runtime: {
-          image: "blaxel/base-image:latest", memory: 4096, generation: "mk3", standbyGracePeriodSeconds: 5,
+          image: "blaxel/ts-app:latest", memory: 4096, generation: "mk3", standbyGracePeriodSeconds: 5,
           ports: [{ name: "realm", target: BLAXEL_REALM_PORT, protocol: "HTTP" }, { name: "port-3000", target: 3000, protocol: "HTTP" }],
         },
         lifecycle: { expirationPolicies: [{ type: "ttl-idle", value: "1h", action: "delete" }] },
@@ -294,6 +306,15 @@ describe("BlaxelProvider", () => {
     ["memory for files", { diskPercent: 50 }, (b) => b.spec.runtime.diskPercent, 50],
     ["kernel", { kernel: ["iptables", "tun"] }, (b) => b.spec.runtime.extraArgs, { iptables: "enabled", tun: "enabled" }],
     ["scratch disk", { scratchGb: 20, scratchPath: "/scratch" }, (b) => b.spec.volumes[1], { name: "scratch", mountPath: "/scratch", type: "ephemeral", sizeMb: 20 * 1024 }],
+    ["VPC", { network: { vpc: "vpc-a" } }, (b) => b.spec.vpc, "vpc-a"],
+    ["subnet", { network: { subnet: "sub-a" } }, (b) => b.spec.network?.subnet, "sub-a"],
+    ["egress gateway", { network: { egressGateway: "gw-a", egressMode: "dedicated" } }, (b) => b.spec.network?.egress, { gateway: "gw-a", mode: "dedicated" }],
+    ["allowlist", { network: { allowedDomains: ["*.example.com"] } }, (b) => b.spec.network?.proxy?.allowedDomains, ["*.example.com"]],
+    ["denylist", { network: { forbiddenDomains: ["bad.example.org"] } }, (b) => b.spec.network?.proxy?.forbiddenDomains, ["bad.example.org"]],
+    ["proxy bypass", { network: { bypass: ["*.s3.example.com"] } }, (b) => b.spec.network?.proxy?.bypass, ["*.s3.example.com"]],
+    ["proxy routing", { network: { routing: [{ destinations: ["api.example.com"], headers: { "X-Team": "one" }, body: { team: "one" } }] } },
+      (b) => b.spec.network?.proxy?.routing, [{ destinations: ["api.example.com"], headers: { "X-Team": "one" }, body: { team: "one" } }]],
+    ["firewall", { network: { firewall: ["proxy"] } }, (b) => b.spec.network?.firewall, { rulesets: ["proxy"] }],
   ];
 
   it.each(OPTIONS)("sends the %s at create and again unchanged in a PUT", async (_what, option, at, expected) => {
@@ -321,11 +342,40 @@ describe("BlaxelProvider", () => {
     });
   });
 
+  const WITH_SECRET = { network: { routing: [{ destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, secrets: [{ name: "key-one", value: "s3cr3t-v4lue" }] }] } };
+
+  it("sends a proxy secret's value at create, the one time Realm has it", async () => {
+    const made = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } } });
+    await new BlaxelProvider(signedIn, made.http).create("realm-h1", { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse(WITH_SECRET) });
+    expect((made.calls[1]!.body as { spec: { network: unknown } }).spec.network).toEqual({ proxy: { routing: [{
+      destinations: ["api.example.com"], headers: { Authorization: "Bearer {{SECRET:key-one}}" }, secrets: { "key-one": "s3cr3t-v4lue" } }] } });
+  });
+
+  it("refuses a proxy secret with no value before asking Blaxel anything", async () => {
+    const b = fakeBlaxel({});
+    const spec = { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse({ network: { routing: [{ destinations: ["api.example.com"], secrets: [{ name: "key-one" }] }] } }) };
+    await expect(new BlaxelProvider(signedIn, b.http).create("realm-h1", spec)).rejects.toThrow("The proxy secret key-one needs a value");
+    expect(b.calls).toEqual([]);
+  });
+
+  it("leaves Blaxel's answer, and so the secret, out of a refused create", async () => {
+    const echoing = (async (url: string, init: RequestInit) => (String(url).endsWith("/sandboxes") ? new Response(`bad ${init.body as string}`, { status: 400 }) : Response.json({}))) as unknown as typeof fetch;
+    const failed = await new BlaxelProvider(signedIn, echoing).create("realm-h1", { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse(WITH_SECRET) }).catch((e: Error) => e);
+    expect(String((failed as Error).message)).not.toContain("s3cr3t");
+  });
+
+  it("changes nothing on a sandbox with proxy secrets, since a PUT replaces the network whose secrets Realm does not keep", async () => {
+    const kept = { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse({ network: { routing: [{ destinations: ["api.example.com"], secrets: [{ name: "key-one" }] }] } }) };
+    const b = fakeBlaxel({});
+    await expect(new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...kept, size: "4096" }, kept)).rejects.toThrow("Realm does not keep their values");
+    expect(b.calls).toEqual([]);
+  });
+
   it("makes the volume from a template, and grows it with the template still in its spec", async () => {
     const spec = { ...SPEC, blaxel: BlaxelSandboxOptionsSchema.parse({ volumeTemplate: "tools:3" }) };
     const made = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } } });
     await new BlaxelProvider(signedIn, made.http).create("realm-h1", spec);
-    expect(made.calls[0]!.body).toEqual({ metadata: { name: "realm-h1-home", labels: { "made-by": "realm" } }, spec: { size: 50 * 1024, region: "us-pdx-1", template: "tools:3" } });
+    expect(made.calls[0]!.body).toEqual({ metadata: { name: "realm-h1-home", labels: { "made-by": "realm" } }, spec: { size: 8 * 1024, region: "us-pdx-1", template: "tools:3" } });
     const grown = fakeBlaxel({ "PUT /volumes/realm-h1-home": {} });
     await new BlaxelProvider(signedIn, grown.http).growDisk("realm-h1", { ...spec, diskGb: 80 });
     expect(grown.calls[0]!.body).toEqual({ metadata: { name: "realm-h1-home", labels: { "made-by": "realm" } }, spec: { size: 80 * 1024, region: "us-pdx-1", template: "tools:3" } });
@@ -459,9 +509,13 @@ describe("BlaxelProvider", () => {
   });
 
   it("reads the sandbox's status, standby as paused, and null once Blaxel has no such sandbox", async () => {
-    const status = (s: string) => new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": { ...SANDBOX, status: s } }).http).state("realm-h1");
+    const status = (s: string, state?: string) => new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": { ...SANDBOX, status: s, state } }).http).state("realm-h1");
     expect(await status("DEPLOYED")).toBe("running");
     expect(await status("STANDBY")).toBe("paused");
+    // How a real sandbox answers on standby and awake (Dec 29 2026): `status` stays DEPLOYED.
+    expect(await status(ASLEEP.status, ASLEEP.state)).toBe("paused");
+    expect(await status(AWAKE.status, AWAKE.state)).toBe("running");
+    expect(await status("DEPLOYING", "STANDBY")).toBe("creating");
     expect(await status("DEPLOYING")).toBe("creating");
     expect(await status("FAILED")).toBe("failed");
     expect(await status("SOMETHING-NEW")).toBe("unknown");
@@ -525,9 +579,100 @@ describe("BlaxelProvider", () => {
 
   it("prices compute by memory per active second, and a paused host by its volume and snapshot", () => {
     const p = new BlaxelProvider(signedIn, fakeBlaxel({}).http);
-    expect(p.estimate(SPEC)).toMatchObject({ runningPerHour: 0.3312, pausedPerMonth: 7.6 });
+    expect(p.estimate(SPEC)).toMatchObject({ runningPerHour: 0.3312, pausedPerMonth: 2.56 });
     expect(p.estimate({ ...SPEC, size: "4096" }).runningPerHour).toBe(0.1656);
     expect(() => p.estimate({ ...SPEC, size: "large" })).toThrow(/memory size in MB/);
+  });
+
+  it("says in plain words that the plan does not allow a volume that size, and makes nothing else", async () => {
+    const b = fakeBlaxel({ "POST /volumes": answering(400, OVER_LIMIT) });
+    const failed = await new BlaxelProvider(signedIn, b.http).create("realm-h1", { ...SPEC, diskGb: 10 }).catch((e: CtlError) => e);
+    expect(failed).toMatchObject({ code: "CLOUD_OVER_LIMIT" });
+    expect((failed as Error).message).toBe("Blaxel's plan does not allow a volume that size (Blaxel says: Volume size 10240MB exceeds maximum allowed size). Pick a smaller volume, or raise the plan's limit in Blaxel.");
+    expect(b.said()).toEqual(["POST /volumes"]);
+  });
+
+  it("says the same when a volume cannot grow past the plan's limit, and passes any other refusal on", async () => {
+    const over = fakeBlaxel({ "PUT /volumes/realm-h1-home": answering(400, { ...OVER_LIMIT, message: "Volume size 9216MB exceeds maximum allowed size" }) });
+    await expect(new BlaxelProvider(signedIn, over.http).growDisk("realm-h1", { ...SPEC, diskGb: 9 }))
+      .rejects.toThrow(/^Blaxel's plan does not allow a volume that size \(Blaxel says: Volume size 9216MB exceeds/);
+    const other = fakeBlaxel({ "PUT /volumes/realm-h1-home": answering(400, { code: "BAD_REQUEST", message: "nope" }) });
+    await expect(new BlaxelProvider(signedIn, other.http).growDisk("realm-h1", SPEC)).rejects.toMatchObject({ code: "CLOUD_PROVIDER_FAILED" });
+  });
+
+  it("finds a sandbox of that name only when Realm made it, with its preview and its state", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": ASLEEP, "GET /sandboxes/realm-h1/previews/realm": { spec: { url: PREVIEW_URL } } });
+    expect(await new BlaxelProvider(signedIn, b.http).findByName("realm-h1")).toEqual({ providerRef: "realm-h1", endpoint: { kind: "preview", url: PREVIEW_URL }, state: "paused" });
+    const theirs = fakeBlaxel({ "GET /sandboxes/realm-h1": { ...ASLEEP, metadata: { ...ASLEEP.metadata, labels: { team: "web" } } } });
+    expect(await new BlaxelProvider(signedIn, theirs.http).findByName("realm-h1")).toBeNull();
+    expect(theirs.said()).toEqual(["GET /sandboxes/realm-h1"]);
+    for (const none of [404, { ...ASLEEP, status: "TERMINATED" }]) {
+      expect(await new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": none }).http).findByName("realm-h1")).toBeNull();
+    }
+  });
+
+  it("throws when the lookup fails, so a sandbox that bills is never taken for none", async () => {
+    for (const status of [401, 500]) {
+      await expect(new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": status }).http).findByName("realm-h1")).rejects.toThrow(new RegExp(String(status)));
+    }
+  });
+
+  it("lists Realm's sandboxes and each of its volumes whose sandbox is gone, and nothing of the person's own", async () => {
+    const volume = (name: string, attachedTo = "") => ({ metadata: { name }, spec: { region: "us-pdx-1", size: 8 }, state: { attachedTo } });
+    const b = fakeBlaxel({
+      "GET /sandboxes": [ASLEEP, { ...AWAKE, metadata: { name: "mine", labels: { team: "web" } } }, { ...AWAKE, metadata: { name: "realm-old", labels: { "made-by": "realm" } }, status: "TERMINATED" }],
+      "GET /volumes": [volume("realm-h1-home", "sandbox:realm-h1"), volume("realm-h2-home"), volume("realm-old-home"), volume("theirs-home"), volume("data"), volume("realm-h3-home")],
+      "GET /volumes/realm-h2-home": { metadata: { name: "realm-h2-home", labels: { "made-by": "realm" } }, spec: { size: 8192 } },
+      "GET /volumes/realm-old-home": { metadata: { name: "realm-old-home", labels: { "made-by": "realm" } }, spec: { size: 8192 } },
+      "GET /volumes/theirs-home": { metadata: { name: "theirs-home", labels: {} }, spec: { size: 8192 } },
+      "GET /volumes/data": { metadata: { name: "data" }, spec: { size: 8192 } },
+      "GET /volumes/realm-h3-home": 404,
+    });
+    expect(await new BlaxelProvider(signedIn, b.http).listMade()).toEqual([
+      { kind: "machine", name: "realm-h1", ref: "realm-h1", of: null, perHour: 0.1656, perMonth: null, consoleUrl: null },
+      { kind: "volume", name: "realm-h2-home", ref: "realm-h2-home", of: "realm-h2", perHour: null, perMonth: 0.96, consoleUrl: null },
+      { kind: "volume", name: "realm-old-home", ref: "realm-old-home", of: "realm-old", perHour: null, perMonth: 0.96, consoleUrl: null },
+    ]);
+    expect(b.said()).not.toContain("GET /volumes/realm-h1-home");
+  });
+
+  it("does not list a volume whose sandbox is still there though Blaxel says it is not attached", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes": [ASLEEP], "GET /volumes": [{ metadata: { name: "realm-h1-home" }, state: { attachedTo: "" } }] });
+    expect(await new BlaxelProvider(signedIn, b.http).listMade()).toEqual([expect.objectContaining({ kind: "machine", name: "realm-h1" })]);
+    expect(b.said()).not.toContain("GET /volumes/realm-h1-home");
+  });
+
+  it("follows a list Blaxel answers in pages", async () => {
+    const b = fakeBlaxel({
+      "GET /sandboxes": { data: [ASLEEP], meta: { hasMore: true, nextCursor: "c/2" } },
+      "GET /sandboxes?cursor=c%2F2": { data: [{ ...AWAKE, metadata: { name: "realm-h2", labels: { "made-by": "realm" } } }], meta: { hasMore: false, nextCursor: "" } },
+      "GET /volumes": { data: [], meta: { hasMore: false } },
+    });
+    expect((await new BlaxelProvider(signedIn, b.http).listMade()).map((m) => m.name)).toEqual(["realm-h1", "realm-h2"]);
+  });
+
+  it("throws rather than listing less when a list cannot be read", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes": [ASLEEP], "GET /volumes": 500 });
+    await expect(new BlaxelProvider(signedIn, b.http).listMade()).rejects.toThrow(/500/);
+  });
+
+  it("refuses a redirect without following it or saying where it pointed", async () => {
+    const asked: RequestInit[] = [];
+    const http = (async (_url: string, init: RequestInit) => {
+      asked.push(init);
+      return new Response("", { status: 307, headers: { location: "https://elsewhere.example/v0/sandboxes/realm-h1" } });
+    }) as unknown as typeof fetch;
+    const failed = await new BlaxelProvider(signedIn, http).update("realm-h1", { ...SPEC, blaxel: { ...BlaxelSandboxOptionsSchema.parse({}), envs: [{ name: "NEW", value: "n3w", secret: true }] } }, SPEC)
+      .catch((e: Error) => e);
+    expect((failed as Error).message).toBe("Blaxel answered GET /sandboxes/realm-h1 with a redirect (307), which Realm does not follow");
+    expect(asked.every((init) => init.redirect === "manual")).toBe(true);
+    expect((failed as Error).message).not.toContain("elsewhere");
+  });
+
+  it("does not repeat an answer that is not JSON, which could hold a variable's value", async () => {
+    const http = (async () => new Response("B7_ONE=one-real-1 <html>", { status: 200 })) as unknown as typeof fetch;
+    const failed = await new BlaxelProvider(signedIn, http).state("realm-h1").catch((e: Error) => e);
+    expect((failed as Error).message).toBe("Blaxel answered GET /sandboxes/realm-h1 with something that is not JSON");
   });
 });
 
