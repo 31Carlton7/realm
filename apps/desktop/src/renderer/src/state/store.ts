@@ -41,6 +41,7 @@ import { libraryRemoveNotice, libraryRestoreNotice } from "./library-remove";
 import { forgetThumbnails } from "../components/use-thumbnail";
 import { closeIntent } from "./close-intent";
 import { teammatesSlice, type TeammatesApi, type TeammatesSlice } from "./teammates-slice";
+import { notebooksSlice, type NotebooksApi, type NotebooksSlice } from "./notebooks-slice";
 import { panelPlace, splitRefusal } from "./view-room";
 import type { LibraryAddInput, LibraryAddResult, LibraryRemoveInput, LibraryRemoveResult, LibraryRestoreInput, LibraryRestoreResult } from "@realm/contracts";
 import { getMachineHub } from "../panes/machine/machine-hub";
@@ -188,7 +189,7 @@ export type ShareResult = { ok: true; profileName: string } | { ok: false; error
 
 /** Everything the store needs from the outside world: realm-server RPC plus what main provides over
  *  the preload bridge. Tests substitute a fake. */
-export type Api = TeammatesApi & {
+export type Api = TeammatesApi & NotebooksApi & {
   listProfiles(): Promise<Profile[]>;
   /** Icon/color left out are the server's defaults (`user` / grey) — the New space sheet's inline
    *  add asks only for a name; the New profile sheet asks for all three. */
@@ -1257,7 +1258,7 @@ export type Sheet =
   /** New teammate in a space, or — with `id` — the same sheet editing that one (TeammateSheet.tsx). */
   | { kind: "teammate"; spaceId: string; id?: string };
 
-export type AppState = TeammatesSlice & {
+export type AppState = TeammatesSlice & NotebooksSlice & {
   /** False until `boot()` has finished once. */
   booted: boolean;
   /** Latched at boot. An import can create spaces while setup is still open. */
@@ -5740,6 +5741,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       booted: false, onboardingPending: false, onboardingSessionId: null,
       sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: DEFAULT_PROMPTER_LAYOUT, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", formatAsYouType: false, midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
+      ...notebooksSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
       appPick: null,

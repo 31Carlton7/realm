@@ -1,6 +1,11 @@
 import { Icon } from "@realm/ui";
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { KernelState } from "@realm/contracts";
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import type { StoreApi } from "zustand";
 import { EmptyState } from "../EmptyState";
+import { Spinner } from "../Spinner";
+import { useAppStoreMaybe, type AppState } from "../../state/store";
+import type { CellRun, NotebookRun } from "../../state/notebooks-slice";
 import { FileMark } from "../file-icon";
 import { useDissolve } from "../ScrollFades";
 import { useTableTools } from "../table-tools";
@@ -9,7 +14,7 @@ import { terminalColors } from "../../panes/terminal-hub";
 import { highlightToHtml } from "../../panes/session/rich/highlight";
 import { useRichLibs } from "../../panes/session/rich/rich-libs";
 import { ansiToSpans, type AnsiColor, type AnsiSpan } from "./ansi";
-import { isNotebookProblem, parseNotebook, type NbCell, type NbOutput } from "./nbformat";
+import { isNotebookProblem, parseNotebook, readOutputs, type NbCell, type NbOutput } from "./nbformat";
 import { notebookHtml, notebookLatex, notebookMarkdown, svgDataUrl, type PictureRoot } from "./notebook-html";
 
 /** Past this many lines an output folds in place, under a "Show all". */
@@ -65,6 +70,7 @@ export function NotebookView({ text, path, onShowSource, scrollKey = null }: {
   useLayoutEffect(() => (showsPage ? remember(scroll.current) : undefined), [remember, showsPage]);
   const near = useNearWatch(scroll, showsPage);
   const vars = useTerminalVars();
+  const runner = useRunner(path, isNotebookProblem(parsed) ? [] : parsed.cells);
 
   if (isNotebookProblem(parsed)) {
     return (
@@ -86,18 +92,145 @@ export function NotebookView({ text, path, onShowSource, scrollKey = null }: {
   return (
     <div ref={scroll} className="nb-scroll">
       <article ref={page} className="nb-page" style={vars} data-selectable>
-        <p className="nb-kernel">
-          <FileMark path={ext ? `kernel.${ext}` : "kernel.ipynb"} size={14} />
-          {kernel && <span className="nb-kernel-name">{kernel}</span>}
-          <span>{kernel ? " · " : ""}{count(parsed.cells.length, "cell")}</span>
-        </p>
-        <NearContext.Provider value={near}>
-          {parsed.cells.map((cell, i) => (
-            <Cell key={cell.id} cell={cell} first={i === 0} startsNear={i < FIRST_CELLS} language={parsed.language} folder={folder} />
-          ))}
-        </NearContext.Provider>
+        <div className="nb-head">
+          <p className="nb-kernel">
+            <FileMark path={ext ? `kernel.${ext}` : "kernel.ipynb"} size={14} />
+            {kernel && <span className="nb-kernel-name">{kernel}</span>}
+            <span>{kernel ? " · " : ""}{count(parsed.cells.length, "cell")}</span>
+          </p>
+          {runner && <RunBar runner={runner} />}
+        </div>
+        {runner?.run.setup && <SetupCard runner={runner} />}
+        {runner?.run.error && (
+          <div className="nb-status nb-run-error" role="status">
+            <Icon name="errorCircle" size={14} className="nb-error-glyph" />
+            <span>{runner.run.error}</span>
+          </div>
+        )}
+        <RunnerContext.Provider value={runner}>
+          <NearContext.Provider value={near}>
+            {parsed.cells.map((cell, i) => (
+              <Cell key={cell.id} cell={cell} first={i === 0} startsNear={i < FIRST_CELLS} language={parsed.language} folder={folder} />
+            ))}
+          </NearContext.Provider>
+        </RunnerContext.Provider>
       </article>
       {tableTools}
+    </div>
+  );
+}
+
+/* ── Running cells ──────────────────────────────────────────────────────── */
+
+type Runner = {
+  run: NotebookRun;
+  /** The kernel's state, or null before one has started. */
+  kernel: KernelState | null;
+  runCells(cells: readonly NbCell[]): void;
+  runAll(): void;
+  interrupt(): void;
+  restart(): void;
+  installUv(): void;
+  dismissSetup(): void;
+};
+
+const RunnerContext = createContext<Runner | null>(null);
+const NO_RUN: NotebookRun = { kernel: null, starting: false, setup: null, waiting: [], error: null, cells: {} };
+const NO_STORE = { subscribe: () => () => {}, getState: () => null } as unknown as StoreApi<AppState>;
+
+/**
+ * What runs this notebook's cells, or null where nothing can: a page drawn with no store (a test), or a
+ * notebook with no absolute path, or no space to start its kernel in.
+ */
+const runnableFile = (path: string | null): string | null => (path?.startsWith("/") && path.toLowerCase().endsWith(".ipynb") ? path : null);
+
+/** Whether a page for this path shows Run buttons: the pane's bar says which of its cells are read-only. */
+export function useShowsRunButtons(path: string | null): boolean {
+  const store = useAppStoreMaybe();
+  const spaceId = useSyncExternalStore((store ?? NO_STORE).subscribe, () => store?.getState().activeSpaceId ?? null);
+  return !!store && !!spaceId && runnableFile(path) !== null;
+}
+
+function useRunner(path: string | null, cells: readonly NbCell[]): Runner | null {
+  const store = useAppStoreMaybe();
+  const source = store ?? NO_STORE;
+  const file = runnableFile(path);
+  const run = useSyncExternalStore(source.subscribe, () => (store && file ? store.getState().notebookRuns[file] ?? NO_RUN : NO_RUN));
+  const kernelId = run.kernel?.kernelId;
+  const kernel = useSyncExternalStore(source.subscribe, () => (store && kernelId ? store.getState().notebookKernelStates[kernelId] ?? null : null));
+  const spaceId = useSyncExternalStore(source.subscribe, () => store?.getState().activeSpaceId ?? null);
+  useEffect(() => { if (store && file) void store.getState().loadNotebookKernels().catch(() => {}); }, [store, file]);
+  return useMemo(() => {
+    if (!store || !file || !spaceId) return null;
+    const st = () => store.getState();
+    const runCells = (list: readonly NbCell[]) =>
+      void st().runNotebookCells(spaceId, file, list.filter((c) => c.kind === "code").map((c) => ({ id: c.id, code: c.source })));
+    return {
+      run, kernel: run.starting && !kernel ? "starting" : kernel,
+      runCells, runAll: () => runCells(cells),
+      interrupt: () => void st().interruptNotebook(file),
+      restart: () => void st().restartNotebook(file),
+      installUv: () => void st().installUvForNotebook(spaceId, file),
+      dismissSetup: () => st().dismissNotebookSetup(file),
+    };
+  }, [store, file, spaceId, run, kernel, cells]);
+}
+
+const KERNEL_WORD: Record<KernelState, string> = { starting: "Starting", idle: "Idle", busy: "Busy", restarting: "Restarting", dead: "Stopped" };
+
+/** Beside the notebook's kernel line: the live kernel's state, and Run all, Interrupt and Restart. */
+function RunBar({ runner }: { runner: Runner }) {
+  const { kernel, run } = runner;
+  const live = kernel !== null && kernel !== "dead" && run.kernel !== null;
+  return (
+    <div className="nb-runbar">
+      {kernel && (
+        <span className="nb-chip" data-state={kernel} title={run.kernel?.displayName}>
+          <span className="nb-chip-dot" aria-hidden />{KERNEL_WORD[kernel]}
+        </span>
+      )}
+      <button type="button" className="btn ghost sm nb-run-all" disabled={run.starting} onClick={runner.runAll}>
+        <Icon name="play" size={14} className="nb-run-glyph" />Run all
+      </button>
+      {live && (
+        <>
+          <button type="button" className="btn ghost icon sm" aria-label="Interrupt" title="Interrupt the kernel" disabled={kernel !== "busy"} onClick={runner.interrupt}>
+            <Icon name="stop" size={14} className="nb-run-glyph" />
+          </button>
+          <button type="button" className="btn ghost icon sm" aria-label="Restart" title="Restart the kernel" disabled={kernel === "restarting"} onClick={runner.restart}>
+            <Icon name="reload" size={14} />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** When this Mac has no way to start Jupyter. Installing uv is the one action, and only this button
+ *  takes it: nothing installs on its own. */
+function SetupCard({ runner }: { runner: Runner }) {
+  const setup = runner.run.setup!;
+  const offers = setup.canInstallUv || setup.installing;
+  return (
+    <div className="card nb-setup" role="group" aria-labelledby="nb-setup-title">
+      <p id="nb-setup-title" className="nb-setup-title">Running cells needs Python with Jupyter</p>
+      <p className="nb-setup-line">
+        {offers ? "Realm can install uv and start Jupyter through it. Nothing is installed into this project." : "Install Jupyter or uv, then run the cell again."}
+      </p>
+      {setup.installError && (
+        <div className="nb-status" role="status">
+          <Icon name="errorCircle" size={14} className="nb-error-glyph" />
+          <span>{setup.installError}</span>
+        </div>
+      )}
+      <div className="nb-setup-actions">
+        <button type="button" className="btn ghost sm" disabled={setup.installing} onClick={runner.dismissSetup}>{offers ? "Not now" : "Close"}</button>
+        {offers && (
+          <button type="button" className="btn primary sm" disabled={setup.installing} aria-busy={setup.installing || undefined} onClick={runner.installUv}>
+            {setup.installing ? <><Spinner size={12} />Installing uv…</> : setup.installError ? "Try again" : "Install uv"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -217,18 +350,44 @@ function Cell({ cell, first, startsNear, language, folder }: {
     const words = document.createTreeWalker(box.current, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) }).nextNode();
     words?.parentElement?.setAttribute("elementtiming", "notebook-first-cell");
   });
+  const runner = useContext(RunnerContext);
+  const runs = runner !== null && cell.kind === "code";
+  const live = runs ? runner.run.cells[cell.id] : undefined;
+  /* ⇧↵ runs the cell and goes on to the next code cell, as in Jupyter. */
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (!runs || e.key !== "Enter" || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    runner.runCells([cell]);
+    const cells = [...(box.current?.parentElement?.querySelectorAll<HTMLElement>(".nb-cell[data-kind=\"code\"]") ?? [])];
+    cells[cells.indexOf(box.current!) + 1]?.focus();
+  };
   return (
-    <section ref={box} className="nb-cell" data-kind={cell.kind} data-cell={cell.id}>
-      <span className="nb-count" aria-hidden={cell.kind !== "code" || undefined}>
-        {cell.kind === "code" ? `[${cell.count ?? " "}]` : ""}
-      </span>
+    <section ref={box} className="nb-cell" data-kind={cell.kind} data-cell={cell.id}
+      tabIndex={runs ? -1 : undefined} onKeyDown={runs ? onKeyDown : undefined}>
+      <div className="nb-gutter">
+        <span className="nb-count" aria-hidden={cell.kind !== "code" || undefined}>
+          {cell.kind === "code" ? `[${countOf(cell.count, live)}]` : ""}
+        </span>
+        {runs && (
+          <button type="button" className="btn ghost icon sm nb-run" aria-label="Run cell" title="Run cell (⇧↵)" onClick={() => runner.runCells([cell])}>
+            <Icon name="play" size={14} className="nb-run-glyph" />
+          </button>
+        )}
+      </div>
       <div className="nb-body">
         {cell.kind === "markdown" ? <MarkdownBody source={cell.source} attachments={cell.attachments} folder={folder} near={near} />
           : cell.kind === "raw" ? <pre className="nb-raw">{cell.source}</pre>
-          : <CodeBody cell={cell} language={language} near={near} />}
+          : <CodeBody cell={cell} live={live} language={language} near={near} />}
       </div>
     </section>
   );
+}
+
+/** `*` while a run is queued or under way; then the run's own count, else the file's. */
+function countOf(saved: number | null, live: CellRun | undefined): string {
+  if (!live) return saved === null ? " " : String(saved);
+  if (live.state === "queued" || live.state === "running") return "*";
+  return live.count === null ? " " : String(live.count);
 }
 
 function MarkdownBody({ source, attachments = {}, folder, near }: {
@@ -251,11 +410,13 @@ function HiddenFold({ what, children }: { what: string; children: ReactNode }) {
   );
 }
 
-function CodeBody({ cell, language, near }: { cell: Extract<NbCell, { kind: "code" }>; language: string | null; near: boolean }) {
+function CodeBody({ cell, live, language, near }: { cell: Extract<NbCell, { kind: "code" }>; live: CellRun | undefined; language: string | null; near: boolean }) {
   const source = <Source code={cell.source} language={language} near={near} />;
-  const outputs = cell.outputs.length > 0 && (
+  // Once the cell has run here, what the kernel sent replaces what the file holds.
+  const shown = useMemo(() => (live ? readOutputs(live.outputs.map((o) => o.output)) : cell.outputs), [live, cell.outputs]);
+  const outputs = shown.length > 0 && (
     <div className="nb-outputs">
-      {cell.outputs.map((output, i) => <Output key={i} output={output} near={near} />)}
+      {shown.map((output, i) => <Output key={i} output={output} near={near} />)}
     </div>
   );
   return (

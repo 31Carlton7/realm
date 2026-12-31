@@ -407,6 +407,20 @@ describe("a notebook", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Read-only");
   });
 
+  it("says the cells are read-only where the page has Run buttons, and the file is where it has none", async () => {
+    const { store, ui } = renderPane({ "churn.ipynb": nb }, ["churn.ipynb"], "churn.ipynb");
+    await waitFor(() => expect(ui.container.querySelector(".documents-editor .nb-page")).not.toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+    act(() => store.setState({
+      activeSpaceId: "s1",
+      environments: { [ENV]: { id: ENV, spaceId: "s1", path: "/work", branch: null, kind: "folder", portBlockStart: 41000, createdAt: 0, updatedAt: 0 } as never },
+    }));
+    await waitFor(() => expect(ui.container.querySelector(".nb-run")).not.toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent("Cells are read-only");
+    fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Read-only"));
+  });
+
   it("says which of the space's folders it is in, and never that it is outside the space", async () => {
     // THE MUTANT: the crumb kept for the files the pane writes, which a notebook is not.
     const { ui } = renderPane({ "week 3/churn.ipynb": nb }, ["week 3/churn.ipynb"], "week 3/churn.ipynb");
