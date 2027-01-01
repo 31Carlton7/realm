@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { BrowserLoadError } from "@realm/contracts";
 import { realmiteFromSeed } from "@realm/ui";
 import { BrowserErrorPage } from "../BrowserErrorPage";
-import { heroSpec } from "./runner-view";
+import { heroSpec } from "./arcade";
 import { loadLazyComponents } from "../../../lazy-component";
 
 // The panes and the runner are their own chunks in the app, preloaded once the window is idle.
@@ -17,13 +17,53 @@ function page(e: BrowserLoadError) {
   return render(<BrowserErrorPage error={e} busy={false} onReload={vi.fn()} />);
 }
 
-describe("the runner on the error page", () => {
+describe("the games on the error page", () => {
   it("is there when the server refused, and when the Mac is offline", () => {
     page(error("ERR_CONNECTION_REFUSED", -102));
     expect(screen.getByRole("region", { name: "Runner game" })).toBeInTheDocument();
     cleanup();
     page(error("ERR_INTERNET_DISCONNECTED", -106, "https://example.com/"));
+    expect(screen.getByRole("region", { name: /game$/ })).toBeInTheDocument();
+  });
+
+  it("offers the next game on the next page that cannot load, and starts again after the last", () => {
+    const names: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      page(error("ERR_CONNECTION_REFUSED", -102));
+      names.push(screen.getByRole("region", { name: /game$/ }).getAttribute("aria-label")!);
+      cleanup();
+    }
+    expect(names).toEqual(["Runner game", "Climber game", "Rally game", "Runner game"]);
+  });
+
+  it("switches game on the spot with Next game, each keeping its own best", () => {
+    localStorage.setItem("realm.runner.best", "1234");
+    localStorage.setItem("realm.climber.best", "77");
+    page(error("ERR_CONNECTION_REFUSED", -102));
+    expect(screen.getByText("Best 01234")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next game" }));
+    expect(screen.getByRole("region", { name: "Climber game" })).toBeInTheDocument();
+    expect(screen.getByText("Best 00077")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next game" }));
+    expect(screen.getByRole("region", { name: "Rally game" })).toBeInTheDocument();
+    expect(screen.getByText("Best 00000")).toBeInTheDocument();
+    // The next page carries on from the game shown last.
+    cleanup();
+    page(error("ERR_CONNECTION_REFUSED", -102));
     expect(screen.getByRole("region", { name: "Runner game" })).toBeInTheDocument();
+  });
+
+  it("takes the arrows in the climber and the rally, so they steer rather than scroll the page", () => {
+    for (const [game, keys] of [["climber", ["ArrowLeft", "ArrowRight"]], ["rally", ["ArrowUp", "ArrowDown"]]] as const) {
+      localStorage.setItem("realm.games.last", game === "climber" ? "runner" : "climber");
+      page(error("ERR_CONNECTION_REFUSED", -102));
+      const canvas = screen.getByLabelText(/game\. Score/);
+      canvas.focus();
+      for (const key of keys) expect(fireEvent.keyDown(canvas, { key })).toBe(false);
+      // An arrow starts a game at rest, as Space does.
+      expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it("is not there on a certificate or secure-connection page, or another failure", () => {

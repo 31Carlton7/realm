@@ -4,9 +4,9 @@ import { REALM_MARK_ASPECT, REALM_MARK_PATH, REALM_MARK_VIEWBOX } from "../../co
 import { useDissolve } from "../../components/ScrollFades";
 import { Spinner } from "../../components/Spinner";
 import { lazyComponent } from "../../lazy-component";
-import { offersRunner } from "./runner/runner";
+import { offersGame } from "./runner/games";
 
-const RunnerGame = lazyComponent(() => import("./runner/RunnerGame").then((m) => m.RunnerGame));
+const OfflineGame = lazyComponent(() => import("./runner/OfflineGame").then((m) => m.OfflineGame));
 
 /**
  * Realm's flat mark, in the accent: the pane reaching for a page. It is still when nothing is being
@@ -86,15 +86,15 @@ export function BrowserErrorPage({ error, busy, onReload }: { error: BrowserLoad
         {/* Busy while a load is in flight, not disabled: a retry that hangs on a dead host is one the
             person may want to start again, as every browser's error page lets them. */}
         <button type="button" className="btn primary browser-error-reload" aria-busy={busy || undefined} onClick={onReload}>Reload</button>
-        {/* Something to do while a dev server comes up or the Wi-Fi comes back, under Reload. */}
-        {offersRunner(error.name) && <Suspense fallback={null}><RunnerGame seed={runnerSeed(error.url)} /></Suspense>}
+        {/* Something to play while a dev server comes up or the Wi-Fi comes back, under Reload. */}
+        {offersGame(error.name) && <Suspense fallback={null}><OfflineGame seed={gameSeed(error.url)} /></Suspense>}
       </div>
     </div>
   );
 }
 
-/** The same Realmite runs for the same host, so localhost:3000's runner is always the same one. */
-function runnerSeed(url: string): string {
+/** The same Realmite plays for the same host, so localhost:3000's hero is always the same one. */
+function gameSeed(url: string): string {
   try { return new URL(url).host || url; } catch { return url; }
 }
 
