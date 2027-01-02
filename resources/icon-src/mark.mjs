@@ -14,8 +14,6 @@
 //     wears. In its own blue it is Realm's logo in the window (onboarding, what's new, a space with no
 //     icon of its own); in `currentColor` every small glyph and the menu bar; in a tint of the theme's
 //     ground the boot mark.
-// The shaded mark (gradient faces, a lit doorway with its jamb and floor) is kept only for the Dock
-// alternates Settings still offers; nothing else draws it.
 
 /** The old mark's box, so everything that sizes the mark at 40 × 48 keeps its layout. */
 export const MARK_BOX = { width: 40, height: 48 };

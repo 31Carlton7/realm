@@ -115,17 +115,32 @@ describe("app icon", () => {
     mine.forEach((p, i) => expect(Math.hypot(p[0] - theirs[i]![0], p[1] - theirs[i]![1]), `point ${i}`).toBeLessThan(0.01));
   });
 
-  /* The pictures are rendered from resources/icon-src/icons.mjs, so the drawing is a fourth list. A
-     colouring added there and not here would be rendered and never offered; one removed there would
-     leave a stale picture behind that no render replaces. */
-  it("every picture is one the icon source draws, at the 256 px the Dock is handed", () => {
-    const source = readFileSync(join(__dirname, "../../../../resources/icon-src/icons.mjs"), "utf8");
-    const drawn = [...source.matchAll(/^ {4}id: "([a-z]+)",$/gm)].map((m) => m[1]);
-    expect(drawn).toEqual([...APP_ICON_IDS]);
-    for (const id of APP_ICON_IDS) {
-      const png = readFileSync(join(__dirname, "../renderer/src/assets/app-icons", `${id}.png`));
-      // IHDR's width and height, big-endian, straight after the signature and the chunk header.
-      expect([png.readUInt32BE(16), png.readUInt32BE(20)], id).toEqual([256, 256]);
+  const iconSource = join(__dirname, "../../../../resources/icon-src/icons.mjs");
+  type Drawing = { id: string; major?: number; angle?: number; planes: { top: string; left: string; right: string } };
+
+  it("adds a distinct Dock icon for every desktop major starting at 4", async () => {
+    const { ICONS } = await import(iconSource) as { ICONS: Drawing[] };
+    const { version } = JSON.parse(readFileSync(join(__dirname, "../../package.json"), "utf8")) as { version: string };
+    const major = Number(version.split(".")[0]);
+    for (let release = 4; release <= major; release++) {
+      expect(ICONS.some((icon) => icon.major === release), `Add a Dock icon for Realm ${release}`).toBe(true);
+    }
+    const pictures = ICONS.map(({ id }) => readFileSync(join(__dirname, "../renderer/src/assets/app-icons", `${id}.png`), "base64"));
+    expect(new Set(pictures).size).toBe(ICONS.length);
+  });
+
+  it("renders every Dock tile with the bundle's three planes and open doorway", async () => {
+    const { ICONS } = await import(iconSource) as { ICONS: Drawing[] };
+    expect(ICONS.map(({ id }) => id)).toEqual([...APP_ICON_IDS]);
+    for (const { id, planes, angle } of ICONS) {
+      const icon = rgbaPng(readFileSync(join(__dirname, "../renderer/src/assets/app-icons", `${id}.png`)));
+      expect([icon.width, icon.height], id).toEqual([256, 256]);
+      expect(hex(icon.pixel(128, 96)), id).toBe(planes.top);
+      expect(hex(icon.pixel(110, 156)), id).toBe(planes.left);
+      expect(hex(icon.pixel(163, 81)), id).toBe(planes.right);
+      // Sample the ground along the same gradient stop as the doorway, allowing for dithering.
+      const ground = icon.pixel(209, angle === 45 ? 84 : 129);
+      icon.pixel(164, 129).forEach((value, i) => expect(Math.abs(value - ground[i]!), id).toBeLessThanOrEqual(2));
     }
   });
 
