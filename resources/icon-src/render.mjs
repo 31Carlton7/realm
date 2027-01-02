@@ -23,8 +23,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { ICONS, iconSvg } from "./icons.mjs";
-import { FLAT_PATH, MARK, MARK_BOX, PLANES, flatMarkSvg, markSvg, polygon } from "./mark.mjs";
+import { ICONS, ICON_SCALE, iconSvg } from "./icons.mjs";
+import { BLUE, FLAT_PATH, MARK_BOX, flatMarkSvg } from "./mark.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const resources = join(here, "..");
@@ -102,7 +102,7 @@ const renderAt = (browser, svg, size) => browser.shoot(page(img(svgUrl(svg), siz
 /** Every icon at 128, 32 and 16 px, on a light ground and a dark one: the sizes a Dock, a menu and a
  *  list draw. */
 async function sheet(browser, file) {
-  const row = (size) => `<div style="display:flex;gap:${size / 4}px;align-items:center">${ICONS.map((i) => img(svgUrl(iconSvg(i, { glass: true })), size)).join("")}</div>`;
+  const row = (size) => `<div style="display:flex;gap:${size / 4}px;align-items:center">${ICONS.map((i) => img(svgUrl(iconSvg(i)), size)).join("")}</div>`;
   const half = (ground) => `<div style="background:${ground};padding:28px;display:flex;flex-direction:column;gap:20px">${row(128)}${row(32)}${row(16)}</div>`;
   const width = 56 + ICONS.length * 160 - 32, height = 2 * (56 + 128 + 20 + 32 + 20 + 16);
   writeFileSync(file, await browser.shoot(page(half("#ececf0") + half("#1e1f22")), width, height));
@@ -112,29 +112,20 @@ async function sheet(browser, file) {
 /**
  * The boot mark, inline in the renderer's index.html: it covers the gap before the bundle runs, so it
  * may fetch nothing. It is the flat mark in `currentColor`, which the page sets to a tint of the theme's
- * ground, with a shimmer swept across it (`.boot-shine`) clipped to its shape, in the colour the page
- * gives `.boot-shine-stop`.
+ * ground. Keep it one solid colour as it fades in.
  */
 function bootMark() {
-  const stops = [["0", "0"], [".3", ".12"], [".5", ".65"], [".7", ".12"], ["1", "0"]]
-    .map(([offset, opacity]) => `  <stop class="boot-shine-stop" offset="${offset}" stop-opacity="${opacity}"/>`);
-  const defs = [
-    `<clipPath id="b-shape"><path clip-rule="evenodd" d="${FLAT_PATH}"/></clipPath>`,
-    '<linearGradient id="b-shine" x1="0" y1="0" x2="1" y2="0">', ...stops, "</linearGradient>",
-  ];
   return [
     `<svg class="boot-mark" viewBox="0 0 ${MARK_BOX.width} ${MARK_BOX.height}" fill="none" xmlns="http://www.w3.org/2000/svg">`,
-    "      <defs>", ...defs.map((l) => `        ${l}`), "      </defs>",
     `      <path fill="currentColor" fill-rule="evenodd" d="${FLAT_PATH}"/>`,
-    '      <g clip-path="url(#b-shape)"><rect class="boot-shine" x="-44" y="-4" width="44" height="56" fill="url(#b-shine)"/></g>',
     "    </svg>",
   ].join("\n");
 }
 
 function writeMarks() {
-  writeFileSync(join(here, "mark.svg"), markSvg());
+  writeFileSync(join(here, "mark.svg"), flatMarkSvg(BLUE));
   writeFileSync(join(here, "mark-flat.svg"), flatMarkSvg());
-  writeFileSync(join(renderer, "src/assets/realm-mark.svg"), flatMarkSvg(PLANES.left));
+  writeFileSync(join(renderer, "src/assets/realm-mark.svg"), flatMarkSvg(BLUE));
   const page = join(renderer, "index.html");
   const html = readFileSync(page, "utf8");
   const boot = /<svg class="boot-mark"[\s\S]*?<\/svg>/;
@@ -165,9 +156,6 @@ async function writeTray(browser) {
   }
 }
 
-/** The mark's scale on Icon Composer's 1024 pt canvas, which is the whole body (macOS adds the margin
- *  when it compiles): 68% of the body across, as icons.mjs draws it (14 px a unit on an 824 px body). */
-const COMPOSER_SCALE = (14 * 1024) / 824;
 
 /**
  * The bundle's icon as an Icon Composer document, which electron-builder compiles with actool into
@@ -179,13 +167,8 @@ function writeIconComposer() {
   const dir = join(resources, "icon.icon");
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, "Assets"), { recursive: true });
-  // Icon Composer clips by the nonzero rule whatever the clip-rule says, so the doorway is wound
-  // against the silhouette: that cuts it under either rule.
-  const door = polygon(MARK.front);
-  const mark = markSvg();
-  if (!mark.includes(door)) throw new Error("no doorway in markSvg()");
-  writeFileSync(join(dir, "Assets", "mark.svg"), mark.replace(door, polygon([...MARK.front].reverse())));
-  const ground = ICONS.find((i) => i.id === "default").ground[0];
+  const { ink, ground } = ICONS.find((i) => i.id === "default");
+  writeFileSync(join(dir, "Assets", "mark.svg"), flatMarkSvg(ink, { composer: true }));
   const srgb = [1, 3, 5].map((i) => (parseInt(ground.slice(i, i + 2), 16) / 255).toFixed(5)).join(",");
   const icon = {
     fill: { solid: `srgb:${srgb},1.00000` },
@@ -194,7 +177,7 @@ function writeIconComposer() {
         "image-name": "mark.svg",
         name: "mark",
         glass: false,
-        position: { scale: Number(COMPOSER_SCALE.toFixed(4)), "translation-in-points": [0, 0] },
+        position: { scale: Number(ICON_SCALE.toFixed(4)), "translation-in-points": [0, 0] },
       }],
       shadow: { kind: "none", opacity: 0 },
       specular: false,
@@ -217,9 +200,7 @@ try {
     await writeTray(browser);
     mkdirSync(runtime, { recursive: true });
     for (const icon of ICONS) {
-      // Settings draws these and the Dock is handed them as they are, so they carry the glass edge
-      // macOS would otherwise have drawn; the bundle's icon below leaves it to macOS.
-      writeFileSync(join(runtime, `${icon.id}.png`), await renderAt(browser, iconSvg(icon, { glass: true }), RUNTIME_SIZE));
+      writeFileSync(join(runtime, `${icon.id}.png`), await renderAt(browser, iconSvg(icon), RUNTIME_SIZE));
       console.log(`wrote assets/app-icons/${icon.id}.png`);
     }
     const scratch = mkdtempSync(join(tmpdir(), "realm-iconset-"));

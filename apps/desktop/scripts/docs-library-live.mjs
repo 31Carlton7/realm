@@ -167,8 +167,7 @@ try {
   }
   await page.eval(`(() => { ${PANE}.querySelector('.docs-home').style.maxWidth = ''; return true; })()`);
 
-  // The boot mark, set over the pane and frozen mid-sweep: its markup is the built index.html's own, so a
-  // run on the old build shoots the old sweep.
+  // Capture the built startup mark after its entrance.
   const built = fs.readFileSync(path.join(repoRoot, "apps/desktop/out/renderer/index.html"), "utf8");
   const bootOf = (html) => ({ style: html.slice(html.indexOf("<style>") + 7, html.indexOf("</style>")), svg: html.slice(html.indexOf('<svg class="boot-mark"'), html.indexOf("</svg>", html.indexOf('<svg class="boot-mark"')) + 6) });
   for (const [name, html] of [[`${TAG}-boot`, built]]) {
@@ -181,7 +180,9 @@ try {
         const scoped = ${JSON.stringify(style)}.replace(/#boot\\b[^{]*\\{[^}]*\\}/g, '').replace(/@keyframes boot-(in|out)[^}]*\\}[^}]*\\}/g, '');
         host.innerHTML = '<style>' + scoped + '</style>' + ${JSON.stringify(svg)};
         document.body.appendChild(host);
-        const s = host.querySelector('.boot-shine'); s.style.animationPlayState = 'paused'; s.style.animationDelay = '-0.7s';
+        const mark = host.querySelector('.boot-mark');
+        if (mark.querySelector('linearGradient, filter') || mark.querySelectorAll('path').length !== 1) throw Error('Expected the flat boot mark');
+        mark.style.animation = 'none';
         return true; })()`);
       await sleep(150);
       await app.screenshot(path.join(SHOTS, `${name}-${face}.png`), { x: 40, y: 40, width: 160, height: 160, scale: 2 });

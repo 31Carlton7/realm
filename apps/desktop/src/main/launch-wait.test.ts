@@ -33,7 +33,7 @@ describe("the launch's maintenance notice", () => {
     expect(w!.shown).toBe(true);
     expect(words(page(w!))).toBe("Realm is tidying its database…");
     expect(page(w!)).toMatch(/<svg[^>]*viewBox="0 0 40 48"/);
-    // The mark is the flat one with the small doorway, not the app icon's three planes.
+    // The maintenance notice uses the same small doorway as the app icon.
     expect(page(w!)).toContain('fill="currentColor"');
     expect(page(w!)).toContain("ZM24.8 20.8823L28.2 14.9933L33.4 24L30 29.889Z");
     expect(page(w!)).not.toContain("#9cc1ff");

@@ -1,27 +1,5 @@
-// Render Realm's app icon for the iPhone, from the same vector the Mac's is drawn from.
-//
-//   cd resources/icon-src && node render-ios.mjs                 # write the app's icon set
-//   cd resources/icon-src && node render-ios.mjs --preview dir   # also lay each one under iOS's mask
-//
-// iOS draws an app icon from one full-bleed 1024 px square: no transparency, no body, no shadow and
-// no margin — the system cuts the corners and lays its own edge and depth over it. So this is the
-// macOS icon's ground and mark (icons.mjs, mark.mjs) re-proportioned onto that square: the Mac's
-// 824 px body becomes the whole canvas, and the mark is scaled with it, so it holds the same share
-// of the icon on both. The numbers are read from iconSvg's own output rather than restated here, so
-// the phone follows the Mac when the Mac's icon changes.
-//
-// Three appearances, as an iOS asset catalog takes them:
-// - any: the default colouring, opaque. App Store icons may carry no alpha channel, so the PNG is
-//   written as plain RGB.
-// - dark: Realm's icon is already a dark ground with a light mark, so the dark face is the same
-//   drawing; giving it explicitly stops iOS darkening it a second time.
-// - tinted: the mark alone in grey, on transparency. iOS reads its luminance and lays the person's
-//   tint over its own dark ground. The mark keeps its three faces as three greys (a shaded mark its lit
-//   doorway as white too); a shadow is left out, since a tinted icon is a luminance map and a shadow
-//   there reads as a smudge.
-//
-// Rendering is headless Chrome over DevTools, as render.mjs does it; the pixels come back from a
-// canvas so they can be written without an alpha channel.
+// Render the shared mark full bleed. The system masks the icon and supplies the tinted background.
+// Run node render-ios.mjs [--preview <directory>] from resources/icon-src.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,8 +7,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
-import { ICONS, iconSvg } from "./icons.mjs";
-import { MARK, MARK_BOX, markLayer, planesLayer } from "./mark.mjs";
+import { ICONS, iconMark } from "./icons.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const ICONSET = join(here, "../../apps/ios/Realm/Assets.xcassets/AppIcon.appiconset");
@@ -38,60 +15,11 @@ const chrome = process.env.REALM_CHROME ?? "/Applications/Google Chrome.app/Cont
 const PORT = Number(process.env.REALM_ICON_CDP_PORT ?? 9875);
 const SIZE = 1024;
 
-const num = (n) => (Math.abs(n) < 5e-5 ? "0" : n.toFixed(4).replace(/\.?0+$/, ""));
-const stops = (colors) => colors.map((c, i) => `<stop offset="${colors.length === 1 ? 0 : i / (colors.length - 1)}" stop-color="${c}"/>`).join("");
-
-/** The Mac icon's grid, read off its own SVG: where the body runs, the mark's scale, and its lift —
- *  which only a shaded mark has, since a flat mark lifted off its body is no longer flat. */
-export function macGrid(icon = ICONS.find((i) => i.id === "default")) {
-  const svg = iconSvg(icon);
-  const read = (re, what) => {
-    const m = svg.match(re);
-    if (!m) throw new Error(`icons.mjs no longer draws ${what} the way render-ios.mjs reads it`);
-    return m.slice(1).map(Number);
-  };
-  const [top, bottom] = read(/<linearGradient id="ground" x1="[\d.]+" y1="([\d.]+)" x2="[\d.]+" y2="([\d.]+)"/, "its ground");
-  const [scale] = read(/<g transform="translate\([\d. -]+\) scale\(([\d.]+)\)">/, "its mark");
-  if (!icon.lift) return { body: bottom - top, scale, lift: null };
-  const [blur] = read(/<filter id="lift"[^>]*><feGaussianBlur stdDeviation="([\d.]+)"\/>/, "the mark's lift");
-  const [dy] = read(/transform="translate\(0 ([\d.]+)\)" filter="url\(#lift\)"/, "the mark's lift");
-  return { body: bottom - top, scale, lift: { dy, blur } };
-}
-
-/** Grey of the same luminance as a colour, for the tinted face. */
-function grey(hex) {
-  const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16)));
-  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const v = Math.round((y <= 0.0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - 0.055) * 255);
-  return `#${v.toString(16).padStart(2, "0").repeat(3)}`;
-}
-
-const greyTones = (tones) => Object.fromEntries(Object.entries(tones).map(([k, v]) => [k, Array.isArray(v) ? v.map(grey) : grey(v)]));
-
-/** One icon as the iPhone's full-bleed square. */
 export function iosIconSvg(icon, { tinted = false } = {}) {
-  const grid = macGrid(icon);
-  const scale = grid.scale * (SIZE / grid.body);
-  const tx = SIZE / 2 - (MARK_BOX.width / 2) * scale;
-  const ty = SIZE / 2 - (MARK_BOX.height / 2) * scale;
-  const mark = icon.planes
-    ? planesLayer(tinted ? greyTones(icon.planes) : icon.planes, "mark-")
-    : markLayer(tinted ? greyTones(icon.mark) : icon.mark, "mark-");
-  const [liftColor, liftOpacity] = icon.lift ?? [];
-  const angle = ((icon.angle ?? 0) * Math.PI) / 180;
-  const dx = (Math.sin(angle) * SIZE) / 2, dy = (Math.cos(angle) * SIZE) / 2;
+  const ground = tinted ? "" : `<rect width="100%" height="100%" fill="${icon.ground}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">
-<defs>
-<linearGradient id="ground" x1="${num(SIZE / 2 - dx)}" y1="${num(SIZE / 2 - dy)}" x2="${num(SIZE / 2 + dx)}" y2="${num(SIZE / 2 + dy)}" gradientUnits="userSpaceOnUse">${stops(icon.ground)}</linearGradient>
-${grid.lift ? `<filter id="lift" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="${grid.lift.blur}"/></filter>` : ""}
-${mark.defs.join("\n")}
-</defs>
-${tinted ? "" : `<rect width="${SIZE}" height="${SIZE}" fill="url(#ground)"/>`}
-<g transform="translate(${num(tx)} ${num(ty)}) scale(${num(scale)})">
-${tinted || !grid.lift ? "" : `<path d="${MARK.silhouette}" fill="${liftColor}" fill-opacity="${liftOpacity}" transform="translate(0 ${grid.lift.dy})" filter="url(#lift)"/>`}
-${mark.body.join("\n")}
-</g>
+${ground}
+${iconMark(tinted ? "#ffffff" : icon.ink)}
 </svg>
 `;
 }

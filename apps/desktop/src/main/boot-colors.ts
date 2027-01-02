@@ -8,6 +8,7 @@
  * userData, and the next window is started with them on its command line (`--realm-boot`), where the
  * preload hands them to the page as CSS before anything is drawn.
  */
+// Keep the third field compatible with saved 4.0 window colours. Only ground and mark go to CSS.
 export type BootColors = { ground: string; mark: string; shine: string };
 
 const HEX = /^#[0-9a-f]{6}$/;
@@ -36,4 +37,4 @@ export function parseBootColors(value: string | undefined): BootColors | null {
 
 /** What the preload puts in the page before its first paint; index.html's `#boot` reads it. */
 export const bootColorsCss = (c: BootColors): string =>
-  `:root { --boot-ground: ${c.ground}; --boot-mark: ${c.mark}; --boot-shine: ${c.shine}; }`;
+  `:root { --boot-ground: ${c.ground}; --boot-mark: ${c.mark}; }`;

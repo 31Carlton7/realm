@@ -42,31 +42,12 @@
       #boot[data-done] .boot-mark { transform: scale(calc(1 + .2 * var(--travel, 1))); }
       @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
       @keyframes boot-out { from { opacity: 1; } to { opacity: 0; } }
-      /* The house shimmer's sweep (1.4s linear — styles.css `.shimmer-text`), spent across the mark
-         rather than across text: the quiet ink over the mark's tint, clipped to the mark's own shape
-         so the sweep is never a band crossing an empty window. */
-      .boot-shine-stop { stop-color: var(--boot-shine, #fff); }
-      .boot-shine { animation: boot-sweep 1.4s linear infinite; }
-      @keyframes boot-sweep { from { transform: translateX(0); } to { transform: translateX(84px); } }
-      /* The sweep is decoration and goes. The mark stays, because it is the content. */
       @media (prefers-reduced-motion: reduce) {
-        .boot-shine { display: none; }
         #boot[data-done], .boot-mark { animation-duration: 1ms; animation-delay: 0ms; transition-duration: 1ms; }
       }
     </style>
   </head>
   <body><div id="boot" aria-hidden="true"><svg class="boot-mark" viewBox="0 0 40 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <clipPath id="b-shape"><path clip-rule="evenodd" d="M0.5196 24.9A1.8 1.8 0 0 1 0.5196 23.1L9.4804 7.5795A1.8 1.8 0 0 1 11.0392 6.6795L28.9608 6.6795A1.8 1.8 0 0 1 30.5196 7.5795L39.4804 23.1A1.8 1.8 0 0 1 39.4804 24.9L30.5196 40.4205A1.8 1.8 0 0 1 28.9608 41.3205L11.0392 41.3205A1.8 1.8 0 0 1 9.4804 40.4205ZM24.8 20.8823L28.2 14.9933L33.4 24L30 29.889Z"/></clipPath>
-        <linearGradient id="b-shine" x1="0" y1="0" x2="1" y2="0">
-          <stop class="boot-shine-stop" offset="0" stop-opacity="0"/>
-          <stop class="boot-shine-stop" offset=".3" stop-opacity=".12"/>
-          <stop class="boot-shine-stop" offset=".5" stop-opacity=".65"/>
-          <stop class="boot-shine-stop" offset=".7" stop-opacity=".12"/>
-          <stop class="boot-shine-stop" offset="1" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
       <path fill="currentColor" fill-rule="evenodd" d="M0.5196 24.9A1.8 1.8 0 0 1 0.5196 23.1L9.4804 7.5795A1.8 1.8 0 0 1 11.0392 6.6795L28.9608 6.6795A1.8 1.8 0 0 1 30.5196 7.5795L39.4804 23.1A1.8 1.8 0 0 1 39.4804 24.9L30.5196 40.4205A1.8 1.8 0 0 1 28.9608 41.3205L11.0392 41.3205A1.8 1.8 0 0 1 9.4804 40.4205ZM24.8 20.8823L28.2 14.9933L33.4 24L30 29.889Z"/>
-      <g clip-path="url(#b-shape)"><rect class="boot-shine" x="-44" y="-4" width="44" height="56" fill="url(#b-shine)"/></g>
     </svg></div><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

@@ -68,17 +68,11 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
 - Shared theme derivation: `packages/ui/src/theme.ts` and `packages/ui/src/themes.ts`
 - Marketing tokens and prose styles: `site/app/globals.css`
 - App icon: `resources/icon-src/`
-- The mark is a cube lying on its side with a doorway cut through its right wall
-  (`resources/icon-src/mark.mjs`): a space, and the way into it. Realm's logo is the flat mark, the
-  silhouette in one ink with a small doorway knocked out (`mark-flat.svg`; `RealmMark.tsx` in the
-  renderer), as the site wears it: in its own blue where the logo stands as itself (onboarding, what's
-  new, a space with no icon of its own) and in `currentColor` as a glyph. The three-plane drawing, the
-  top `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4` around a wider doorway, is the app
-  icon's alone. Every drawing of the mark is written from that one file.
-- The mark is the window starting up, and nothing else that loads. While a window is put together it
-  shows the theme's own page and the mark in a tint of it, the pressed fill laid on the page, with the
-  quiet ink swept across it as a shimmer at the working label's tempo (the owner, 12-29: "instead of
-  blue make it just like white or semi-transparent… use the main theme background"). The ground is
+- Realm's mark is a solid silhouette with one small doorway cut out. Use the same path from
+  `resources/icon-src/mark.mjs` for the logo, loading mark, menu bar, app icon and every alternate.
+  The mark takes one colour throughout, normally `#4f8cf5`. Keep the cutout open at every size.
+  Leave out facets, gradients, shadows, outlines, glass and highlights. A busy mark may fade as a whole.
+- The startup window shows the mark in a tint of the theme's page. The ground is
   there from the first frame, from the colours the last window painted (`main/boot-colors.ts`), or
   Realm's own theme in the Mac's appearance on a first launch, so no
   part of the sidebar or panes is seen arriving; the mark itself waits a moment, so a warm launch shows
@@ -88,13 +82,11 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
   place while waiting and offer a retry before suggesting anything that could interrupt their work.
   A pane waiting on its first answer (the Documents home, a pull request's tab) shows the grid loader,
   not the mark (the owner, 12-29: "simply just do the regular grid like loading icon"). The browser
-  pane's error page keeps the mark as its own glyph, in the accent, and its shimmer while Reload is
-  in flight: there the mark is the page's content, not a pane loading.
-- The app icon is the three-plane mark on a near-black body (`#15161a`), one look that holds in a
-  light Dock and a dark one. Every Dock choice shares the same flat planes and open doorway
-  (`resources/icon-src/icons.mjs`). Each major release adds a colourway. Keep the person's choice
+  pane's error page uses the accent for the mark and fades it during a reload.
+- The default app icon uses blue on near-black (`#15161a`). Each Dock choice pairs one solid mark
+  with one solid ground (`resources/icon-src/icons.mjs`). Each major release adds a colourway. Keep the person's choice
   when the drawing changes, and show the same choices in setup and Appearance. The body
-  and its shadow are macOS's own, measured on the machine rather than recalled from a template
+  follows macOS's shape, measured on the machine rather than recalled from a template
   (`shape.swift`): an app icon whose body is not the system's shape is shrunk onto a grey plate, which is how the last one
   sat in the Dock. From macOS 26 an app that ships only an `.icns` is plated the same way at 32 pt and
   below however exact its body, which is the big white border Force Quit and Finder's lists showed,

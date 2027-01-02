@@ -83,7 +83,7 @@ export const paintPixel: Painter = (layers) => {
 /**
  * What the next window's boot mark is drawn in, from the theme on screen now: the ground is the page
  * the window's chrome stands on, the mark is the pressed fill laid on it (a tint of the ground a step
- * toward the ink, lighter in dark and greyer in light), and the shimmer crossing it is the quiet ink.
+ * toward the ink, lighter in dark and greyer in light). The stored palette retains the old quiet ink field for compatibility.
  * Each is solved to one opaque colour, since the page that draws them has no tokens yet.
  */
 export function bootColors(style: Pick<CSSStyleDeclaration, "getPropertyValue">, paint: Painter = paintPixel): BootColors | null {

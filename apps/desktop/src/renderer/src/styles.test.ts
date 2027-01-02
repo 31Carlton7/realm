@@ -4794,26 +4794,13 @@ describe("the browser pane's mark", () => {
     expect(bodiesFor(".reach-mark-shape").join(" ")).toMatch(/animation: rl-reach-in var\(--dur-move\) var\(--ease-out-strong\) backwards/);
   });
 
-  it("shimmers like a working label: the band's core goes past the accent — lighter on dark, deeper on light", () => {
-    /* The band used to peak at the accent itself, over the mark's own dimmed accent: a wipe of one
-       colour rather than a light crossing it. The core is the shimmer's bright end, per face. */
-    expect(bodiesFor(".reach-mark-shine").join(" ")).toContain("stop-color: var(--reach-shine)");
-    expect(bodiesFor(".reach-mark").join(" ")).toContain("--reach-shine: oklch(from var(--accent) .97 .04 h)");
-    expect(bodiesFor(':root[data-mode="light"] .reach-mark').join(" ")).toContain("--reach-shine: oklch(from var(--accent) calc(l - .16) c h)");
-  });
-
-  it("dims and runs a glint only while busy, and the glint is a loop the quiet rules pause", () => {
-    expect(bodiesFor(".reach-mark-glint").join(" ")).toContain("opacity: 0");
-    expect(bodiesFor(".reach-mark[data-busy] .reach-mark-shape").join(" ")).toContain("opacity: .35");
-    expect(bodiesFor(".reach-mark[data-busy] .reach-mark-glint").join(" ")).toContain("animation: rl-reach-glint 1.4s linear infinite");
+  it("fades the whole silhouette only while busy and respects quiet and reduced motion", () => {
+    expect(bodiesFor(".reach-mark[data-busy]").join(" ")).toContain("animation: rl-reach-wait");
     const paused = RULES.filter((r) => r.body.includes("animation-play-state: paused")).flatMap(partsOf);
-    expect(paused).toContain(":root[data-quiet] .reach-mark[data-busy] .reach-mark-glint");
-  });
-
-  it("under reduced motion is simply drawn", () => {
+    expect(paused).toContain(":root[data-quiet] .reach-mark[data-busy]");
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
-    expect(reduced).toContain(".reach-mark[data-busy] .reach-mark-shape { opacity: 1; }");
-    expect(reduced).toContain(".reach-mark-glint { display: none; }");
+    expect(reduced).toContain(".reach-mark[data-busy] { animation: none; }");
+    expect(css).not.toContain("reach-mark-glint");
   });
 
   it("first run's focus ring stays off the prompter's own textarea", () => {
@@ -4823,7 +4810,7 @@ describe("the browser pane's mark", () => {
     for (const sel of textareas) expect(sel).toContain("textarea:not(.composer-input)");
   });
 
-  it("the onboarding mark is the three-plane mark as drawn, with no filter for the light face", () => {
+  it("the onboarding mark is the flat mark as drawn, with no filter for the light face", () => {
     for (const body of RULES.filter((r) => partsOf(r).some((p) => p.includes(".onboarding-mark"))).map((r) => r.body)) {
       expect(body).not.toMatch(/filter/);
     }

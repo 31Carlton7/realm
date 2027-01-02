@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { capabilities } from "../../platform";
-import planes from "../../assets/app-icons/default.png?inline";
+import defaultIcon from "../../assets/app-icons/default.png?inline";
 import chalk from "../../assets/app-icons/chalk.png?inline";
 import ink from "../../assets/app-icons/ink.png?inline";
 import indigo from "../../assets/app-icons/indigo.png?inline";
@@ -16,7 +16,7 @@ import mint from "../../assets/app-icons/mint.png?inline";
 /** Every icon Realm ships: the bundle's own first, then the same flat mark in greys, then the colour variants. Ids are main's (`APP_ICON_IDS`, main/app-icon.ts), which refuses any other —
  *  `app-icon.test.ts` holds the two lists and the asset files together. */
 export const APP_ICONS = [
-  { id: "default", label: "Realm", src: planes },
+  { id: "default", label: "Realm", src: defaultIcon },
   { id: "chalk", label: "Chalk", src: chalk },
   { id: "ink", label: "Ink", src: ink },
   { id: "indigo", label: "Indigo", src: indigo },

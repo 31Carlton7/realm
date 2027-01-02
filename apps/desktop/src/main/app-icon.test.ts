@@ -119,7 +119,7 @@ describe("app icon", () => {
   });
 
   const iconSource = join(__dirname, "../../../../resources/icon-src/icons.mjs");
-  type Drawing = { id: string; major?: number; angle?: number; planes: { top: string; left: string; right: string } };
+  type Drawing = { id: string; major?: number; ink: string; ground: string };
 
   it("adds a distinct Dock icon for every desktop major starting at 4", async () => {
     const { ICONS } = await import(iconSource) as { ICONS: Drawing[] };
@@ -132,38 +132,39 @@ describe("app icon", () => {
     expect(new Set(pictures).size).toBe(ICONS.length);
   });
 
-  it("renders every Dock tile with the bundle's three planes and open doorway", async () => {
-    const { ICONS } = await import(iconSource) as { ICONS: Drawing[] };
+  it("renders the same single-colour silhouette with an open doorway on every Dock tile", async () => {
+    const { ICONS, iconSvg } = await import(iconSource) as { ICONS: Drawing[]; iconSvg: (tile: Drawing) => string };
     expect(ICONS.map(({ id }) => id)).toEqual([...APP_ICON_IDS]);
-    for (const { id, planes, angle } of ICONS) {
+    for (const tile of ICONS) {
+      const { id, ink, ground } = tile;
+      const svg = iconSvg(tile);
+      expect(svg, id).not.toMatch(/gradient|filter|stroke|shadow|opacity/i);
+      expect(svg.match(/<path /g), id).toHaveLength(2);
       const icon = rgbaPng(readFileSync(join(__dirname, "../renderer/src/assets/app-icons", `${id}.png`)));
       expect([icon.width, icon.height], id).toEqual([256, 256]);
-      expect(hex(icon.pixel(128, 96)), id).toBe(planes.top);
-      expect(hex(icon.pixel(110, 156)), id).toBe(planes.left);
-      expect(hex(icon.pixel(163, 81)), id).toBe(planes.right);
-      // Sample the ground along the same gradient stop as the doorway, allowing for dithering.
-      const ground = icon.pixel(209, angle === 45 ? 84 : 129);
-      icon.pixel(164, 129).forEach((value, i) => expect(Math.abs(value - ground[i]!), id).toBeLessThanOrEqual(2));
+      for (const [x, y] of [[128, 96], [110, 156], [163, 81], [170, 149]] as const) {
+        expect(hex(icon.pixel(x, y)), id).toBe(ink);
+      }
+      expect(hex(icon.pixel(161, 126)), id).toBe(ground);
+      expect(hex(icon.pixel(26, 128)), id).toBe(ground);
+      expect(icon.pixel(128, 234)[3], id).toBe(0);
     }
   });
 
-  /* The bundle's icon is the mark in three flat planes on a near-black body, the doorway cut through
-     to the body. Read off the rendered file, not the source, because the file is what ships. */
-  it("ships the three-plane mark on near-black as the bundle's icon, with the doorway cut through", () => {
+  it("ships the flat blue mark on near-black with a small doorway", () => {
     const icon = rgbaPng(readFileSync(join(__dirname, "../../../../resources/icon.png")));
     expect([icon.width, icon.height]).toEqual([1024, 1024]);
     // The mark sits at (232, 176) on the 1024 grid, 14 px to a mark unit (icons.mjs).
     const at = (x: number, y: number) => hex(icon.pixel(232 + x * 14, 176 + y * 14));
-    expect(at(20, 15)).toBe("#9cc1ff"); // the top
+    expect(at(20, 15)).toBe("#4f8cf5"); // the top
     expect(at(15, 32)).toBe("#4f8cf5"); // the left wall
-    expect(at(30, 10.5)).toBe("#2457c4"); // the right wall, above the door
-    expect(at(30.15, 24.26)).toBe("#15161a"); // the doorway: the body, through the wall
+    expect(at(30, 10.5)).toBe("#4f8cf5"); // the right wall, above the door
+    expect(at(32, 30)).toBe("#4f8cf5"); // inside the obsolete larger cutout
+    expect(at(29, 23)).toBe("#15161a"); // the doorway: the body, through the wall
     expect(hex(icon.pixel(140, 512))).toBe("#15161a"); // the body itself
   });
 
-  /* Chalk and Ink are the flat mark in greys alone, white on black and black on white: every pixel of
-     the picture the Dock is handed, the shadow and the glass edge included, has no hue. */
-  it("draws Chalk and Ink in greys only, the top plane in the ink and the body in the ground", () => {
+  it("draws Chalk and Ink in greys only", () => {
     for (const [id, top, body] of [["chalk", "#ffffff", "#0b0b0b"], ["ink", "#0b0b0b", "#fafafa"]] as const) {
       const icon = rgbaPng(readFileSync(join(__dirname, "../renderer/src/assets/app-icons", `${id}.png`)));
       for (let i = 0; i < icon.data.length; i += 4) {
@@ -176,12 +177,18 @@ describe("app icon", () => {
     }
   });
 
-  it("the default icon's source is the flat mark, not the shaded one", async () => {
-    const src = join(__dirname, "../../../../resources/icon-src");
-    const { ICONS, iconSvg } = (await import(join(src, "icons.mjs"))) as { ICONS: { id: string }[]; iconSvg: (i: unknown) => string };
-    const svg = iconSvg(ICONS.find((i) => i.id === "default"));
-    expect(svg).toMatch(/fill="#9cc1ff"/);
-    expect(svg).not.toMatch(/id="mark-(?:top|lit|jamb|floor)"/);
+  it("keeps the shipped logo SVGs and site tile in sync with the app", () => {
+    const repo = join(__dirname, "../../../..");
+    const logo = readFileSync(join(repo, "resources/icon-src/mark.svg"), "utf8");
+    expect(logo).toBe(readFileSync(join(repo, "apps/desktop/src/renderer/src/assets/realm-mark.svg"), "utf8"));
+    expect(logo).toBe(readFileSync(join(repo, "site/public/realm-mark.svg"), "utf8"));
+    expect(readFileSync(join(repo, "site/public/app-icon.png")).equals(readFileSync(join(repo, "resources/icon.png")))).toBe(true);
+    const composerLogo = readFileSync(join(repo, "resources/icon.icon/Assets/mark.svg"), "utf8");
+    for (const svg of [logo, composerLogo]) {
+      expect(svg.match(/<path /g)).toHaveLength(1);
+      expect(svg).toContain('fill="#4f8cf5"');
+      expect(svg).not.toMatch(/gradient|filter|stroke|shadow|opacity/i);
+    }
   });
 
   /* A Mac asks the .icns for whichever size it is drawing — 16 in a list, 32 in Finder's sidebar, 512
@@ -231,9 +238,12 @@ describe("app icon", () => {
     const icon = rgbaPng(readFileSync(join(out, "icon.iconset", "icon_128x128@2x.png")));
     expect([icon.width, icon.height]).toEqual([256, 256]);
     const at = (x: number, y: number) => hex(icon.pixel(Math.floor((232 + x * 14) / 4), Math.floor((176 + y * 14) / 4)));
-    expect(at(20, 15)).toBe("#9cc1ff"); // the top
-    expect(at(30, 10.5)).toBe("#2457c4"); // the right wall, above the door
-    expect(at(30.15, 24.26)).toBe("#15161a"); // the doorway
+    // actool rounds #4f8cf5 to #4f8cf6 on some SDKs. The source PNG above is exact.
+    const blue = at(20, 15);
+    expect(["#4f8cf5", "#4f8cf6"]).toContain(blue);
+    expect(at(30, 10.5)).toBe(blue);
+    expect(at(32, 30)).toBe(blue); // inside the obsolete larger cutout
+    expect(at(29, 23)).toBe("#15161a"); // the doorway
     expect(hex(icon.pixel(35, 128))).toBe("#15161a"); // the body, beside the mark
   }, 60_000); // actool took over 9 s on a cold CI Mac
 });
