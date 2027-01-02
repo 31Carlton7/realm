@@ -51,8 +51,8 @@ export function dismissBootSplashOncePainted(doc: Document = document, win: Pick
 }
 
 /** Take the mark down after `BOOT_SPLASH_LIMIT_MS` whatever boot is doing. Returns the cancel. */
-export function armBootSplashLimit(doc: Document = document): () => void {
-  const timer = setTimeout(() => dismissBootSplash(doc), BOOT_SPLASH_LIMIT_MS);
+export function armBootSplashLimit(doc: Document = document, onLimit?: () => void): () => void {
+  const timer = setTimeout(() => { onLimit?.(); dismissBootSplash(doc); }, BOOT_SPLASH_LIMIT_MS);
   return () => clearTimeout(timer);
 }
 

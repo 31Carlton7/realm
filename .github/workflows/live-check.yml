@@ -60,6 +60,7 @@ on:
           - browser-menu-live.mjs
           - blaxel-options-live.mjs
           - boot-mark-live.mjs
+          - workspace-startup-live.mjs
           - canvas-ask-live.mjs
           - canvas-build-live.mjs
           - canvas-cards-live.mjs
