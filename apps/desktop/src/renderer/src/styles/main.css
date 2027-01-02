@@ -523,3 +523,4 @@ button.panel-title[aria-expanded="true"] { background: var(--fill-2); }
 .page-overlay-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .page-overlay-body { flex: 1; min-height: 0; min-width: 0; display: flex; }
+.startup-recovery { display: flex; height: 100%; background: var(--page); }
