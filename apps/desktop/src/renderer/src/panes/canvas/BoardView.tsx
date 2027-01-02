@@ -4,6 +4,7 @@ import { CARD_FRAME_DROP, CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_SPOT, C
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
 import { wheelFactor, zoomLabel } from "../../components/viewer/zoom";
 import { isEditableTarget } from "../../keys/commands";
@@ -72,6 +73,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const column = useRef<HTMLElement>(null);
   const [box, setBox] = useState<Box | null>(null);
   const layers = useRef<HTMLElement>(null);
+  useDissolve(layers);
   const [wide, setWide] = useState(false);
   const [layerChoice, setLayerChoice] = useState(() => layerChoices.get(board));
   const layersOpen = layerChoice ?? wide;

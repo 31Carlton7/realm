@@ -383,7 +383,7 @@ try {
   const retyped = said.find((m) => m.type === "realm-card:text");
   row("a text retyped in place is reported with what it was", retyped?.selector === "#t" && retyped.was === "Hello" && retyped.text === "Bye" &&
     (await inCard(pick.origin, `document.querySelector("#t").hasAttribute("contenteditable")`)) === false, retyped ?? said.map((m) => m.type));
-  row("the card says only the board's four kinds of message", said.every((m) => ["realm-card:hover", "realm-card:pick", "realm-card:text", "realm-card:height"].includes(m.type)), [...new Set(said.map((m) => m.type))]);
+  row("the card says only the board's five kinds of message", said.every((m) => ["realm-card:hover", "realm-card:pick", "realm-card:text", "realm-card:height", "realm-card:rect"].includes(m.type)), [...new Set(said.map((m) => m.type))]);
   await unmount("pick");
   await api.call("apps.release", { url: pick.url });
 
@@ -531,7 +531,8 @@ try {
   const rowOf = async (y, xs, zoom) => {
     const shot = await input("Page.captureScreenshot", { format: "png", clip: { x: 20, y: 20, width: 390 * zoom, height: 150 * zoom, scale: 1 } });
     const { w, bpp, px } = decodePng(Buffer.from(shot.data, "base64"));
-    const drawn = (n) => Math.round((n + 0.5) * zoom - 0.5);
+    // The screenshot is in device pixels. Its 390 CSS pixels already include the frame's zoom.
+    const drawn = (n) => Math.round((n + 0.5) * (w / 390) - 0.5);
     return xs.map((x) => { const i = (drawn(y) * w + drawn(x)) * bpp; return [px[i], px[i + 1], px[i + 2]]; });
   };
   /** Each pixel along the middle row of the bent pane against the same place of the unbent one, 168 px to its right. */

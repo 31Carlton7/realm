@@ -122,7 +122,8 @@
 .board-layers { flex: 0 1 220px; max-width: 40%; min-width: 0; overflow-y: auto; padding: var(--sp-2); border-left: var(--hairline-w) solid var(--line); background: var(--canvas); }
 .board-layers-head { padding: var(--sp-2); font-size: var(--t-small); font-weight: var(--t-weight-semibold); }
 .board-layer-row { display: block; width: 100%; padding: var(--sp-2); text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  border: 0; background: none; color: var(--ink); font-size: var(--t-small); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.board-layer-row:hover { background: var(--hover); }
+  border: 0; background: none; color: var(--ink); font-size: var(--t-small); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  transition: background-color var(--dur-hover) var(--ease-out); }
+.board-layer-row:hover { background-color: var(--hover); }
 .board-layer-row[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); }
 .board-layer-row:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
