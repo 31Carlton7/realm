@@ -129,6 +129,17 @@ describe("Transcript arrival fade", () => {
     expect(entering()).toEqual([]);
   });
 
+  it("fades a live move once and preserves the row through step changes", () => {
+    const moving = (step: "freeze" | "snapshot") => <Transcript
+      transcript={{ ...model([]), move: { moveId: "one", step } }} sessionStatus="moving" onDecide={() => {}} />;
+    const { rerender } = render(view(model([])));
+    rerender(moving("freeze"));
+    const row = document.querySelector(".move-progress");
+    expect(row).toHaveAttribute("data-enter");
+    rerender(moving("snapshot"));
+    expect(document.querySelector(".move-progress")).toBe(row);
+  });
+
   it("fades a new summary but seeds a restored one", () => {
     const t = { ...model([user("hi")]), summary: { text: "Done", throughSeq: 12 } };
     const { rerender } = render(view(t));

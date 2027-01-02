@@ -239,7 +239,8 @@ export function SubagentList({ leadId, members, subagents, now, onOpen, classNam
 }
 
 /** A wait in the transcript, where a peek has no prompter to stack it over: its head and its rows. */
-export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
+export function DelegationWaitTray({ leadId, group, subagents, onOpen, enter }: {
+  enter?: boolean;
   leadId: string;
   group: DelegationGroup;
   subagents?: readonly SessionSubagent[];
@@ -254,7 +255,7 @@ export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
   const size = delegationGroupSize(group.members.length);
   // A narrow pane drops "Waiting on" from the screen; the name keeps the sentence, and the tooltip does while the title is cut short.
   return (
-    <section className="delegation-wait" aria-label={`Waiting on ${size}`} data-expanded={expanded || undefined}>
+    <section className="delegation-wait" data-enter={enter || undefined} aria-label={`Waiting on ${size}`} data-expanded={expanded || undefined}>
       <div className="delegation-wait-head">
         <Spinner size={12} />
         <strong data-tip="clipped"><span className="delegation-wait-name" data-tip-text><span className="delegation-wait-lead">Waiting on </span>{size}</span></strong>
@@ -278,11 +279,11 @@ export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
   );
 }
 
-export function DelegationWaitInline({ group }: { group: DelegationGroup }) {
+export function DelegationWaitInline({ group, enter }: { group: DelegationGroup; enter?: boolean }) {
   const elapsed = useElapsed(group.startedAt, true);
   const pending = group.members.filter((member) => member.outcome === null).length;
   return (
-    <div className="delegation-transcript-note delegation-wait-inline">
+    <div className="delegation-transcript-note delegation-wait-inline" data-enter={enter || undefined}>
       <Spinner size={12} />
       Waiting on {delegationGroupSize(pending)} · {formatDuration(elapsed)}
     </div>

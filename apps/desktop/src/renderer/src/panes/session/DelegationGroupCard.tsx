@@ -147,13 +147,14 @@ function MemberRow({ groupId, member, many, actions }: { groupId: string; member
 }
 
 /** Memoized: a teammate's chat holds many of these, and none of them changes while the log below it grows. */
-export const DelegationGroupCard = memo(function DelegationGroupCard({ group, onRetry, ...actions }: GroupCardActions & {
+export const DelegationGroupCard = memo(function DelegationGroupCard({ group, onRetry, enter, ...actions }: GroupCardActions & {
+  enter?: boolean;
   group: DelegationGroup;
   onRetry?: (groupId: string) => void;
 }) {
   const many = group.members.length > 1;
   return (
-    <section className="delegation-group" data-many={many || undefined} data-group={group.id} aria-label="Sub-agent reports">
+    <section className="delegation-group" data-enter={enter || undefined} data-many={many || undefined} data-group={group.id} aria-label="Sub-agent reports">
       {many && (
         <div className="delegation-group-head">
           <strong>{delegationGroupSize(group.members.length)} finished</strong>

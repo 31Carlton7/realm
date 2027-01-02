@@ -709,7 +709,8 @@ export function Transcript({ transcript, historyPending = false, sessionStatus, 
     });
     return { byLine, bare };
   }, [transcript.blocks, base]);
-  const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
+  const waitingGroups = delegationGroups.filter((group) => group.status === "waiting");
+  const waitingOnDelegation = waitingGroups.length > 0;
   const delegationReview = useMemo(() => transcript.blocks.some((block) =>
     block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
   /* What the window has just drawn further back is history, not news: it is told to the tracker as
@@ -743,6 +744,8 @@ export function Transcript({ transcript, historyPending = false, sessionStatus, 
     ...permissions.map((p) => permKey(p.requestId)),
     ...[...(edits?.cards.keys() ?? [])].map(editKey),
     ...(working ? [workingKey] : []),
+    ...waitingGroups.map(group => `waiting:${group.id}`),
+    ...(transcript.move ? [`moving:${transcript.move.moveId}`] : []),
     ...(!busy ? [summaryKey] : []),
   ], quiet?.flatMap((key) => [key, editKey(key)]));
   const isEntering = (key: string) => animate && entering.has(key);
@@ -1183,7 +1186,7 @@ export function Transcript({ transcript, historyPending = false, sessionStatus, 
         {face === "chat" && renderTranscriptItems(chatItems, subagentLedger, (it, i) => {
           if (it.kind === "delegation-starts") {
             return (
-              <details key={it.key} className="delegation-starts">
+              <details key={it.key} className="delegation-starts" data-enter={isEntering(it.key) || undefined}>
                 <summary className="delegation-transcript-note">
                   {agentsBeside && <Icon name="team" size={14} />}
                   Started {delegationGroupSize(it.count)}
@@ -1216,7 +1219,7 @@ export function Transcript({ transcript, historyPending = false, sessionStatus, 
             case "delegation_report": return null;
             case "delegation_completed": {
               const retry = onRetryReports && delegationGroups.some((group) => group.id === b.group.id && group.status === "retry");
-              return <DelegationGroupCard key={key} group={b.group} {...cardActions} onOpen={onOpenSubagent && openFromCard}
+              return <DelegationGroupCard key={key} enter={enter} group={b.group} {...cardActions} onOpen={onOpenSubagent && openFromCard}
                 onReply={onOpenSubagent && cardActions.onReply} onFile={onPath && stablePath} onRetry={retry ? retryFromCard : undefined} />;
             }
             case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-seq={b.seq} data-enter={enter || undefined}>{brief.node}</div>;
@@ -1446,7 +1449,7 @@ export function Transcript({ transcript, historyPending = false, sessionStatus, 
         {/* Plan 9 W2: BUI LoadingState's shimmer label — shown by the session's real status, never a clock.
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}
-        {sessionStatus === "moving" && transcript.move && <MoveProgress step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
+        {sessionStatus === "moving" && transcript.move && <MoveProgress enter={isEntering(`moving:${transcript.move.moveId}`)} step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
         {working && (face === "terminal"
           ? <div className="terminal-view t-working"><div className="t-block t-run"><span className="g" aria-hidden="true">✻</span><div className="x shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</div></div></div>
           : <div className="msg-working muted" data-enter={isEntering(workingKey) || undefined}><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>)}
@@ -1455,11 +1458,11 @@ export function Transcript({ transcript, historyPending = false, sessionStatus, 
             to count. */}
         {/* Terminal view says what the sub-agents are doing on their own lines, and prints no closing
             card: a terminal has nowhere to draw one. */}
-        {face === "chat" && subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
-          <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
+        {face === "chat" && subagents && sessionId && waitingGroups.map((group) => (
+          <DelegationWaitTray key={group.id} enter={isEntering(`waiting:${group.id}`)} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
-        {face === "chat" && agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
-          <DelegationWaitInline key={group.id} group={group} />
+        {face === "chat" && agentsBeside && waitingGroups.map((group) => (
+          <DelegationWaitInline key={group.id} enter={isEntering(`waiting:${group.id}`)} group={group} />
         ))}
         {face === "chat" && !subagentLedger && <TranscriptSummary enter={isEntering(summaryKey)} blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
