@@ -189,7 +189,7 @@ async function main() {
     __live.setInput(el, "Live Report");
     __live.key(el, "Enter");
     return true; })()`);
-  await until(() => evalIn(c, `[...document.querySelectorAll('.documents-tab-label span')].some((e) => e.textContent === 'Live Report')`), 10000, "renamed tab");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.documents-tab[data-path] .documents-tab-label')].some((e) => e.textContent === 'Live Report')`), 10000, "renamed tab");
   check("renaming in place moves the file and its tab", true, {
     onDisk: !!findDoc("Live Report.md"), untitledGone: !findDoc("Untitled document.md"),
   });
@@ -237,7 +237,7 @@ async function main() {
   await newDocument(c, "Document");
   await until(() => evalIn(c, `document.querySelectorAll('.documents-tab[data-path]').length === 2`), 10000, "two tabs");
   check("second document adds a tab", true, {
-    tabs: await evalIn(c, `[...document.querySelectorAll('.documents-tab-label span')].map((e) => e.textContent)`),
+    tabs: await evalIn(c, `[...document.querySelectorAll('.documents-tab[data-path] .documents-tab-label')].map((e) => e.textContent)`),
   });
 
   // 7. The sheet editor (W3): a real grid over a real CSV, formulas computed on screen but stored
@@ -247,7 +247,7 @@ async function main() {
   // behind the same toggle, labelled Grid.
   // Wait for the ACTIVE TAB to be the new sheet, not merely for a mode toolbar to exist — the
   // markdown tab's own Rich/Source toolbar matches `.documents-modes` and races the click.
-  await until(() => evalIn(c, `document.querySelector('.documents-tab[data-active] .documents-tab-label span')?.textContent === 'Untitled spreadsheet'`), 10000, "sheet tab active");
+  await until(() => evalIn(c, `document.querySelector('.documents-tab[data-active] .documents-tab-label')?.textContent === 'Untitled spreadsheet'`), 10000, "sheet tab active");
   // The name field is still open on the sheet, and it must be seeded from the SHEET, not from the
   // document created before it — an unkeyed field kept the old value and the next blur renamed the
   // new file to the old name. This is the assertion that caught that.
@@ -315,7 +315,7 @@ async function main() {
 
   // Screenshot for the human verdict.
   const shot = await c.send("Page.captureScreenshot", { format: "png" });
-  const shotPath = path.join(os.tmpdir(), "realm-documents-live.png");
+  const shotPath = path.join(process.env.LIVE_OUT ?? os.tmpdir(), "realm-documents-live.png");
   fs.writeFileSync(shotPath, Buffer.from(shot.data, "base64"));
   console.log("SCREENSHOT " + shotPath);
 
@@ -331,8 +331,8 @@ main().catch(async (e) => {
   try {
     if (globalThis.__c) {
       const dump = await evalIn(globalThis.__c, `({
-        tabs: [...document.querySelectorAll('.documents-tab-label span')].map((e) => e.textContent),
-        activeTab: document.querySelector('.documents-tab[data-active] .documents-tab-label span')?.textContent ?? null,
+        tabs: [...document.querySelectorAll('.documents-tab[data-path] .documents-tab-label')].map((e) => e.textContent),
+        activeTab: document.querySelector('.documents-tab[data-active] .documents-tab-label')?.textContent ?? null,
         tabTitles: [...document.querySelectorAll('.documents-tab-label')].map((e) => e.title),
         modes: [...document.querySelectorAll('.documents-modes button')].map((e) => e.textContent + ':' + e.getAttribute('aria-pressed')),
         name: document.querySelector('.documents-name, .documents-name-input')?.textContent ?? null,

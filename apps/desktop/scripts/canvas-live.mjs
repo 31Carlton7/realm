@@ -289,7 +289,7 @@ async function boot() {
   const electron = spawnLiveElectron([...UNTHROTTLED, wrapper], {
     env: {
       ...process.env,
-      REALM_HOME: home, REALM_HTML_MENUS: "1", REALM_ENABLE_FAKE_AGENT: "1",
+      REALM_HOME: home, REALM_HTML_MENUS: "1", REALM_ENABLE_FAKE_AGENT: "1", REALM_FAKE_STANDS_IN: "claude,codex",
       REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js"),
@@ -413,6 +413,8 @@ async function checkRefresh(c, boards) {
   const face = `[data-card="${card.id}"] .board-face`;
   const frame = () => evalIn(c, `document.querySelector('${face} iframe:not([data-pending])')?.src ?? null`);
   let shown = await until(frame, 10000, "live card");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.board-card[data-kind=screen]')].every(el =>
+    el.querySelector('iframe:not([data-pending])') || el.querySelector('.board-screen-picture')?.naturalWidth)`), 30000, "all screens painted");
   await shot(c, "layers-open");
   const rect = await evalIn(c, `document.querySelector('${face}').getBoundingClientRect().toJSON()`);
   const images = [];

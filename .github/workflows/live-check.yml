@@ -94,6 +94,7 @@ on:
           - docs-outside-images-live.mjs
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
+          - documents-pane-live.mjs
           - edge-band-live.mjs
           - edit-computer-live.mjs
           - effort-sparks-live.mjs
@@ -161,6 +162,7 @@ on:
           - mentions-live.mjs
           - dictation-live.mjs
           - caret-live.mjs
+          - caret-and-system-enter-live.mjs
           - quick-chat-live.mjs
           - prompter-one-row-live.mjs
           - prompter-media-gutter-live.mjs
