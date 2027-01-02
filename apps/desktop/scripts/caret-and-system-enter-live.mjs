@@ -112,7 +112,7 @@ const SYNTHETIC = `(() => {
   for (const cls of ['msg-run muted', 'msg-handoff', 'msg-error', 'msg-working muted']) {
     const el = document.createElement('div');
     el.className = cls;
-    if (!cls.startsWith('msg-working')) el.setAttribute('data-enter', '');
+    el.setAttribute('data-enter', '');
     el.textContent = 'probe';
     col.appendChild(el);
     const cs = getComputedStyle(el);

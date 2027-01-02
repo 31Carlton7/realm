@@ -826,8 +826,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 /* The one system line that had no entrance at all: it was mounted by the status flipping to
    running, fully opaque on the frame the flip landed. It fades in with the rest of them — the same
    arrival, and the shimmer inside it starts under a label that is already there. */
-.msg-working { display: flex; align-items: center; gap: 6px; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2);
-  animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+.msg-working { display: flex; align-items: center; gap: 6px; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 
 /* The delegated-runs dock: what this session is waiting on, between the log and the prompter. It
    sits on the transcript's own rails (the 680px column's 16px gutter) rather than the composer's
@@ -1185,7 +1184,6 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-body:is(:hover, :focus-within) > .tool-raw { opacity: 1; }
 .tool-ledger { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 14px; }
 .tool-ledger > .tool-card { margin-left: 0; }
-.tool-ledger > [data-enter] { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
 :is(.subagent-view, .transcript-col) .tool-card[data-state="running"] > .tool-row .tool-status { color: var(--ink-3); }
 :is(.subagent-view, .transcript-col) .tool-card[data-state="running"] .tool-name { color: var(--ink); }
 .tool-row-meta .spinner { --orbit-size: 12px; color: var(--accent); }
@@ -1337,8 +1335,7 @@ button.edit-file:hover { background: var(--fill-2); }
    element on its own text, so a summary that CHANGES (a new turn, or the written one landing after
    the derived one) fades the new words in rather than swapping them under the reader. */
 .msg-transcript-summary { margin: 6px 0 0; font-size: var(--t-meta); font-style: italic; line-height: var(--t-meta-line);
-  color: var(--ink-2); font-variant-numeric: tabular-nums;
-  animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+  color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .new-msgs-pill { position: absolute; left: 50%; bottom: calc(10px + var(--transcript-tuck, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta);
   background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 
