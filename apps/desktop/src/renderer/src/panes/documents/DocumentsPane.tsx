@@ -660,6 +660,7 @@ export function DocumentsPane({ item }: PaneProps) {
       <div className="documents-body" ref={setBody}>
         {error && <div className="documents-error">{error}</div>}
 
+        {!error && (!ws || (loadingActive && !showingHome)) && <PaneLoader label="Loading documents" />}
         {showingHome && ws && (
           <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
             folder={folder} onFolder={openFolder}
@@ -691,7 +692,7 @@ export function DocumentsPane({ item }: PaneProps) {
               </div>
             )}
             {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : kind === "board" ? (
-              onDisk(buf.path, root) && <BoardView spaceId={item.spaceId} documentsId={documentsId} board={onDisk(buf.path, root)!} path={buf.path} />
+              onDisk(buf.path, root) && <BoardView key={buf.path} spaceId={item.spaceId} documentsId={documentsId} board={onDisk(buf.path, root)!} path={buf.path} />
             ) : shownGuide ? null : latexSides && root ? (
               <div className="documents-editor" data-kind={kind}>
                 <div className="documents-surface">

@@ -55,6 +55,15 @@ beforeEach(() => { listeners.clear(); vi.useRealTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe("DocumentsPane", () => {
+  it("keeps a grid loader in the pane until the active file is ready", async () => {
+    renderPane({ "a.md": "# A" }, ["a.md"], "a.md");
+    const loader = screen.getByRole("status", { name: "Loading documents" });
+    expect(loader.querySelectorAll(".spinner-cell")).toHaveLength(9);
+    expect(loader).toHaveTextContent(/^$/);
+    await screen.findByRole("tab", { name: /^a\b/ });
+    expect(loader).not.toBeInTheDocument();
+  });
+
   it("reopens the tabs the workspace persisted, on the active one", async () => {
     renderPane({ "a.md": "# A", "b.md": "# B" }, ["a.md", "b.md"], "b.md");
     await screen.findByRole("tab", { name: /^b\b/ });

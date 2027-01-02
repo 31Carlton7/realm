@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -97,7 +98,10 @@ async function evalIn(c, expr) {
 async function newDocument(c, menuLabel) {
   await evalIn(c, `document.querySelector('.documents-new').click(); true`);
   await until(() => evalIn(c, `!!document.querySelector('.menu [role="menuitem"]')`), 5000, `menu for ${menuLabel}`);
-  const picked = await evalIn(c, `__live.clickByText('.menu [role="menuitem"]', ${JSON.stringify(menuLabel)})`);
+  const picked = await evalIn(c, `(() => {
+    const button = [...document.querySelectorAll('.new-doc-menu [role="menuitem"]')].find(b => b.textContent.trim().startsWith(${JSON.stringify(menuLabel)}));
+    button?.click(); return !!button;
+  })()`);
   if (!picked) throw new Error(`no menu item labelled ${menuLabel}`);
 }
 
@@ -137,7 +141,7 @@ async function main() {
       ...process.env,
       REALM_HOME: path.join(scratch, "home"),
       // Menus are drawn in the page so CDP can click them; the app shows OS menus otherwise.
-      REALM_HTML_MENUS: "1",
+      REALM_HTML_MENUS: "1", REALM_ENABLE_FAKE_AGENT: "1", REALM_FAKE_STANDS_IN: "claude,codex",
       REALM_PORT: String(SERVER_PORT),
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
@@ -156,26 +160,23 @@ async function main() {
   await c.send("Runtime.enable");
   await c.send("Page.enable");
 
-  // Onboarding → first space.
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    __live.setInput(input, "Live");
-    input.closest("form").requestSubmit();
-    return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.panel')`), 20000, "first pane");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
+  await evalIn(c, "location.reload()").catch(() => {});
+  await until(() => evalIn(c, `!!document.querySelector('.panel') && !document.querySelector('[data-onboarding-ready]')`).catch(() => false), 20000, "first pane");
 
   // 1. Palette → Documents.
   await evalIn(c, `__live.key(window, "k", { ${MOD_KEY}: true })`);
   await until(() => evalIn(c, `!!document.querySelector('.palette')`), 5000, "palette");
-  await evalIn(c, `__live.clickByText('.palette-opt .palette-label', 'Documents')`);
+  await evalIn(c, `__live.setInput(document.querySelector('.palette input'), 'Documents')`);
+  await until(() => evalIn(c, `__live.clickByText('.palette-opt .palette-label', 'Documents')`), 5000, "Documents row");
   await until(() => evalIn(c, `!!document.querySelector('.documents-pane')`), 15000, "documents pane");
   check("palette opens the documents pane", true);
-  check("empty state offers a way in", await evalIn(c, `document.querySelector('.documents-pane').textContent.includes('Nothing open yet')`));
+  await until(() => evalIn(c, `!!document.querySelector('.documents-pane [aria-label="Add files"]')`), 5000, "Files home");
+  check("the home offers a way in", true);
 
   // 2. One pick makes a document. No name is asked for first — it arrives as "Untitled document",
   // already open, with its name selected in the head bar.
-  await newDocument(c, "New document");
+  await newDocument(c, "Document");
   await until(() => evalIn(c, `!!document.querySelector('[aria-label="Rich text editor"] h1')`), 15000, "rich editor");
   check("one menu pick creates AND opens the document", true, {
     h1: await evalIn(c, `document.querySelector('[aria-label="Rich text editor"] h1')?.textContent`),
@@ -233,15 +234,15 @@ async function main() {
   await until(() => evalIn(c, `!document.querySelector('.documents-bar.conflict')`), 5000, "bar cleared");
 
   // 6. A second document → two tabs.
-  await newDocument(c, "New document");
-  await until(() => evalIn(c, `document.querySelectorAll('.documents-tab').length === 2`), 10000, "two tabs");
+  await newDocument(c, "Document");
+  await until(() => evalIn(c, `document.querySelectorAll('.documents-tab[data-path]').length === 2`), 10000, "two tabs");
   check("second document adds a tab", true, {
     tabs: await evalIn(c, `[...document.querySelectorAll('.documents-tab-label span')].map((e) => e.textContent)`),
   });
 
   // 7. The sheet editor (W3): a real grid over a real CSV, formulas computed on screen but stored
   // as TEXT in the file — the property the whole format decision rests on.
-  await newDocument(c, "New spreadsheet");
+  await newDocument(c, "Spreadsheet");
   // The pane's mode toggle is per-pane and was left on Source above; the sheet's structured view is
   // behind the same toggle, labelled Grid.
   // Wait for the ACTIVE TAB to be the new sheet, not merely for a mode toolbar to exist — the
