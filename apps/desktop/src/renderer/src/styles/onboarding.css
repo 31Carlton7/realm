@@ -709,7 +709,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .onboarding-shell .look-off { display: grid; place-items: center; background: var(--fill-1); color: var(--ink-2); font-size: var(--t-meta); }
 .onboarding-shell .look-choice input:focus-visible + .look-thumb { outline: var(--outline-focus); outline-offset: 3px; }
 .onboarding-shell .setup-icons { display: grid; gap: var(--sp-1); font-size: var(--t-body); }
-.onboarding-shell .app-icon-grid { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); }
+.onboarding-shell .app-icon-grid { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); column-gap: var(--sp-2); }
 .onboarding-shell .app-icon-opt img { width: 40px; height: 40px; }
 
 /* The background picked, printed behind the panel as a new session prints it. */

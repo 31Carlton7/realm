@@ -69,6 +69,8 @@ try {
       await page.eval(`document.querySelector('.look-choice input[value="off"]').click()`);
       await until(() => page.eval(`!!document.querySelector('.look-choice input[value="off"]:checked') && !document.querySelector('.ob-backdrop .hero-backdrop') && !document.documentElement.dataset.wash`), 5000, "no wallpaper");
       if (process.platform === "darwin") {
+        const rows = await page.eval(`[...new Set([...document.querySelectorAll('.app-icon-opt')].map(el => el.offsetTop))].map(y => [...document.querySelectorAll('.app-icon-opt')].filter(el => el.offsetTop === y).length)`);
+        assert.deepEqual(rows, [6, 6]);
         await page.eval(`document.querySelector('.app-icon-grid input[value="aurora"]').click()`);
         await until(() => page.eval(`window.realm.appIcon.get().then(id => id === 'aurora')`), 5000, "Aurora on the Dock");
       }
