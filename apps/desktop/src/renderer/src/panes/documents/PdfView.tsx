@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PaneLoader } from "../../components/PaneLoader";
 import { createPortal } from "react-dom";
 import { Icon } from "@realm/ui";
 import { basenameOf } from "@realm/contracts";
@@ -572,7 +573,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
         // A LaTeX PDF's double-click goes to the source; its second press would select a word.
         onMouseDown={jumps ? (e) => { if (e.detail === 2) e.preventDefault(); } : undefined}
         onDoubleClick={jumps ? onDoubleClick : undefined}>
-        {!doc ? <div className="pane-placeholder muted">Loading preview…</div> : (
+        {!doc ? <PaneLoader label="Loading preview" /> : (
           <div className="pdf-pages" style={{ height: layout.height, width: Math.max(layout.width, box.w) }}>
             {layout.sizes.map((size, i) => (
               // Centred by a whole-pixel offset rather than a transform, which would put the bitmap

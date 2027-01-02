@@ -85,6 +85,15 @@ describe("grouping files by day", () => {
 });
 
 describe("the Library's file browser", () => {
+  it("shows a named grid until the first files arrive", async () => {
+    await mount({ artifacts: [file({ id: "notes.md" })] });
+    const loading = screen.getByRole("status", { name: "Loading files" });
+    expect(loading.querySelector(".spinner")).toBeTruthy();
+    expect(loading.textContent).toBe("");
+    await screen.findByText("notes.md");
+    expect(screen.queryByRole("status", { name: "Loading files" })).toBeNull();
+  });
+
   it("draws a folder by the Documents home's mark, with no tile, in the list and the grid", async () => {
     // THE MUTANT: the list's folder back to Realm's glyph on its grey tile, one shape here and another there.
     for (const view of ["list", "grid"] as const) {

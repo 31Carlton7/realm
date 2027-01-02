@@ -1,4 +1,5 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { PaneLoader } from "../../../components/PaneLoader";
 import { Icon } from "@realm/ui";
 import type { LatexCompileResult, LatexEngineStatus, LatexError } from "@realm/contracts";
 import { rpc } from "../../../rpc/client";
@@ -393,7 +394,7 @@ export function LatexPdf({ spaceId, documentsId, sessionId, project, main, versi
   const pdf = !status ? null
     : !ready ? <FirstUse status={status} onPlainText={onPlainText} />
     : lastGood ? (
-      <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
+      <Suspense fallback={<PaneLoader label="Loading preview" />}>
         <PdfView documentsId={LATEX_OWNER} path={lastGood.path} version={String(lastGood.seq)}
           scrollKey={`doc:${documentsId}:latex:${doc}`} head={pdfShown ? headSlot : null} filePath={null} jumps={jumps} />
       </Suspense>

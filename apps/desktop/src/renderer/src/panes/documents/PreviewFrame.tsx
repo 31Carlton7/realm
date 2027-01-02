@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PaneLoader } from "../../components/PaneLoader";
 import type { GuideProgress } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { recallScroll, rememberScroll } from "../scroll-memory";
@@ -129,7 +130,7 @@ export function PreviewFrame({ documentsId, path, version, scrollKey }: {
   }, [documentsId, path, doc, key, scrollKey, readGuideProgress, recordGuideAttempt, writeGuideStorage]);
 
   if (error) return <div className="documents-error">Preview unavailable: {error}</div>;
-  if (!src) return <div className="pane-placeholder muted">Loading preview…</div>;
+  if (!src) return <PaneLoader label="Loading preview" />;
   return (
     <iframe
       ref={frame}
