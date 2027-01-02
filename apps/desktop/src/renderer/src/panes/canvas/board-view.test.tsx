@@ -57,6 +57,43 @@ function renderBoard(board = "/space/boards/launch.board") {
 }
 
 describe("BoardView", () => {
+  it("shows frontmost cards first when Layers fits and keeps a manual choice across resizes", async () => {
+    let resize!: () => void;
+    let width = 500;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private measure: () => void) {}
+      observe(el: Element) { if (el.matches(".board-ground")) resize = this.measure; }
+      disconnect() {}
+    });
+    try {
+      cards = [note("aaaaaa", 0), note("bbbbbb", 400)];
+      renderBoard("/space/boards/layers.board");
+      await waitFor(() => expect(mounted()).toHaveLength(2));
+      const toggle = screen.getByRole("button", { name: "Layers" });
+      const panel = () => screen.queryByRole("complementary", { name: "Layers" });
+      const size = (w: number) => act(() => { width = w; resize(); });
+      expect(panel()).toBeNull();
+      size(1000);
+      const first = panel()!.querySelector("button")!;
+      expect(first.textContent).toContain("bbbbbb");
+      fireEvent.click(first);
+      expect(document.querySelector(".board-sel")?.getAttribute("data-sel")).toBe("bbbbbb");
+      size(500);
+      expect(panel()).toBeNull();
+      size(1000);
+      fireEvent.click(toggle);
+      size(500);
+      size(1000);
+      expect(panel()).toBeNull();
+      fireEvent.click(toggle);
+      size(500);
+      expect(panel()).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("mounts only the cards near the view, and reads only their text", async () => {
     // At the lowest zoom the board is still wider than the ground and its margin, so fit shows the middle.
     cards = [note("aaaaaa", 0), note("bbbbbb", 15_000), note("cccccc", 30_000)];

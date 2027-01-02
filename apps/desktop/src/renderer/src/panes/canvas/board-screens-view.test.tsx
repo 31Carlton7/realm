@@ -143,6 +143,27 @@ describe("a screen card", () => {
     expect(out.size).toBe(0);
   });
 
+  it("keeps the painted page until the replacement has painted, then promotes it in place", async () => {
+    open();
+    await waitFor(() => expect(frameOf(0)).toBeTruthy());
+    const first = frameOf(0)!;
+    fireEvent.load(first);
+    await waitFor(() => expect(first.hasAttribute("data-pending")).toBe(false));
+    hashes[id(0)] = "h2";
+    act(() => listeners.get("canvas.changed")!({ spaceId: "s1", board: "boards/b.board", cards: [id(0)] }));
+    await waitFor(() => expect(frames()).toHaveLength(2));
+    const second = frames()[1]!;
+    expect(frameOf(0)).toBe(first);
+    expect(second.hasAttribute("data-pending")).toBe(true);
+    expect(faceOf(0)!.hasAttribute("data-waking")).toBe(false);
+    post(pick, first.contentWindow);
+    expect(selected()).toEqual([]);
+    fireEvent.load(second);
+    await waitFor(() => expect(frameOf(0)).toBe(second));
+    expect(second.hasAttribute("data-pending")).toBe(false);
+    expect(first.isConnected).toBe(false);
+  });
+
   it("loads again when its file changes, that card only, and gives the old address back", async () => {
     cards = [screen(0), screen(1)];
     open();
@@ -200,6 +221,17 @@ describe("using a screen's page", () => {
 });
 
 describe("a screen's picture", () => {
+  it("keeps a sleeping screen visible through a failed refresh", async () => {
+    pictures = true;
+    cards = Array.from({ length: 14 }, (_, i) => screen(i, 120 + i));
+    open();
+    await waitFor(() => expect(pictureOf(0)).toBeTruthy());
+    const picture = pictureOf(0);
+    pictures = false;
+    await act(async () => listeners.get("canvas.changed")!({ spaceId: "s1", board: "boards/b.board", cards: [id(0)] }));
+    expect(pictureOf(0)).toBe(picture);
+  });
+
   it("shows a sleeping screen's picture, drawn off screen at the card's size", async () => {
     pictures = true;
     cards = Array.from({ length: 14 }, (_, i) => screen(i, 100 + i));
