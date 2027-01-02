@@ -17,11 +17,11 @@ export function moveStepLabel(step: MoveStep, agent: string): string {
 /** The transcript's row while the session is being moved, on one line: a done step is its check
  *  alone, and the steps still to come give way at the end. No Cancel at the last step: a move
  *  stopped while it commits would be left half-made. */
-export function MoveProgress({ step, agent, onCancel }: { step: MoveStep; agent: string; onCancel?: () => void }) {
+export function MoveProgress({ step, agent, onCancel, enter }: { enter?: boolean; step: MoveStep; agent: string; onCancel?: () => void }) {
   const steps = MoveStepSchema.options;
   const at = steps.indexOf(step);
   return (
-    <div className="msg-run move-progress" role="status" aria-label={`Moving: ${moveStepLabel(step, agent)}`}>
+    <div className="msg-run move-progress" data-enter={enter || undefined} role="status" aria-label={`Moving: ${moveStepLabel(step, agent)}`}>
       <Spinner size={16} />
       <ol className="move-steps">
         {steps.map((s, i) => (

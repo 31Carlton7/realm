@@ -24,7 +24,7 @@ export const DEFAULT_SPACE_ICON = "cube";
  * The icon is a tile left of the field, flush with it at 44 — the glyph, in the colour, that the
  * sidebar will draw — and the tile is also the control: a click opens the picker (symbols, emoji,
  * generated, uploaded, and the colours), and an image dropped on it becomes the icon. Until another
- * icon is picked the tile shows Realm's own three-plane cube. The host focuses `nameRef`: the name is the one field anybody
+ * icon is picked the tile shows Realm's own flat mark. The host focuses `nameRef`: the name is the one field anybody
  * has to type, and a sheet focuses its first control, which is the tile.
  */
 export function SpaceIdentityField({ name, onName, placeholder, icon, onIcon, color, onColor, profileId, nameRef, className }: {

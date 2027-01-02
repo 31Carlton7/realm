@@ -1,6 +1,6 @@
 /**
  * Live check for two things jsdom and the stylesheet tests both answer wrongly by construction
- * (run with: node apps/desktop/scripts/caret-and-system-enter-live.mjs)
+ * (run with: pnpm live caret-and-system-enter)
  *
  *   1. **What this Chromium can do to a caret.** The prompter's caret is the TEXTAREA's own
  *      (`.composer-input`, `caret-color: var(--rl-accent)`), and a VS Code-style cursor setting has
@@ -20,63 +20,10 @@
  *
  * Read-only: it measures, it does not fix. Touches only a scratch dir; kills only what it started.
  */
-import { connect } from "node:net";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
-
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9361), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8931);
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-caret-"));
-let electron = null;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function portFree(port) {
-  return new Promise((resolve) => {
-    const s = connect({ port, host: "127.0.0.1" });
-    s.once("connect", () => { s.destroy(); resolve(false); });
-    s.once("error", () => resolve(true));
-  });
-}
-
-async function until(fn, ms, tag) {
-  const t0 = Date.now();
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() - t0 > ms) throw new Error(`timeout:${tag}`);
-    await sleep(150);
-  }
-}
-
-function cdp(wsUrl) {
-  const ws = new WebSocket(wsUrl);
-  let id = 0;
-  const pending = new Map();
-  const ready = new Promise((res) => ws.addEventListener("open", res));
-  ws.addEventListener("message", (m) => {
-    const msg = JSON.parse(m.data);
-    if (msg.id !== undefined) pending.get(msg.id)?.(msg);
-  });
-  return {
-    ready,
-    send: (method, params) => new Promise((res, rej) => {
-      const i = ++id;
-      pending.set(i, (msg) => (msg.error ? rej(new Error(msg.error.message)) : res(msg.result)));
-      ws.send(JSON.stringify({ id: i, method, params }));
-    }),
-    close: () => ws.close(),
-  };
-}
-
-async function evalIn(c, expr) {
-  const r = await c.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
-  if (r.exceptionDetails) throw new Error(`page exception: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
-  return r.result.value;
-}
 
 const check = (name, cond, detail) => {
   if (!cond) process.exitCode = 1;
@@ -109,10 +56,10 @@ const SYNTHETIC = `(() => {
   const col = document.querySelector('.transcript-col');
   if (!col) return null;
   const out = [];
-  for (const cls of ['msg-run muted', 'msg-handoff', 'msg-error', 'msg-working muted']) {
+  for (const cls of ['msg-run muted', 'msg-handoff', 'msg-error', 'msg-working muted', 'tool-card']) {
     const el = document.createElement('div');
     el.className = cls;
-    if (!cls.startsWith('msg-working')) el.setAttribute('data-enter', '');
+    el.setAttribute('data-enter', '');
     el.textContent = 'probe';
     col.appendChild(el);
     const cs = getComputedStyle(el);
@@ -134,8 +81,10 @@ const WATCH = `(() => {
   if (!col) return false;
   window.__added = [];
   new MutationObserver((muts) => {
-    for (const m of muts) for (const n of m.addedNodes) {
-      if (n.nodeType !== 1) continue;
+    for (const m of muts) for (const node of m.addedNodes) {
+      if (node.nodeType !== 1) continue;
+      const n = node.matches('.tool-ledger') ? node.querySelector('.tool-card') : node;
+      if (!n) continue;
       const cs = getComputedStyle(n);
       window.__added.push({
         cls: n.className, enter: n.hasAttribute('data-enter'),
@@ -147,53 +96,35 @@ const WATCH = `(() => {
   return true;
 })()`;
 
-async function main() {
-  for (const p of [CDP_PORT, SERVER_PORT]) {
-    if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
-  }
-
-  const wrapper = path.join(scratch, "wrapper.mjs");
-  fs.writeFileSync(wrapper, [
-    'import { app } from "electron";',
-    'app.setPath("userData", process.env.LIVE_USER_DATA);',
-    "await import(process.env.LIVE_MAIN);",
-  ].join("\n"));
-  electron = spawnLiveElectron([wrapper], {
-    env: {
-      ...process.env,
-      REALM_HOME: path.join(scratch, "home"),
-      REALM_ENABLE_FAKE_AGENT: "1",
-      REALM_PORT: String(SERVER_PORT),
-      REALM_DEVTOOLS_PORT: String(CDP_PORT),
-      REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
-      LIVE_USER_DATA: path.join(scratch, "userData"),
-      LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js"),
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  electron.stderr.on("data", () => {}); electron.stdout.on("data", () => {});
-
-  const targets = () => fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).catch(() => []);
-  const rendererTarget = await until(async () => (await targets()).find((t) => t.type === "page" && t.url.startsWith("file://")), 30000, "renderer target");
-  const c = cdp(rendererTarget.webSocketDebuggerUrl);
-  await c.ready;
-  await c.send("Runtime.enable");
-  await c.send("Page.enable");
-
-  await setupLiveSpace({ eval: (js) => evalIn(c, js) }, 'Live');
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
+async function main(c) {
+  await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await setupLiveSpace(c, "Live");
+  // The first-session composer leaves the tree when sent. Observe a normal session instead.
+  await c.eval(`(async () => {
+    const el = document.querySelector('.app');
+    const key = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+    for (let f = el[key]; f; f = f.return) {
+      const store = f.memoizedProps?.value;
+      if (typeof store?.getState !== 'function') continue;
+      store.setState({ onboardingSessionId: null });
+      await store.getState().setReduceMotion('off');
+      return true;
+    }
+    throw new Error("no workspace store");
+  })()`);
+  await until(() => c.eval(`!!document.querySelector('.session-pane .composer') && !document.querySelector('[data-onboarding-ready]')`), 20000, "session composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 820, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
 
   /* ── 1. What the engine will do to a caret ────────────────────────────────────────────────── */
-  const caret = await evalIn(c, CARET);
+  const caret = await c.eval(CARET);
   note("caret capabilities in this Chromium", caret.supports);
   note("the prompter's caret today", caret.textarea);
   check("the prompter's caret is the textarea's own, so only caret-color is styled today",
     caret.textarea?.tag === "TEXTAREA" && caret.supports.caretColor === true, caret.textarea);
 
   /* ── 2. The system-line entrance, as the engine resolved it ───────────────────────────────── */
-  const synth = await evalIn(c, SYNTHETIC);
+  const synth = await c.eval(SYNTHETIC);
   if (!synth) { check("a transcript column exists to measure", false); }
   else {
     note("system lines, synthetically inserted", synth);
@@ -207,17 +138,15 @@ async function main() {
   }
 
   /* ── 3. The lines the app mounts by itself, during a real turn ─────────────────────────────── */
-  check("mutation watcher installed on the column", (await evalIn(c, WATCH)) === true);
-  await evalIn(c, `(() => {
-    const ta = document.querySelector('.composer-input');
-    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-    set.call(ta, 'plan something'); ta.dispatchEvent(new Event('input', { bubbles: true }));
-    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    return true; })()`);
-  await until(() => evalIn(c, `window.__added.length > 0`), 20000, "the turn to put something in the column");
-  await sleep(1200); // let the turn run so the working line and the assistant text both land
-  const added = await evalIn(c, `window.__added`);
+  check("mutation watcher installed on the column", (await c.eval(WATCH)) === true);
+  await c.eval(`document.querySelector('.session-pane .composer-input').select()`);
+  await c.send("Input.insertText", { text: "plan something" });
+  await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await until(() => c.eval(`window.__added.some(n => n.cls.includes("tool-card"))`), 10000, "the scripted tool call");
+  const added = await c.eval(`window.__added`);
   note("what the app added to the column, with animations at insertion", added);
+  check("a new tool call fades on insertion", added.some(row => row.cls.includes("tool-card") && row.running.some(a => a.n === "rl-fade-in")));
   const working = added.filter((a) => String(a.cls).includes("msg-working"));
   check("the working line mounted at least once during the turn", working.length > 0, working.length);
   if (working.length > 0) {
@@ -226,10 +155,10 @@ async function main() {
   }
 }
 
-main()
-  .catch((e) => { console.log(`FAIL harness ${e.message}`); process.exitCode = 1; })
-  .finally(async () => {
-    try { electron?.kill("SIGKILL"); } catch {}
-    await sleep(200);
-    fs.rmSync(scratch, { recursive: true, force: true });
-  });
+const script = path.join(process.env.LIVE_OUT, "fade-script.json");
+fs.writeFileSync(script, JSON.stringify([{ on: "plan something", emit: [
+  { kind: "tool", name: "Read", input: { file_path: "plan.md" }, result: "Draft", holdMs: 600 },
+  { kind: "text", text: "Read the plan." },
+] }]));
+const app = await launchLiveApp({ name: "system-enter", env: { REALM_FAKE_SCRIPT: script } });
+try { await main(app.page); } finally { await app.stop(); }

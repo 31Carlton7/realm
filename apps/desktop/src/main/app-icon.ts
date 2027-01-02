@@ -2,19 +2,17 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * The icon Realm wears in the Dock, chosen in Settings ▸ App.
+ * The icon Realm wears in the Dock, chosen in Settings ▸ Appearance or during setup.
  *
- * The pictures ship in the renderer's assets (Settings draws them anyway), so the renderer sends the
- * chosen one's bytes and main keeps a copy in userData. That copy is what puts the icon back at the
- * next launch, before any window exists, without main having to know where the renderer's bundle
- * put its assets.
+ * The renderer sends the selected tile for immediate display. Restore by id from this build's
+ * artwork at launch so a new design also reaches people who chose an icon before the update.
  *
  * What it cannot change: the icon macOS draws from the bundle — the Finder, Launchpad, and the Dock
  * while Realm is NOT running. That is the signed .icns, and rewriting a signed bundle breaks its
  * signature. A running app can only replace its own Dock tile, so that is all this promises, and
  * Settings says so under the picker.
  */
-export const APP_ICON_IDS = ["default", "chalk", "ink", "indigo", "clay", "frost", "smoke", "sticker", "ocean", "ember", "mint"] as const;
+export const APP_ICON_IDS = ["default", "chalk", "ink", "indigo", "clay", "frost", "smoke", "sticker", "ocean", "ember", "mint", "aurora"] as const;
 export type AppIconId = (typeof APP_ICON_IDS)[number];
 
 /** A 256 px icon is ~60 KB; anything near this cap is not one of ours. */
@@ -58,10 +56,15 @@ export class AppIconStore {
     }
   }
 
-  /** The saved picture to put on the Dock at launch, or null for the bundle's own icon. */
-  saved(): Buffer | null {
-    if (this.current() === "default") return null;
-    try { return this.fs.read(this.png); } catch { return null; }
+  /** Refresh old cached artwork before the first window opens, keeping the selected colour. */
+  saved(artwork: Partial<Record<AppIconId, string>>): Buffer | null {
+    const id = this.current();
+    const image = artwork[id];
+    if (id === "default" || !image) return null;
+    const bytes = Buffer.from(image, "base64");
+    try { if (this.fs.read(this.png).equals(bytes)) return bytes; } catch { /* missing cache */ }
+    try { this.fs.write(this.png, bytes); } catch { /* a read-only cache can still display the icon */ }
+    return bytes;
   }
 
   /**

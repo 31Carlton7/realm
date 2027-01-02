@@ -695,7 +695,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 }
 
 /* Make it yours: the backgrounds, a short row of the gallery's pictures. */
-.onboarding-shell .look-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-1); }
+.onboarding-shell .look-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-1); }
 .onboarding-shell .look-choice { position: relative; display: block; }
 .onboarding-shell .look-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .onboarding-shell .look-thumb {
@@ -705,6 +705,12 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 }
 .onboarding-shell .look-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .onboarding-shell .look-choice input:checked + .look-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.onboarding-shell .look-off { display: grid; place-items: center; background: var(--fill-1); color: var(--ink-2); font-size: var(--t-meta); }
+.onboarding-shell .look-choice input:focus-visible + .look-thumb { outline: var(--outline-focus); outline-offset: 3px; }
+.onboarding-shell .setup-icons { display: grid; gap: var(--sp-1); font-size: var(--t-body); }
+.onboarding-shell .app-icon-grid { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); column-gap: var(--sp-2); }
+.onboarding-shell .app-icon-opt img { width: 40px; height: 40px; }
 
 /* The background picked, printed behind the panel as a new session prints it. */
 .onboarding-shell .ob-backdrop { position: absolute; inset: 0; z-index: var(--z-effect); pointer-events: none; }

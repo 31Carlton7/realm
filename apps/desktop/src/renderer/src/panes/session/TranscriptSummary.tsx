@@ -124,7 +124,8 @@ export function summaryText(blocks: readonly Block[], brief: string | null = nul
  *     it is not a summary of anything. It appears the moment the turn ends.
  *   - **Something to say.** See `summaryText`.
  */
-export function TranscriptSummary({ blocks, status, written = null, brief = null, whole = true }: {
+export function TranscriptSummary({ enter = false, blocks, status, written = null, brief = null, whole = true }: {
+  enter?: boolean;
   blocks: readonly Block[];
   status: SessionStatus;
   /** The model's account of this session, when one has been written (`transcript.summary`). It wins
@@ -148,7 +149,7 @@ export function TranscriptSummary({ blocks, status, written = null, brief = null
     // an element is inserted, and this element outlives every turn — without the key the first
     // summary would fade in and every later one would snap into place under the reader, which is
     // the case that actually matters now that a written summary lands after the derived one.
-    <p key={what} className="msg-transcript-summary" role="note">
+    <p data-enter={enter || undefined} key={what} className="msg-transcript-summary" role="note">
       {what}
     </p>
   );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { armBootSplashLimit, bootColors, dismissBootSplash, dismissBootSplashOncePainted } from "./boot-splash";
+import { bootColors, dismissBootSplashOncePainted } from "./boot-splash";
+import { WorkspaceStartup } from "./WorkspaceStartup";
 import { OpeningBridge } from "./opening/OpeningSheet";
 import { isEditableTarget } from "./keys/commands";
 import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
@@ -598,8 +599,9 @@ export function Main() {
   const spaceIds = spaces.map((sp) => sp.id).join(" ");
   useEffect(() => { if (booted) run(() => refreshTeammates()); }, [booted, spaceIds, run, refreshTeammates]);
   useEffect(() => { if (booted) run(() => hydrateTeamGroupFolds()); }, [booted, run, hydrateTeamGroupFolds]);
-  if (booted && onboardingPending) return <Onboarding />;
-  if (!spaceId) return <div className="pane-placeholder muted">Create a space with the + in the sidebar.</div>;
+  if (!booted) return null;
+  if (onboardingPending) return <Onboarding />;
+  if (!spaceId) return <div className="pane-placeholder muted">{spaces.length ? "Choose a space in the sidebar." : "Create a space with the + in the sidebar."}</div>;
   return (
     <>
       <PaneHost layout={layout ?? emptyLayout()} items={items} focusedLeafId={focusedLeafId}
@@ -748,10 +750,6 @@ export function App() {
     return rpc().on("keybindings.changed", load);
   }, [store]);
   useEffect(() => {
-    const s = store.getState();
-    // A boot that fails or hangs still takes the boot mark down, onto what Realm can say about it.
-    const unlimit = armBootSplashLimit();
-    s.run(() => s.boot().catch((e: unknown) => { dismissBootSplash(); throw e; }));
     const offS = rpc().on("spaces.changed", () => store.getState().run(() => store.getState().refreshSpaces()));
     const offI = subscribeSpaceLists(store, (event, fn) => rpc().on(event, fn));
     // Realm's own write to a working tree. Every held diff is refreshed, not just the one named:
@@ -1020,7 +1018,6 @@ export function App() {
       offEggs();
       window.removeEventListener("drop", swallowDrop);
       offOS?.(); offOD?.(); offLink?.(); offTab?.(); offCloseTab?.();
-      unlimit();
     };
   }, [store]);
   return (
@@ -1041,8 +1038,11 @@ export function App() {
       {/* Shared by the sidebar and the page over the panes, whose own rail can take the sidebar's
           column (components/page-nav.tsx). */}
       <PageNavProvider>
-      <AppShell />
-      <ConnectionBanner />
+        <WorkspaceStartup>
+          <AppShell />
+          <ConnectionBanner />
+          <OpeningBridge />
+        </WorkspaceStartup>
       </PageNavProvider>
       <SheetHost />
       {/* Over everything and outside the layout: it takes no pane, so it belongs to the window
@@ -1058,8 +1058,6 @@ export function App() {
       <ApprovalStack />
       {/* Select in Realm: the element picker over this window, above everything it can point at. */}
       <AppPickerBridge />
-      {/* The opening's last part, over the whole window until Get started (opening/OpeningSheet.tsx). */}
-      <OpeningBridge />
     </StoreContext.Provider>
   );
 }

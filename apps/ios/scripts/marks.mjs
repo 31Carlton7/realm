@@ -301,12 +301,12 @@ export function hugeiconExports(names, source = readFileSync(ICON_TSX, "utf8")) 
 
 /** Everything the script reads, loaded once. */
 export async function sources() {
-  const { flatMarkSvg, PLANES } = await import(pathToFileURL(join(repoRoot, "resources/icon-src/mark.mjs")).href);
+  const { flatMarkSvg, BLUE } = await import(pathToFileURL(join(repoRoot, "resources/icon-src/mark.mjs")).href);
   const { brandMarks } = await import(pathToFileURL(join(repoRoot, "packages/ui/src/brand-icons.ts")).href);
   const { AGENT_META, SPACE_ICONS } = await import(pathToFileURL(join(repoRoot, "packages/contracts/src/presets.ts")).href);
   const pack = await import(pathToFileURL(packIndex()).href);
   const { icons } = await import(pathToFileURL(ICON_TSX).href);
-  return { flatMarkSvg, PLANES, brandMarks, AGENT_META, SPACE_ICONS, pack, icons, iconTsx: readFileSync(ICON_TSX, "utf8") };
+  return { flatMarkSvg, BLUE, brandMarks, AGENT_META, SPACE_ICONS, pack, icons, iconTsx: readFileSync(ICON_TSX, "utf8") };
 }
 
 /** The free pack, under the names Icon.tsx imports (packages/ui/src/hugeicons.ts), even where the Pro
@@ -327,7 +327,7 @@ export function build(s) {
   put("RealmMark.imageset/Contents.json", imageSet("realm-mark.svg", true));
   put("RealmMark.imageset/realm-mark.svg", s.flatMarkSvg("#000000"));
   put("RealmLogo.imageset/Contents.json", imageSet("realm-logo.svg", false));
-  put("RealmLogo.imageset/realm-logo.svg", s.flatMarkSvg(s.PLANES.left));
+  put("RealmLogo.imageset/realm-logo.svg", s.flatMarkSvg(s.BLUE));
 
   // Agents: one image per distinct icon AGENT_META names.
   const agentIcons = [...new Set(Object.values(s.AGENT_META).map((m) => m.icon))].sort();

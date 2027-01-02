@@ -493,7 +493,7 @@ function StepCard({ step, sessionStatus, drawn, quiet = false }: { step: ToolSte
   // `quiet`: find drew the whole run at once to search it, so a row it brings is a return too.
   const [enter] = useState(() => step.enter && !quiet && !drawn.has(step.key));
   useEffect(() => { drawn.add(step.key); }, [drawn, step.key]);
-  return <ToolCard block={step.block} sessionStatus={sessionStatus} enter={enter} nested={step.nested} />;
+  return <ToolCard block={step.block} sessionStatus={sessionStatus} enter={enter && step.enter} nested={step.nested} />;
 }
 
 /** A run's calls, under its summary line. A long run (STEPS_WINDOW_MIN) draws only the rows near the

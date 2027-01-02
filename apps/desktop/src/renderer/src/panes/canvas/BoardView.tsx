@@ -4,11 +4,12 @@ import { CARD_FRAME_DROP, CARD_FRAME_ESCAPE, CARD_FRAME_FIND, CARD_FRAME_SPOT, C
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
 import { wheelFactor, zoomLabel } from "../../components/viewer/zoom";
 import { isEditableTarget } from "../../keys/commands";
 import { BoardCardView } from "./BoardCard";
-import { fitView, groundDots, nearCards, panView, stepView, toBoard, toScreen, zoomAround, type Box, type Point, type Rect, type View } from "./board-geometry";
+import { fitView, groundDots, isNear, nearCards, panView, stepView, toBoard, toScreen, zoomAround, type Box, type Point, type Rect, type View } from "./board-geometry";
 import { CLICK_SLOP, CORNERS, cardsInBox, duplicateOp, movedBy, orderOps, placeOps, resizedBy, spanOf, toggled, type Corner } from "./board-arrange";
 import { licensedHereNote, licensedHereOnly, liveScreens, pictureName } from "./board-screens";
 import { ScreenFace } from "./ScreenFrame";
@@ -28,6 +29,7 @@ import { useComments, type CommentTool } from "./use-comments";
 import { useBuild } from "./use-build";
 
 /** Where each board was left, for this window only: scroll and zoom are never written to the board. */
+const layerChoices = new Map<string, boolean>();
 const views = new Map<string, View>();
 /** Each board's undo, for this window only, so a tab closed and opened again can still take back. */
 const stacks = new Map<string, UndoStack>();
@@ -70,6 +72,11 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   const ground = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLElement>(null);
   const [box, setBox] = useState<Box | null>(null);
+  const layers = useRef<HTMLElement>(null);
+  useDissolve(layers);
+  const [wide, setWide] = useState(false);
+  const [layerChoice, setLayerChoice] = useState(() => layerChoices.get(board));
+  const layersOpen = layerChoice ?? wide;
   const [view, setView] = useState<View | null>(() => views.get(board) ?? null);
   const [tool, setTool] = useState<Tool>("select");
   const [space, setSpace] = useState(false);
@@ -139,12 +146,16 @@ export function BoardView({ spaceId, documentsId, board, path }: {
   useLayoutEffect(() => {
     const el = ground.current;
     if (!el) return;
-    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    const measure = () => {
+      // Include the space Layers takes so opening it cannot cross its own breakpoint.
+      setWide(el.clientWidth + (layers.current?.offsetWidth ?? 0) >= 800);
+      setBox({ w: el.clientWidth, h: el.clientHeight });
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [layersOpen]);
 
   // The first look at a board this window has not seen fits it, once the board and the ground are known.
   useEffect(() => {
@@ -175,6 +186,19 @@ export function BoardView({ spaceId, documentsId, board, path }: {
 
   const latest = useRef({ view: shown, box, cards });
   latest.current = { view: shown, box, cards };
+
+  const layerRows = useMemo(() => layersOpen && cards.slice().reverse().map((card) => (
+    <button type="button" key={card.id} className="board-layer-row" aria-pressed={selected.includes(card.id)}
+      onClick={(e) => {
+        const { box, view } = latest.current;
+        setUsing(null);
+        setSelected(e.shiftKey ? toggled(selected, card.id) : [card.id]);
+        if (box && !isNear(card, view, box, 0)) setView(fitView([card], box));
+        ground.current?.focus({ preventScroll: true });
+      }}>
+      {card.title || card.file || card.kind}
+    </button>
+  )), [layersOpen, cards, selected]);
 
   /* The wheel is the trackpad: two fingers pan, a pinch (ctrlKey) or ⌘ with the wheel zooms round the
      pointer. Not passive, so the pane under the board does not scroll as well. */
@@ -491,7 +515,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
     setRefused(null);
   };
 
-  const frameOf = (card: string) => ground.current?.querySelector<HTMLIFrameElement>(`.board-card[data-card="${CSS.escape(card)}"] .board-screen-frame`);
+  const frameOf = (card: string) => ground.current?.querySelector<HTMLIFrameElement>(`.board-card[data-card="${CSS.escape(card)}"] .board-screen-frame:last-child`);
   /** The picked element's page, told what the column changes so it shows at once. */
   const tellPage = (card: string, command: CardFrameCommand) => frameOf(card)?.contentWindow?.postMessage(command, "*");
 
@@ -677,6 +701,13 @@ export function BoardView({ spaceId, documentsId, board, path }: {
         <span className="board-name">{name}</span>
         {said && <span className="board-state">{said}</span>}
         <span className="board-bar-gap" />
+        <button type="button" className="icon-btn" aria-pressed={layersOpen} title="Layers" aria-label="Layers"
+          onClick={() => {
+            layerChoices.set(board, !layersOpen);
+            setLayerChoice(!layersOpen);
+          }}>
+          <Icon name="toolLayers" size={16} />
+        </button>
         {comments.barButton}
         <button type="button" className="icon-btn" aria-pressed={libraryOpen} title="Library: components to put on a screen" aria-label="Library"
           disabled={readOnly} onClick={() => setLibraryOpen((o) => !o)}>
@@ -719,7 +750,7 @@ export function BoardView({ spaceId, documentsId, board, path }: {
                   : null}
                 using={using === card.id}
                 frame={served && card.kind === "screen" && card.file
-                  ? <ScreenFace spaceId={spaceId} board={served} file={card.file} title={card.title} size={kept.get(card.id) ?? card}
+                  ? <ScreenFace key={card.file} spaceId={spaceId} board={served} file={card.file} title={card.title} size={kept.get(card.id) ?? card}
                       version={`${card.rev}.${versions[card.id] ?? 0}`} live={live.has(card.id)} hash={frameHash(card.id)}
                       using={using === card.id} onMessage={(m) => heard(card.id, m)} />
                   : null}
@@ -794,6 +825,12 @@ export function BoardView({ spaceId, documentsId, board, path }: {
           </div>
           <div className="board-minizoom" aria-hidden="true"><span>{zoomLabel(shown.scale)}</span></div>
         </div>
+        {layersOpen && (
+          <aside ref={layers} className="board-layers" aria-label="Layers">
+            <div className="board-layers-head">Layers</div>
+            {layerRows}
+          </aside>
+        )}
         {libraryOpen && state && (
           <LibraryPanel spaceId={spaceId} served={served} listing={library.libraries} instance={chosenInstance} figma={{ job: figma.job, open: () => figma.open(), refresh: (id) => figma.refresh({ library: id }) }}
             onPut={library.put} onCarry={library.carry} onInstance={changeInstance} onDetach={detach} />

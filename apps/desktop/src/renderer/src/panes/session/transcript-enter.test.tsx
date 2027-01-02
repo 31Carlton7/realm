@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
 import { createEnterTracker } from "./transcript-enter";
 import { Transcript } from "./Transcript";
 import type { Block, PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
@@ -42,15 +42,17 @@ const entering = (): string[] => rows().filter(([, e]) => e).map(([c]) => c);
 const view = (t: TranscriptModel, status: "idle" | "running" | "waiting_permission" = "idle") =>
   <Transcript transcript={t} sessionStatus={status} onDecide={() => {}} />;
 
-describe("Transcript enter animation (§6: 180ms, new items only)", () => {
+describe("Transcript arrival fade", () => {
 
-  it("keeps the mark through the re-renders that happen during the 180ms — streaming deltas must not abort it", () => {
+  it("keeps the same row and mark through streaming deltas", () => {
     const { rerender } = render(view(model([user("hi")])));
     rerender(view(model([user("hi"), assistant("he", true)]), "running"));
     expect(entering()).toEqual(["msg-assistant-row"]);
+    const row = document.querySelector(".msg-assistant-row");
     rerender(view(model([user("hi"), assistant("hello", true)]), "running"));
     rerender(view(model([user("hi"), assistant("hello there")]), "idle"));
-    expect(entering()).toEqual(["msg-assistant-row"]); // still marked, and still the only one
+    expect(document.querySelector(".msg-assistant-row")).toBe(row);
+    expect(entering()).toEqual(["msg-assistant-row"]);
   });
 
   it("coming back to a session animates nothing — a fresh mount re-seeds from the full history", () => {
@@ -93,5 +95,84 @@ describe("Transcript enter animation (§6: 180ms, new items only)", () => {
     const { rerender } = render(view(model([user("hi")]), "waiting_permission"));
     rerender(view(model([user("hi")], [perm("r1")]), "waiting_permission"));
     expect(entering()).toEqual(["pending-request"]);
+  });
+
+  it("retires a live system line when it leaves the window", () => {
+    const reset: Block = { kind: "context_reset", reason: "declined", note: "Reset", ts: 1 };
+    const before = model([user("hi")]);
+    const after = model([...before.blocks, reset]);
+    const { rerender } = render(view(before));
+    rerender(view(after));
+    expect(entering()).toEqual(["msg-handoff"]);
+    rerender(view(before));
+    rerender(view(after));
+    expect(entering()).toEqual([]);
+  });
+
+  it("does not replay the standalone call when the next call forms a group", () => {
+    const run = (...ids: string[]) => view(model(ids.map(tool)), "running");
+    const { rerender } = render(run());
+    rerender(run("first"));
+    expect(document.querySelector('[data-tool-use-id="first"]')).toHaveAttribute("data-enter");
+    rerender(run("first", "second"));
+    expect(document.querySelector('[data-tool-use-id="first"]')).not.toHaveAttribute("data-enter");
+    expect(document.querySelector('[data-tool-use-id="second"]')).toHaveAttribute("data-enter");
+  });
+
+  it("keeps a hidden pane's arrivals quiet when shown again", () => {
+    const pane = (visible: boolean, ...ids: string[]) =>
+      <Transcript visible={visible} transcript={model(ids.map(tool))} sessionStatus="running" onDecide={() => {}} />;
+    const { rerender } = render(pane(true));
+    expect(document.querySelector(".msg-working")).not.toHaveAttribute("data-enter");
+    rerender(pane(false, "first"));
+    rerender(pane(true, "first"));
+    expect(entering()).toEqual([]);
+  });
+
+  it("fades a live move once and preserves the row through step changes", () => {
+    const moving = (step: "freeze" | "snapshot") => <Transcript
+      transcript={{ ...model([]), move: { moveId: "one", step } }} sessionStatus="moving" onDecide={() => {}} />;
+    const { rerender } = render(view(model([])));
+    rerender(moving("freeze"));
+    const row = document.querySelector(".move-progress");
+    expect(row).toHaveAttribute("data-enter");
+    rerender(moving("snapshot"));
+    expect(document.querySelector(".move-progress")).toBe(row);
+  });
+
+  it("fades a new summary but seeds a restored one", () => {
+    const t = { ...model([user("hi")]), summary: { text: "Done", throughSeq: 12 } };
+    const { rerender } = render(view(t));
+    expect(document.querySelector(".msg-transcript-summary")).not.toHaveAttribute("data-enter");
+    rerender(view({ ...t, summary: { text: "More", throughSeq: 13 } }));
+    expect(document.querySelector(".msg-transcript-summary")).toHaveAttribute("data-enter");
+  });
+
+  it("seeds history that arrives after the pane mounts, then fades the next live call", () => {
+    const pane = (historyPending: boolean, blocks: Block[]) =>
+      <Transcript historyPending={historyPending} transcript={model(blocks)} sessionStatus="idle" onDecide={() => {}} />;
+    const { rerender } = render(pane(true, []));
+    const old = [user("hi"), assistant("hello")];
+    rerender(pane(false, old));
+    expect(entering()).toEqual([]);
+    rerender(pane(false, [...old, tool("new")]));
+    expect(document.querySelector(".tool-card")).toHaveAttribute("data-enter");
+  });
+
+  it("does not replay arrivals when Reduce motion is turned off", () => {
+    const media = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal("matchMedia", () => media);
+    try {
+      const { rerender } = render(view(model([])));
+      rerender(view(model([user("hi")])));
+      expect(entering()).toEqual([]);
+      media.matches = false;
+      act(() => { media.dispatchEvent(new Event("change")); });
+      expect(entering()).toEqual([]);
+      rerender(view(model([user("hi"), assistant("hello")])));
+      expect(entering()).toEqual(["msg-assistant-row"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

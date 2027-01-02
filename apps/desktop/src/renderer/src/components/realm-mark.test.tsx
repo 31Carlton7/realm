@@ -34,29 +34,12 @@ describe("Realm's flat mark in the window", () => {
     expect(container.innerHTML).not.toContain(OLD_SPIRAL);
   });
 
-  it("clips its glint to the mark's own shape, the doorway cut out, and says busy while a page loads", () => {
+  it("uses one solid path while the browser reloads", () => {
     const { container } = render(<BusyErrorPage />);
     const mark = container.querySelector("svg.reach-mark")!;
     expect(mark).toHaveAttribute("data-busy");
-    const clip = mark.querySelector("clipPath")!;
-    expect(clip.querySelector("path")?.getAttribute("d")).toBe(REALM_MARK_PATH);
-    expect(clip.querySelector("path")?.getAttribute("clip-rule")).toBe("evenodd");
-    // The glint is drawn inside that clip, and the clip's id is one url(#…) can name.
-    expect(mark.querySelector("g")?.getAttribute("clip-path")).toBe(`url(#${clip.id})`);
-    expect(clip.id).toMatch(/^[a-zA-Z0-9-]+$/);
-    expect(mark.querySelector("g > rect.reach-mark-glint")).not.toBeNull();
-    expect(container.innerHTML).not.toContain(OLD_SPIRAL);
-  });
-
-  it("sweeps a shimmer, not a wipe: the band's middle is the shine, between the accent on both sides", () => {
-    const { container } = render(<BusyErrorPage />);
-    const band = container.querySelector("svg.reach-mark linearGradient")!;
-    const rect = container.querySelector("rect.reach-mark-glint")!;
-    expect(rect.getAttribute("fill")).toBe(`url(#${band.id})`);
-    const stops = [...band.querySelectorAll("stop")].map((s) => ({ at: s.getAttribute("offset"), shine: s.classList.contains("reach-mark-shine"), color: s.getAttribute("stop-color") }));
-    expect(stops.filter((s) => s.shine).map((s) => s.at)).toEqual([".5"]);
-    // The shine takes its colour from the stylesheet, per face; everything else is the mark's accent.
-    expect(stops.filter((s) => !s.shine).every((s) => s.color === "currentColor")).toBe(true);
-    expect(stops.find((s) => s.shine)?.color).toBeNull();
+    expect(mark.children).toHaveLength(1);
+    expect(mark.querySelector("path")).toHaveAttribute("d", REALM_MARK_PATH);
+    expect(mark.querySelector("path")).toHaveAttribute("fill-rule", "evenodd");
   });
 });

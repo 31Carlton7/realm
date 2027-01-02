@@ -1,7 +1,7 @@
 /**
  * The Dock icon picker, end to end in the built app (run with: node apps/desktop/scripts/app-icon-live.mjs).
  *
- * Picks an icon in Settings ▸ App and checks what main kept in userData — the exact bytes of the tile's
+ * Picks an icon in Settings ▸ Appearance and checks what main kept in userData — the exact bytes of the tile's
  * picture, under its id — then relaunches on the same userData and checks the picker comes back on that
  * choice. Picking the default must forget both files, which is what lets the next launch leave the
  * bundle's icon alone. Chalk and Ink are each picked and their bytes checked the same way, and the
@@ -159,7 +159,7 @@ async function launch() {
   fs.writeFileSync(wrapper, WRAPPER);
   electron = spawnLiveElectron([wrapper], {
     ...(onCi ? { visible: "the Dock tile is only on the screen, captured with screencapture" } : {}),
-    env: { ...process.env, REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_HTML_MENUS: "1",
+    env: { ...process.env, REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1",
       ...(onCi ? { REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" } : {}),
       REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
@@ -177,7 +177,7 @@ async function launch() {
 }
 
 async function openAppTab(c) {
-  // Settings ▸ App, the way a person gets there: ⌘K, "Open settings".
+  // Settings ▸ Appearance, the way a person gets there: ⌘K, "Open settings".
   await key(c, "k", "KeyK", 75, 4);
   await until(() => evalIn(c, `!!document.querySelector('.palette input')`), 5000, "palette");
   await evalIn(c, `(() => { const input = document.querySelector('.palette input');
@@ -233,9 +233,9 @@ async function main() {
   const offered = await evalIn(c, `[...document.querySelectorAll('.app-icon-grid input')].map((i) => i.value)`);
   console.log(`  offered ${offered.join(" ")}`);
 
-  for (const id of ["chalk", "ink"]) check(`Settings offers ${id}`, offered.includes(id), offered);
-  const mono = ["chalk", "ink"].filter((id) => offered.includes(id));
-  for (const id of mono) {
+  for (const id of ["chalk", "ink", "aurora"]) check(`Settings offers ${id}`, offered.includes(id), offered);
+  const alternates = ["chalk", "ink", "aurora"].filter((id) => offered.includes(id));
+  for (const id of alternates) {
     await pick(c, id);
     await until(() => read("app-icon.json") && JSON.parse(read("app-icon.json").toString()).id === id, 5000, `${id} kept`).catch(() => {});
     const kept = read("app-icon.png"), keptId = JSON.parse(read("app-icon.json")?.toString() ?? "{}").id;
@@ -251,7 +251,7 @@ async function main() {
     await paletteRun(c, `Theme: ${mode === "dark" ? "Dark" : "Light"}`);
     if (palette) await paletteRun(c, `Palette: ${palette}`);
     await sleep(400);
-    for (const id of ["default", ...mono]) {
+    for (const id of ["default", ...alternates]) {
       await pick(c, id);
       await until(async () => (await checked(c)) === id, 5000, `${id} selected`);
       // scrollIntoView leaves the settings column where it was, so its scroller is moved by hand.
@@ -287,12 +287,14 @@ async function main() {
   // Relaunch on the same userData: the choice must come back.
   c.close(); reapProcesses();
   await until(async () => (await portFree(CDP_PORT)) && (await portFree(SERVER_PORT)), 15000, "ports free");
+  fs.writeFileSync(path.join(userData(), "app-icon.png"), fs.readFileSync(path.join(repoRoot, "apps/desktop/src/renderer/src/assets/app-icons/ink.png")));
   c = await launch();
   await until(() => evalIn(c, `!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30000, "the window after a relaunch");
   await openAppTab(c);
   await until(async () => (await checked(c)) === "ocean", 5000, "relaunch restores the pick").catch(() => {});
   check("the choice survives a relaunch", (await checked(c)) === "ocean", await checked(c));
 
+  check("launch replaces old artwork for the saved colour", read("app-icon.png")?.equals(asset));
   await pick(c, "default");
   await until(() => read("app-icon.json") === null, 5000, "forget").catch(() => {});
   check("choosing the default forgets the saved icon", read("app-icon.json") === null && read("app-icon.png") === null);

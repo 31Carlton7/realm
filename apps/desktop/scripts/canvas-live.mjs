@@ -289,7 +289,7 @@ async function boot() {
   const electron = spawnLiveElectron([...UNTHROTTLED, wrapper], {
     env: {
       ...process.env,
-      REALM_HOME: home, REALM_HTML_MENUS: "1", REALM_ENABLE_FAKE_AGENT: "1",
+      REALM_HOME: home, REALM_HTML_MENUS: "1", REALM_ENABLE_FAKE_AGENT: "1", REALM_FAKE_STANDS_IN: "claude,codex",
       REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js"),
@@ -397,6 +397,49 @@ async function shot(c, name) {
   console.log("SCREENSHOT " + p);
 }
 
+/** pnpm live canvas --parts refresh. Sample actual compositor frames through repeated edits. */
+async function checkRefresh(c, boards) {
+  const resize = async (width) => {
+    await c.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await sleep(600);
+    await fit(c);
+    return evalIn(c, `({ layers: document.querySelectorAll(".board-layer-row").length, width: document.querySelector(".board-body").clientWidth })`);
+  };
+  const narrow = await resize(1280);
+  check("a narrow board keeps room for its cards", narrow.width < 800 && narrow.layers === 0, narrow);
+  const wide = await resize(2300);
+  check("a wide board opens Layers with all cards", wide.width >= 800 && wide.layers === SCREENS.length, wide);
+  const card = SCREENS[0];
+  const face = `[data-card="${card.id}"] .board-face`;
+  const frame = () => evalIn(c, `document.querySelector('${face} iframe:not([data-pending])')?.src ?? null`);
+  let shown = await until(frame, 10000, "live card");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.board-card[data-kind=screen]')].every(el =>
+    el.querySelector('iframe:not([data-pending])') || el.querySelector('.board-screen-picture')?.naturalWidth)`), 30000, "all screens painted");
+  await shot(c, "layers-open");
+  const rect = await evalIn(c, `document.querySelector('${face}').getBoundingClientRect().toJSON()`);
+  const images = [];
+  c.on("Page.screencastFrame", (f) => {
+    images.push(f.data);
+    c.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+  });
+  await c.send("Page.startScreencast", { format: "png", maxWidth: 1150, maxHeight: 500, everyNthFrame: 1 });
+  await until(() => images.length, 5000, "initial frame");
+  for (const colour of SCREEN_TINTS.slice(1)) {
+    fs.writeFileSync(path.join(boards, "screens.board", card.file), card.text.replace(SCREEN_TINTS[0], colour));
+    shown = await until(async () => { const src = await frame(); return src && src !== shown ? src : null; }, 10000, "edited page");
+  }
+  await sleep(200);
+  await c.send("Page.stopScreencast");
+  const samples = images.map((data) => {
+    const image = decodePng(Buffer.from(data, "base64"));
+    const k = image.w / 2300;
+    return tinted(image, { x: rect.x * k, y: rect.y * k, width: rect.width * k, height: rect.height * k });
+  });
+  check("a live screen stays painted through three successive edits", samples.length >= 4 && samples.every(n => n > 0.02),
+    { frames: samples.length, least: Math.min(...samples) });
+  await shot(c, "layers-after-edits");
+}
+
 async function main() {
   const { c, api, space, stop, pid, libraries } = await boot();
   const root = space.folderPath;
@@ -453,6 +496,17 @@ async function main() {
     await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Home", code: "Home", windowsVirtualKeyCode: 36 });
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Home", code: "Home", windowsVirtualKeyCode: 36 });
     await sleep(500);
+
+    if (process.env.LIVE_PARTS === "refresh") {
+      await home();
+      await openOnHome("boards");
+      await openOnHome("screens.board");
+      await opened("screens", 14);
+      await checkRefresh(c, boards);
+      clearInterval(watching);
+      hits.close();
+      return;
+    }
 
     /* new */
     await home();
@@ -660,7 +714,7 @@ async function main() {
     await mouse(c, "mousePressed", q, { button: "right", buttons: 2 });
     await mouse(c, "mouseReleased", q, { button: "right", buttons: 0 });
     const menu = await until(() => evalIn(c, `(() => { const m = document.querySelector('[role=menu]'); return m ? [...m.querySelectorAll('[role=menuitem]')].map((x) => x.textContent.trim()) : null; })()`), 5000, "the card menu").catch(() => null);
-    check("a right-click on a card opens Duplicate, Bring to front, Send to back and Remove", !!menu && ["Duplicate", "Bring to front", "Send to back", "Remove"].every((l, i) => menu[i]?.startsWith(l)), menu);
+    check("a right-click on a card opens Duplicate, Bring to front, Send to back and Remove", !!menu && ["Duplicate", "Section from selection", "Bring to front", "Send to back", "Remove"].every((l, i) => menu[i]?.startsWith(l)), menu);
     await shot(c, "c4b-menu-one-light");
     await sendKey(c, "Escape", "Escape", 27);
     await settle();

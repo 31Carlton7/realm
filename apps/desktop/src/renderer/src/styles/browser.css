@@ -139,31 +139,17 @@
    loader's elsewhere: an empty pane is a wait already showing, and the usual wait left it bare for a
    beat longer than a quick page takes to answer. */
 .browser-connecting { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--ink-3); --wait-show: var(--wait-page); }
-/* The marks (BrowserErrorPage.tsx). Realm's flat mark is the accent's one appearance on the page; the
-   padlock is danger, because a certificate Realm will not trust is a state, not a mood. The mark fades
-   up once as it arrives. While a load is in flight it dims and a shimmer crosses it, looping until the
-   load settles, and the mark lights back up. The shimmer is the working label's (`.shimmer-text`):
-   quiet tone, full tone, and a core past it at the band's middle — the accent lifted toward white on
-   the dark face and taken deeper on the light one, where adding light to a pale mark on paper would
-   draw nothing. Only then: an error page can sit for hours, and a loop
-   that kept running under `opacity: 0` would spend a core on a pane nobody is looking at (the power
-   audit's finding, § Quiet). */
+/* A reload fades the whole silhouette in one colour. */
 .reach-mark, .lock-mark { flex: none; overflow: visible; }
 .lock-mark :is(path, rect) { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.reach-mark { color: var(--accent); --reach-shine: oklch(from var(--accent) .97 .04 h); }
-:root[data-mode="light"] .reach-mark { --reach-shine: oklch(from var(--accent) calc(l - .16) c h); }
-.reach-mark-shine { stop-color: var(--reach-shine); }
+.reach-mark { color: var(--accent); }
 .lock-mark { color: var(--red); }
 .reach-mark-shape { fill: currentColor; animation: rl-reach-in var(--dur-move) var(--ease-out-strong) backwards; transition: opacity var(--dur-swap) var(--ease-fade); }
-.reach-mark-glint { opacity: 0; }
-.reach-mark[data-busy] .reach-mark-shape { opacity: .35; }
-.reach-mark[data-busy] .reach-mark-glint { opacity: 1; animation: rl-reach-glint 1.4s linear infinite; }
+.reach-mark[data-busy] { animation: rl-reach-wait 1.4s var(--ease-fade) infinite; }
 @keyframes rl-reach-in { from { opacity: 0; } }
-@keyframes rl-reach-glint { from { transform: translateX(0); } to { transform: translateX(64px); } }
+@keyframes rl-reach-wait { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) {
-  /* Simply drawn: nothing dims and nothing crosses it. */
-  .reach-mark[data-busy] .reach-mark-shape { opacity: 1; }
-  .reach-mark-glint { display: none; }
+  .reach-mark[data-busy] { animation: none; }
 }
 
 /* Socket down: slim fixed banner, above panes but below sheets/palette. */

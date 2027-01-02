@@ -42,7 +42,7 @@ import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
 import { Finding, Fold, useFinding } from "../../find/fold";
-import { useEnterTracker } from "./transcript-enter";
+import { createEnterTracker } from "./transcript-enter";
 import { TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
 import { MoveProgress, moveStepLabel } from "./MoveProgress";
@@ -397,7 +397,8 @@ function focusSubagentMessage(tries = 10) {
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, signInShown = false, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
+export function Transcript({ transcript, historyPending = false, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, signInShown = false, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
+  historyPending?: boolean;
   transcript: TranscriptModel; sessionStatus: SessionStatus; /** A promise back is the send: if it fails, the card that left on the press comes back. */
   onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => unknown; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
@@ -676,8 +677,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     }
     return out;
   }, [transcript.blocks, start, base]);
-  // §6: 180ms enter, new items only. Everything on screen at mount is seeded as already-seen, so
-  // re-rendering, scrolling, or coming back to this session never replays an entrance.
   /* Each settled turn's edits, and every turn as Undo weighs it (turn-edits.ts). The card is its own
      entry in the enter tracker: it lands a beat after its run line, when git's account arrives. */
   const edits = useMemo(() => (turnEditing
@@ -710,7 +709,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     });
     return { byLine, bare };
   }, [transcript.blocks, base]);
-  const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
+  const waitingGroups = delegationGroups.filter((group) => group.status === "waiting");
+  const waitingOnDelegation = waitingGroups.length > 0;
   const delegationReview = useMemo(() => transcript.blocks.some((block) =>
     block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
   /* What the window has just drawn further back is history, not news: it is told to the tracker as
@@ -719,13 +719,36 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const drawnFrom = useRef(startKey);
   const quiet = startKey < drawnFrom.current ? transcript.blocks.slice(start, drawnFrom.current - base).map((b, j) => blockKey(b, startKey + j)) : undefined;
   drawnFrom.current = Math.min(drawnFrom.current, startKey);
-  // The tool rows this transcript has drawn, for every run in it (DrawnToolSteps says why).
-  const drawnToolSteps = useRef(new Set<string>());
-  const isEntering = useEnterTracker([
-    ...shown.map((b, j) => blockKey(b, startKey + j)),
+  // Retire old marks while motion is off so restoring it cannot animate the log.
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  useEffect(() => {
+    const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const change = () => setReduced(prefersReducedMotion());
+    motion?.addEventListener?.("change", change);
+    return () => motion?.removeEventListener?.("change", change);
+  }, []);
+  const animate = visible && !historyPending && !reduced;
+  const tracker = useMemo(createEnterTracker, [sessionId, animate, face]);
+  const drawnToolSteps = useMemo(() => new Set<string>(), [sessionId]);
+  const blockKeys = useMemo(() => shown.map((b, j) => blockKey(b, startKey + j)), [shown, startKey]);
+  // A single call can become the first step of a group. Calls already in the log,
+  // including those outside a virtual window, must not enter when mounted as steps.
+  useLayoutEffect(() => {
+    for (const key of blockKeys) if (key.startsWith("tool:")) drawnToolSteps.add(key);
+  }, [blockKeys, drawnToolSteps]);
+  const working = workingLine && sessionStatus === "running" && (lastText?.kind !== "assistant" || !lastText.streaming);
+  const workingKey = `working:${transcript.run?.startedAt ?? 0}`;
+  const summaryKey = transcript.summary ? `written:${transcript.summary.throughSeq}` : `summary:${base + transcript.blocks.length}`;
+  const entering = tracker.observe([
+    ...blockKeys,
     ...permissions.map((p) => permKey(p.requestId)),
     ...[...(edits?.cards.keys() ?? [])].map(editKey),
-  ], quiet);
+    ...(working ? [workingKey] : []),
+    ...waitingGroups.map(group => `waiting:${group.id}`),
+    ...(transcript.move ? [`moving:${transcript.move.moveId}`] : []),
+    ...(!busy ? [summaryKey] : []),
+  ], quiet?.flatMap((key) => [key, editKey(key)]));
+  const isEntering = (key: string) => animate && entering.has(key);
   /* The scroll track's prompts, and which of them changed files — counted off the Edited cards this
      log draws, and off git's measurements where it draws none, so a tick marked as an edit is always
      a turn with a card or a measurement behind it. Kept as the SAME list while it says the same thing:
@@ -1143,7 +1166,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         <div className="transcript-col" ref={colRef}>
         <Finding.Provider value={finding}>
         <ToolCwd.Provider value={cwd}>
-        <DrawnToolSteps.Provider value={drawnToolSteps.current}>
+        <DrawnToolSteps.Provider value={drawnToolSteps}>
         <ToolChanges.Provider value={onOpenChanges ?? null}>
         <ToolWaiting.Provider value={waiting}>
         <TeammateCallsContext.Provider value={teammateCalls}>
@@ -1163,7 +1186,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {face === "chat" && renderTranscriptItems(chatItems, subagentLedger, (it, i) => {
           if (it.kind === "delegation-starts") {
             return (
-              <details key={it.key} className="delegation-starts">
+              <details key={it.key} className="delegation-starts" data-enter={isEntering(it.key) || undefined}>
                 <summary className="delegation-transcript-note">
                   {agentsBeside && <Icon name="team" size={14} />}
                   Started {delegationGroupSize(it.count)}
@@ -1196,7 +1219,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             case "delegation_report": return null;
             case "delegation_completed": {
               const retry = onRetryReports && delegationGroups.some((group) => group.id === b.group.id && group.status === "retry");
-              return <DelegationGroupCard key={key} group={b.group} {...cardActions} onOpen={onOpenSubagent && openFromCard}
+              return <DelegationGroupCard key={key} enter={enter} group={b.group} {...cardActions} onOpen={onOpenSubagent && openFromCard}
                 onReply={onOpenSubagent && cardActions.onReply} onFile={onPath && stablePath} onRetry={retry ? retryFromCard : undefined} />;
             }
             case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-seq={b.seq} data-enter={enter || undefined}>{brief.node}</div>;
@@ -1426,22 +1449,22 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {/* Plan 9 W2: BUI LoadingState's shimmer label — shown by the session's real status, never a clock.
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}
-        {sessionStatus === "moving" && transcript.move && <MoveProgress step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
-        {workingLine && sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && (face === "terminal"
+        {sessionStatus === "moving" && transcript.move && <MoveProgress enter={isEntering(`moving:${transcript.move.moveId}`)} step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
+        {working && (face === "terminal"
           ? <div className="terminal-view t-working"><div className="t-block t-run"><span className="g" aria-hidden="true">✻</span><div className="x shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</div></div></div>
-          : <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>)}
+          : <div className="msg-working muted" data-enter={isEntering(workingKey) || undefined}><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>)}
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
         {/* Terminal view says what the sub-agents are doing on their own lines, and prints no closing
             card: a terminal has nowhere to draw one. */}
-        {face === "chat" && subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
-          <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
+        {face === "chat" && subagents && sessionId && waitingGroups.map((group) => (
+          <DelegationWaitTray key={group.id} enter={isEntering(`waiting:${group.id}`)} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
-        {face === "chat" && agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
-          <DelegationWaitInline key={group.id} group={group} />
+        {face === "chat" && agentsBeside && waitingGroups.map((group) => (
+          <DelegationWaitInline key={group.id} enter={isEntering(`waiting:${group.id}`)} group={group} />
         ))}
-        {face === "chat" && !subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {face === "chat" && !subagentLedger && <TranscriptSummary enter={isEntering(summaryKey)} blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
         </TeammateMentions.Provider>
         </TeammateCallsContext.Provider>

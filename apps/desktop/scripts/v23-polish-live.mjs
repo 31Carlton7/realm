@@ -7,9 +7,7 @@
  *   1. A switch that is ON, under the pointer: its track stays the accent — lighter on dark, deeper on
  *      light — where it used to fall to the off track's grey. An OFF switch under the pointer is
  *      unchanged. Read from the window's own pixels at the track's end, away from the knob.
- *   2. The Realm mark a browser pane shows while its first page is on its way: a shimmer crosses it.
- *      Frames are taken at a few moments of the sweep and the band is located in each, so a sweep
- *      that does not move — or is not drawn — fails.
+ *   2. A browser waiting on its first page uses the grid loader.
  *   3. A transcript whose tool calls went to MCP servers: each row leads with its app's mark (Gmail,
  *      Calendar, Drive, Linear, Notion, PostHog, Stripe…), and Realm's own servers with the glyph of
  *      the pane they drive.
@@ -289,27 +287,11 @@ async function switchFace(c, face) {
 
 const PANE = `[...document.querySelectorAll('.browser-pane')].find((p) => p.offsetParent !== null)`;
 
-async function shimmerFace(c, face) {
-  await until(() => evalIn(c, `!!${PANE}?.querySelector('.browser-connecting .reach-mark[data-busy]')`), 15_000, "the waiting mark");
-  // The mark is held back 600ms and then fades up; let it arrive.
+async function loaderFace(c, face) {
+  await until(() => evalIn(c, `${PANE}?.querySelectorAll('.browser-connecting .spinner-cell').length === 9`), 15_000, "the grid loader");
   await sleep(1200);
-  const box = await evalIn(c, `(() => { const r = ${PANE}.querySelector('.browser-connecting .reach-mark').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
-  // Where the sweep's brightest point is across the mark, at a few moments of one pass.
-  const samples = [];
-  for (let i = 0; i < 6; i++) {
-    const xs = Array.from({ length: 13 }, (_, k) => box.x + 2 + (k * (box.w - 4)) / 12);
-    // The mark's middle band — clear of the doorway, which runs from the centre to the lower right.
-    const row = await pixels(c, xs.map((x) => [x, box.y + box.h * 0.3]));
-    // The shine is lighter than the mark on the dark face and deeper on the light one.
-    const l = row.map(lum);
-    const peak = face === "dark" ? Math.max(...l) : Math.min(...l);
-    samples.push({ peakAt: l.indexOf(peak), spread: Math.round(Math.max(...l) - Math.min(...l)) });
-    if (i < 3) await shot(c, `shimmer-${face}-${i}`, { x: box.x - 16, y: box.y - 16, width: box.w + 32, height: box.h + 32 }, 6);
-    await sleep(190);
-  }
-  note(`${face} shimmer`, samples);
-  check(`${face}: a light crosses the mark while the page is on its way`, samples.some((s) => s.spread > 25), samples);
-  check(`${face}: …and it moves`, new Set(samples.map((s) => s.peakAt)).size >= 3, samples);
+  const plain = await evalIn(c, `!${PANE}.querySelector('.browser-connecting .reach-mark')`);
+  check(`${face}: a connecting pane uses the grid alone`, plain);
   const pane = await evalIn(c, `(() => { const r = ${PANE}.closest('.panel').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
   await shot(c, `connecting-pane-${face}`, pane, 1);
 }
@@ -388,20 +370,18 @@ async function main() {
 
   for (const face of ["dark", "light"]) {
     if (face === "light") await paletteRow(c, "Theme: Light");
-    await shimmerFace(c, face);
+    await loaderFace(c, face);
     await toolRowsFace(c, face);
     await switchFace(c, face);
     // Back to the session for the next face.
     await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${JSON.stringify(TITLE)}))?.click(); return true; })()`);
     await sleep(800);
   }
-  // Reduced motion: the mark is simply drawn, nothing crosses it.
   await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await sleep(400);
-  const still = await evalIn(c, `(() => { const g = ${PANE}?.querySelector('.reach-mark-glint');
-    return { reduce: matchMedia('(prefers-reduced-motion: reduce)').matches, glint: g ? getComputedStyle(g).display : "absent",
-      connecting: !!${PANE}?.querySelector('.browser-connecting'), error: !!${PANE}?.querySelector('.browser-error') }; })()`);
-  check("reduced motion: no light crosses the mark", still.reduce && (still.glint === "none" || still.glint === "absent"), still);
+  const still = await evalIn(c, `[...${PANE}.querySelectorAll('.browser-connecting .spinner-cell')].map(el =>
+    el.getAnimations().some(a => a.playState === 'running'))`);
+  check("reduced motion keeps the waiting grid still", still.length === 9 && !still.some(Boolean), still);
 }
 
 try {

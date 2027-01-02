@@ -78,8 +78,8 @@ describe("handing them to a window", () => {
     expect(parseBootColors("#14161a,#2f3135,red;} body{display:none")).toBeNull();
   });
 
-  it("sets the three properties index.html's boot mark reads", () => {
-    expect(bootColorsCss(ATOMIZE)).toBe(":root { --boot-ground: #14161a; --boot-mark: #2f3135; --boot-shine: #686b71; }");
+  it("sets the two properties index.html's boot mark reads", () => {
+    expect(bootColorsCss(ATOMIZE)).toBe(":root { --boot-ground: #14161a; --boot-mark: #2f3135; }");
   });
 });
 
@@ -93,7 +93,7 @@ describe("a window opened before any has painted", () => {
     expect(bootColorsFor("/ud", false, () => JSON.stringify(ATOMIZE))).toEqual(ATOMIZE);
   });
 
-  it("takes its ground and shimmer from Realm's own page and quiet ink", () => {
+  it("preserves the saved page and quiet ink colours", () => {
     const css = readFileSync(join(__dirname, "../renderer/src/theme/tokens/colour.css"), "utf8");
     const light = css.indexOf(':root[data-mode="light"]');
     const token = (from: number, name: string) => css.slice(from).match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`))?.[1];

@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -97,7 +98,10 @@ async function evalIn(c, expr) {
 async function newDocument(c, menuLabel) {
   await evalIn(c, `document.querySelector('.documents-new').click(); true`);
   await until(() => evalIn(c, `!!document.querySelector('.menu [role="menuitem"]')`), 5000, `menu for ${menuLabel}`);
-  const picked = await evalIn(c, `__live.clickByText('.menu [role="menuitem"]', ${JSON.stringify(menuLabel)})`);
+  const picked = await evalIn(c, `(() => {
+    const button = [...document.querySelectorAll('.new-doc-menu [role="menuitem"]')].find(b => b.textContent.trim().startsWith(${JSON.stringify(menuLabel)}));
+    button?.click(); return !!button;
+  })()`);
   if (!picked) throw new Error(`no menu item labelled ${menuLabel}`);
 }
 
@@ -137,7 +141,7 @@ async function main() {
       ...process.env,
       REALM_HOME: path.join(scratch, "home"),
       // Menus are drawn in the page so CDP can click them; the app shows OS menus otherwise.
-      REALM_HTML_MENUS: "1",
+      REALM_HTML_MENUS: "1", REALM_ENABLE_FAKE_AGENT: "1", REALM_FAKE_STANDS_IN: "claude,codex",
       REALM_PORT: String(SERVER_PORT),
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
@@ -156,26 +160,23 @@ async function main() {
   await c.send("Runtime.enable");
   await c.send("Page.enable");
 
-  // Onboarding → first space.
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    __live.setInput(input, "Live");
-    input.closest("form").requestSubmit();
-    return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.panel')`), 20000, "first pane");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
+  await evalIn(c, "location.reload()").catch(() => {});
+  await until(() => evalIn(c, `!!document.querySelector('.panel') && !document.querySelector('[data-onboarding-ready]')`).catch(() => false), 20000, "first pane");
 
   // 1. Palette → Documents.
   await evalIn(c, `__live.key(window, "k", { ${MOD_KEY}: true })`);
   await until(() => evalIn(c, `!!document.querySelector('.palette')`), 5000, "palette");
-  await evalIn(c, `__live.clickByText('.palette-opt .palette-label', 'Documents')`);
+  await evalIn(c, `__live.setInput(document.querySelector('.palette input'), 'Documents')`);
+  await until(() => evalIn(c, `__live.clickByText('.palette-opt .palette-label', 'Documents')`), 5000, "Documents row");
   await until(() => evalIn(c, `!!document.querySelector('.documents-pane')`), 15000, "documents pane");
   check("palette opens the documents pane", true);
-  check("empty state offers a way in", await evalIn(c, `document.querySelector('.documents-pane').textContent.includes('Nothing open yet')`));
+  await until(() => evalIn(c, `!!document.querySelector('.documents-pane [aria-label="Add files"]')`), 5000, "Files home");
+  check("the home offers a way in", true);
 
   // 2. One pick makes a document. No name is asked for first — it arrives as "Untitled document",
   // already open, with its name selected in the head bar.
-  await newDocument(c, "New document");
+  await newDocument(c, "Document");
   await until(() => evalIn(c, `!!document.querySelector('[aria-label="Rich text editor"] h1')`), 15000, "rich editor");
   check("one menu pick creates AND opens the document", true, {
     h1: await evalIn(c, `document.querySelector('[aria-label="Rich text editor"] h1')?.textContent`),
@@ -188,7 +189,7 @@ async function main() {
     __live.setInput(el, "Live Report");
     __live.key(el, "Enter");
     return true; })()`);
-  await until(() => evalIn(c, `[...document.querySelectorAll('.documents-tab-label span')].some((e) => e.textContent === 'Live Report')`), 10000, "renamed tab");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.documents-tab[data-path] .documents-tab-label')].some((e) => e.textContent === 'Live Report')`), 10000, "renamed tab");
   check("renaming in place moves the file and its tab", true, {
     onDisk: !!findDoc("Live Report.md"), untitledGone: !findDoc("Untitled document.md"),
   });
@@ -233,20 +234,20 @@ async function main() {
   await until(() => evalIn(c, `!document.querySelector('.documents-bar.conflict')`), 5000, "bar cleared");
 
   // 6. A second document → two tabs.
-  await newDocument(c, "New document");
-  await until(() => evalIn(c, `document.querySelectorAll('.documents-tab').length === 2`), 10000, "two tabs");
+  await newDocument(c, "Document");
+  await until(() => evalIn(c, `document.querySelectorAll('.documents-tab[data-path]').length === 2`), 10000, "two tabs");
   check("second document adds a tab", true, {
-    tabs: await evalIn(c, `[...document.querySelectorAll('.documents-tab-label span')].map((e) => e.textContent)`),
+    tabs: await evalIn(c, `[...document.querySelectorAll('.documents-tab[data-path] .documents-tab-label')].map((e) => e.textContent)`),
   });
 
   // 7. The sheet editor (W3): a real grid over a real CSV, formulas computed on screen but stored
   // as TEXT in the file — the property the whole format decision rests on.
-  await newDocument(c, "New spreadsheet");
+  await newDocument(c, "Spreadsheet");
   // The pane's mode toggle is per-pane and was left on Source above; the sheet's structured view is
   // behind the same toggle, labelled Grid.
   // Wait for the ACTIVE TAB to be the new sheet, not merely for a mode toolbar to exist — the
   // markdown tab's own Rich/Source toolbar matches `.documents-modes` and races the click.
-  await until(() => evalIn(c, `document.querySelector('.documents-tab[data-active] .documents-tab-label span')?.textContent === 'Untitled spreadsheet'`), 10000, "sheet tab active");
+  await until(() => evalIn(c, `document.querySelector('.documents-tab[data-active] .documents-tab-label')?.textContent === 'Untitled spreadsheet'`), 10000, "sheet tab active");
   // The name field is still open on the sheet, and it must be seeded from the SHEET, not from the
   // document created before it — an unkeyed field kept the old value and the next blur renamed the
   // new file to the old name. This is the assertion that caught that.
@@ -314,7 +315,7 @@ async function main() {
 
   // Screenshot for the human verdict.
   const shot = await c.send("Page.captureScreenshot", { format: "png" });
-  const shotPath = path.join(os.tmpdir(), "realm-documents-live.png");
+  const shotPath = path.join(process.env.LIVE_OUT ?? os.tmpdir(), "realm-documents-live.png");
   fs.writeFileSync(shotPath, Buffer.from(shot.data, "base64"));
   console.log("SCREENSHOT " + shotPath);
 
@@ -330,8 +331,8 @@ main().catch(async (e) => {
   try {
     if (globalThis.__c) {
       const dump = await evalIn(globalThis.__c, `({
-        tabs: [...document.querySelectorAll('.documents-tab-label span')].map((e) => e.textContent),
-        activeTab: document.querySelector('.documents-tab[data-active] .documents-tab-label span')?.textContent ?? null,
+        tabs: [...document.querySelectorAll('.documents-tab[data-path] .documents-tab-label')].map((e) => e.textContent),
+        activeTab: document.querySelector('.documents-tab[data-active] .documents-tab-label')?.textContent ?? null,
         tabTitles: [...document.querySelectorAll('.documents-tab-label')].map((e) => e.title),
         modes: [...document.querySelectorAll('.documents-modes button')].map((e) => e.textContent + ':' + e.getAttribute('aria-pressed')),
         name: document.querySelector('.documents-name, .documents-name-input')?.textContent ?? null,

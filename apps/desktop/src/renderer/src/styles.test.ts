@@ -639,35 +639,22 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".todo-dot").join(" ")).not.toContain("--line");
   });
 
-  it("transcript items enter at 180ms with a 6px rise, gated on the data-enter mark Transcript.tsx sets", () => {
-    expect(bodiesFor(".transcript-col > [data-enter]").join(" ")).toContain(`animation: rl-msg-in ${dur("--dur-enter")} var(--ease-out-strong)`);
+  it("only the new session greeting's words rise, leaving its measured box in place", () => {
+    expect(bodiesFor('.session-pane[data-composer="hero"] .hero-greeting > span').join(" ")).toContain("animation: rl-msg-in var(--dur-enter) var(--ease-out-strong)");
     expect(blockAfter("@keyframes rl-msg-in")).toContain("translateY(6px)");
-  });
-
-  /* A new session opens on the rise an existing one opens on (the owner, 12-24): the rows' animation,
-     name, rung and curve, carried by the greeting's words. The words and not the greeting's box,
-     which the picture reads to calm the place under it. */
-  it("a new session's greeting opens on the same rise as an existing session's rows", () => {
-    const declared = (sel: string) => bodiesFor(sel).join(" ").match(/animation:\s*([^;]+)/)?.[1]?.trim();
-    const rows = declared(".transcript-col > [data-enter]");
-    expect(rows).toBe("rl-msg-in var(--dur-enter) var(--ease-out-strong)");
-    expect(declared('.session-pane[data-composer="hero"] .hero-greeting > span')).toBe(rows);
     expect(RULES.filter((r) => r.selectors.includes(".hero-greeting") && /animation:/.test(r.body))).toEqual([]);
   });
 
-  /* The lines Realm writes about the session — the run receipt, the seams, an error, the closing
-     summary, the live label — arrived on the block rung above, and a strong ease-out under a quiet
-     grey line reads as a stamp rather than an arrival. THE mutants: putting any of them back on
-     rl-msg-in (the rise returns), and swapping --ease-fade for a strong curve (the fade front-loads
-     into the same hard cut it was written to end). Both are caught by naming the pair exactly. */
-  it("system lines in the transcript fade with no travel, on the slow rung and the even curve", () => {
+  it("new transcript rows and tool steps fade in place, including virtual and sub-agent rows", () => {
     const entrance = `animation: rl-fade-in ${dur("--dur-slow")} var(--ease-fade)`;
-    for (const sel of [".transcript-col > .msg-run[data-enter]", ".transcript-col > .msg-handoff[data-enter]",
-                       ".transcript-col > .msg-error[data-enter]", ".msg-transcript-summary", ".msg-working"]) {
+    for (const sel of [".transcript-col > [data-enter]", ".tool-ledger > [data-enter]",
+                       ".subagent-tool-ledger > [data-enter]", ".tool-group-steps > [data-enter]",
+                       ".tool-group-steps > .tool-step > [data-enter]", ".thought-sub[data-enter]"]) {
       const body = bodiesFor(sel).join(" ");
-      expect(body, `${sel} does not fade in`).toContain(entrance);
-      expect(body, `${sel} still rises`).not.toContain("rl-msg-in");
+      expect(body, sel).toContain(entrance);
+      expect(body, sel).not.toContain("rl-msg-in");
     }
+    for (const sel of [".msg-transcript-summary", ".msg-working"]) expect(bodiesFor(sel).join(" ")).not.toContain("animation:");
     // A fade is opacity and nothing else; a keyframe that grew a transform would make the name lie.
     expect(blockAfter("@keyframes rl-fade-in")).not.toContain("transform");
     // And the curve has to be the even one — a strong ease-out here is the original complaint.
@@ -4807,26 +4794,13 @@ describe("the browser pane's mark", () => {
     expect(bodiesFor(".reach-mark-shape").join(" ")).toMatch(/animation: rl-reach-in var\(--dur-move\) var\(--ease-out-strong\) backwards/);
   });
 
-  it("shimmers like a working label: the band's core goes past the accent — lighter on dark, deeper on light", () => {
-    /* The band used to peak at the accent itself, over the mark's own dimmed accent: a wipe of one
-       colour rather than a light crossing it. The core is the shimmer's bright end, per face. */
-    expect(bodiesFor(".reach-mark-shine").join(" ")).toContain("stop-color: var(--reach-shine)");
-    expect(bodiesFor(".reach-mark").join(" ")).toContain("--reach-shine: oklch(from var(--accent) .97 .04 h)");
-    expect(bodiesFor(':root[data-mode="light"] .reach-mark').join(" ")).toContain("--reach-shine: oklch(from var(--accent) calc(l - .16) c h)");
-  });
-
-  it("dims and runs a glint only while busy, and the glint is a loop the quiet rules pause", () => {
-    expect(bodiesFor(".reach-mark-glint").join(" ")).toContain("opacity: 0");
-    expect(bodiesFor(".reach-mark[data-busy] .reach-mark-shape").join(" ")).toContain("opacity: .35");
-    expect(bodiesFor(".reach-mark[data-busy] .reach-mark-glint").join(" ")).toContain("animation: rl-reach-glint 1.4s linear infinite");
+  it("fades the whole silhouette only while busy and respects quiet and reduced motion", () => {
+    expect(bodiesFor(".reach-mark[data-busy]").join(" ")).toContain("animation: rl-reach-wait");
     const paused = RULES.filter((r) => r.body.includes("animation-play-state: paused")).flatMap(partsOf);
-    expect(paused).toContain(":root[data-quiet] .reach-mark[data-busy] .reach-mark-glint");
-  });
-
-  it("under reduced motion is simply drawn", () => {
+    expect(paused).toContain(":root[data-quiet] .reach-mark[data-busy]");
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
-    expect(reduced).toContain(".reach-mark[data-busy] .reach-mark-shape { opacity: 1; }");
-    expect(reduced).toContain(".reach-mark-glint { display: none; }");
+    expect(reduced).toContain(".reach-mark[data-busy] { animation: none; }");
+    expect(css).not.toContain("reach-mark-glint");
   });
 
   it("first run's focus ring stays off the prompter's own textarea", () => {
@@ -4836,7 +4810,7 @@ describe("the browser pane's mark", () => {
     for (const sel of textareas) expect(sel).toContain("textarea:not(.composer-input)");
   });
 
-  it("the onboarding mark is the three-plane mark as drawn, with no filter for the light face", () => {
+  it("the onboarding mark is the flat mark as drawn, with no filter for the light face", () => {
     for (const body of RULES.filter((r) => partsOf(r).some((p) => p.includes(".onboarding-mark"))).map((r) => r.body)) {
       expect(body).not.toMatch(/filter/);
     }
@@ -5196,7 +5170,7 @@ describe("§6 do-NOT-animate list", () => {
     // The rows added under the folding card are hidden, and come in on the working line's fade.
     expect(bodiesFor('.transcript-col > [data-under-card="held"]').join(" ")).toContain("opacity: 0");
     expect(bodiesFor('.transcript-col > [data-under-card="shown"]').join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
-    expect(bodiesFor(".msg-working").join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
+    expect(bodiesFor(".transcript-col > [data-enter]").join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
     // The card pushed behind the prompter with them keeps its fade and its fold, cut at the prompter's top.
     const overflows = bodiesFor(".transcript-col[data-fold-overflows] > .pending-request[data-leaving]").join(" ");
     expect(overflows).toContain("clip-path: inset(0 0 var(--fold-past, 0px) 0)");

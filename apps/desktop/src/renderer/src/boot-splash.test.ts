@@ -39,25 +39,11 @@ describe("the boot mark's markup", () => {
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/);
   });
 
-  it("drops the sweep under reduced motion but keeps the mark", () => {
-    const rm = html.slice(html.indexOf("prefers-reduced-motion"));
-    expect(rm).toMatch(/\.boot-shine\s*\{\s*display:\s*none/);
-    // The mutant: hiding #boot entirely, which would answer the preference by deleting the content.
-    expect(rm.slice(0, 240)).not.toMatch(/#boot\s*\{\s*display:\s*none/);
-  });
-
-  it("clips the sweep to the mark, so it is never a band crossing an empty window", () => {
-    expect(bootSvg).toMatch(/<g clip-path="url\(#b-shape\)"><rect class="boot-shine"/);
-    expect(bootSvg).toMatch(/<clipPath id="b-shape">/);
-  });
-
-  it("keeps every clip and gradient the mark references", () => {
-    // A rename that drops a definition leaves the sweep clipped to, or filled with, url(#…) pointing
-    // at nothing.
-    const declared = new Set([...html.matchAll(/<(?:linearGradient|clipPath) id="([^"]+)"/g)].map((m) => m[1]!));
-    const used = [...html.matchAll(/(?:fill|clip-path)="url\(#([^)]+)\)"/g)].map((m) => m[1]!);
-    expect(used.length).toBeGreaterThanOrEqual(2); // the sweep's clip, the sweep
-    expect(used.filter((id) => !declared.has(id))).toEqual([]);
+  it("keeps one solid shape, with no light or shadow layers", () => {
+    expect(bootSvg.match(/<path /g)).toHaveLength(1);
+    expect(bootSvg).not.toMatch(/gradient|filter|stroke|<rect|<use/i);
+    expect(style).not.toMatch(/filter:|shadow:|boot-sweep/);
+    expect(html.slice(html.indexOf("prefers-reduced-motion"))).toContain("animation-delay: 0ms");
   });
 
   /* The boot mark is a copy — it may fetch nothing, so it cannot point at the file — and a copy that
@@ -67,7 +53,6 @@ describe("the boot mark's markup", () => {
     // THE MUTANT: the old three-plane mark put back, faces and all.
     expect(bootSvg).toContain(`<path fill="currentColor" fill-rule="evenodd" d="${REALM_MARK_PATH}"/>`);
     expect(flat).toContain(`d="${REALM_MARK_PATH}"`);
-    expect(bootSvg).toContain(`<clipPath id="b-shape"><path clip-rule="evenodd" d="${REALM_MARK_PATH}"/>`);
     expect(bootSvg).not.toMatch(/#9cc1ff|#4f8cf5|#2457c4/i);
   });
 
@@ -79,18 +64,16 @@ describe("the boot mark's markup", () => {
 });
 
 describe("the boot mark's colours", () => {
-  /* The ground, the mark's tint and the shimmer are the theme's, handed in by the preload as custom
+  /* The ground and the mark's tint are the theme's, handed in by the preload as custom
      properties before the first paint (main/boot-colors.ts). The names on both sides must agree, or
      every launch opens on the material with the mark in its fallback blue. */
-  it("reads the ground, the mark and the shimmer from the properties the preload sets", () => {
+  it("reads the saved colours from the properties the preload sets", () => {
     const css = bootColorsCss({ ground: "#101112", mark: "#2a2b2c", shine: "#606162" });
     const names = [...css.matchAll(/(--boot-[a-z]+):/g)].map((m) => m[1]);
-    expect(names).toEqual(["--boot-ground", "--boot-mark", "--boot-shine"]);
+    expect(names).toEqual(["--boot-ground", "--boot-mark"]);
     // THE MUTANTS: #boot painting a fixed ground, or the mark keeping a fixed colour.
     expect(rule("#boot")).toMatch(/background:\s*var\(--boot-ground,\s*transparent\)/);
     expect(rule(".boot-mark")).toMatch(/color:\s*var\(--boot-mark,/);
-    expect(rule(".boot-shine-stop")).toMatch(/stop-color:\s*var\(--boot-shine,/);
-    expect(bootSvg.match(/<stop class="boot-shine-stop"/g)).toHaveLength(5);
   });
 
   it("lays the ground from the first frame and holds back only the mark", () => {

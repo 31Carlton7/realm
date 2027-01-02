@@ -1,6 +1,7 @@
 import { AGENT_META, SELECTABLE_AGENT_KINDS, AGENT_SKILL_SUPPORT, formatAttachmentSize, type SkillDetail, type SkillResource } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PaneLoader } from "../../components/PaneLoader";
 import { ScrollFades, useDissolve } from "../../components/ScrollFades";
 import { Menu } from "../../components/Menu";
 import { MoveScopeConfirm } from "../../components/scoped/ScopeGroups";
@@ -89,7 +90,7 @@ export function SkillViewer({ spaceId, id, onBack, head }: { spaceId: string; id
         <ScrollFades scroller={scroller} />
         <div className="page-content" ref={scroller}>
           {head}
-          {detail === null ? <p className="env-empty">Loading…</p> : (
+          {detail === null ? <PaneLoader label="Loading skill" /> : (
             <article className="skill-view">
               <SkillHeader spaceId={spaceId} detail={detail} />
               {detail.skill.valid
@@ -274,7 +275,7 @@ function SkillResourceRow({ spaceId, id, resource }: { spaceId: string; id: stri
       </div>
       {open && (
         <div className="skill-file-body">
-          {text === null ? <p className="env-empty">Loading…</p> : <Markdown text={rendered} className="skill-doc" />}
+          {text === null ? <PaneLoader label="Loading skill file" /> : <Markdown text={rendered} className="skill-doc" />}
         </div>
       )}
     </li>

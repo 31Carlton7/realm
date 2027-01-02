@@ -16,7 +16,30 @@ macOS · Apple silicon · in active development
 
 *Every space in the sidebar, a session and the two files its turn edited, and the file its answer named, open beside it at the line it named.*
 
-Local-first agent control plane for macOS — profiles → spaces, every space in one sidebar, split panes for sessions beside one side panel for terminals / browsers / devices / documents, a context pool, and an MCP gateway. See `docs/superpowers/specs/2026-08-17-realm-v1-design.md`.
+Realm keeps your projects and agent sessions together on your Mac. Open a folder as a space,
+start a session with an agent you already use, and review its changes beside the conversation.
+You can leave a session running while you work in another space.
+
+## Get started
+
+1. [Download Realm for Apple silicon](https://github.com/31Carlton7/realm/releases/latest) and open the app.
+2. In **Bring your work with you**, choose what to import or start fresh. Connect an agent and pick a project folder.
+3. In **Make it yours**, choose a theme, background and Dock icon. **None** leaves the background plain.
+   You can change these later in **Settings → Appearance**. The Dock choice applies while Realm is running.
+   Finder keeps the bundled app icon.
+
+## Working in Realm 4
+
+- **Boards** let you arrange screens, notes and images beside a session. Import a Figma frame or start
+  with a blank board. Select cards in **Layers** and choose **Build this** to draft a request for your agent.
+- **Documents** opens Jupyter notebooks as cells. Edit and run a cell, inspect its output and save
+  the result back to the notebook. Keep the terminal or a PDF open in another tab.
+- **Sessions** can run on your Mac, on a Linux computer you connect over SSH or on a computer
+  Realm creates in Google Cloud. Open a side chat for a question or fork a session to try another approach.
+
+If Realm stalls while opening your workspace, choose **Retry** to reload the window. Your agents
+keep running. If you need to restart Realm’s server, finish any active work first. Restarting the
+server can interrupt agents and terminals in other windows.
 
 ## Architecture
 
@@ -306,8 +329,13 @@ An agent driving a browser pane can sign you in to a site without ever seeing th
 ## Updates
 
 - Signed packaged builds check the public GitHub release feed on launch, download a newer version
-  in the background, and ask before restarting to install it. Settings → General → Updates also
-  supports manual checks and installing a downloaded update.
+  in the background and offer to install it. In **Settings → General → Updates**, you can check
+  manually or turn on **Install updates automatically** to apply downloaded updates when you quit.
+- Each major desktop release adds a Dock icon. Realm 4 introduced **Aurora**. Keep previous choices
+  available, add the new colourway and its major version in [icons.mjs](resources/icon-src/icons.mjs),
+  and regenerate the artwork with `node render.mjs` from `resources/icon-src`. Register the choice in
+  [main](apps/desktop/src/main/app-icon.ts) and the [picker](apps/desktop/src/renderer/src/components/settings/AppIconPicker.tsx).
+  Run `pnpm vitest run apps/desktop/src/main/app-icon.test.ts` to check the release and artwork.
 - Public releases must carry the dmg, zip, and `latest-mac.yml` artifacts produced by `pnpm release`.
   The updater never embeds a GitHub token.
 - The hard gate in `apps/desktop/src/main/updater.ts` still disables updates in development and in

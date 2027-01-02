@@ -2882,7 +2882,8 @@ registerFileActions({ gate: existingPath });
 registerPdfExport();
 /** Share from a session's title menu: the chat as a PDF on the share sheet (share-pdf.ts). */
 registerSharePdf();
-/** The Dock icon chosen in Settings ▸ App (app-icon.ts). Only macOS has a Dock to put it on. */
+/** The Dock icon chosen in Settings ▸ Appearance (app-icon.ts). Only macOS has a Dock to put it on. */
+declare const __REALM_DOCK_ICONS__: Record<string, string>;
 const appIcons = new AppIconStore(app.getPath("userData"));
 const dock = process.platform === "darwin" && app.dock
   ? { setIcon: (png: Uint8Array) => app.dock?.setIcon(nativeImage.createFromBuffer(Buffer.from(png))) }
@@ -3279,7 +3280,7 @@ app.whenReady().then(async () => {
     }
     startBackdropState();
     // Before the first window, so the chosen icon is the one the Dock bounces.
-    const savedIcon = appIcons.saved();
+    const savedIcon = appIcons.saved(__REALM_DOCK_ICONS__);
     if (savedIcon) dock?.setIcon(savedIcon);
     // Launched from Finder, the app inherits launchd's minimal PATH — no Homebrew, no agent CLIs, no
     // mac-cli. Adopt the login shell's PATH BEFORE the first spawn: the server child inherits this

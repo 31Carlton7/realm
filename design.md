@@ -68,32 +68,25 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
 - Shared theme derivation: `packages/ui/src/theme.ts` and `packages/ui/src/themes.ts`
 - Marketing tokens and prose styles: `site/app/globals.css`
 - App icon: `resources/icon-src/`
-- The mark is a cube lying on its side with a doorway cut through its right wall
-  (`resources/icon-src/mark.mjs`): a space, and the way into it. Realm's logo is the flat mark, the
-  silhouette in one ink with a small doorway knocked out (`mark-flat.svg`; `RealmMark.tsx` in the
-  renderer), as the site wears it: in its own blue where the logo stands as itself (onboarding, what's
-  new, a space with no icon of its own) and in `currentColor` as a glyph. The three-plane drawing, the
-  top `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4` around a wider doorway, is the app
-  icon's alone. Every drawing of the mark is written from that one file.
-- The mark is the window starting up, and nothing else that loads. While a window is put together it
-  shows the theme's own page and the mark in a tint of it, the pressed fill laid on the page, with the
-  quiet ink swept across it as a shimmer at the working label's tempo (the owner, 12-29: "instead of
-  blue make it just like white or semi-transparent… use the main theme background"). The ground is
+- Realm's mark is a solid silhouette with one small doorway cut out. Use the same path from
+  `resources/icon-src/mark.mjs` for the logo, loading mark, menu bar, app icon and every alternate.
+  The mark takes one colour throughout, normally `#4f8cf5`. Keep the cutout open at every size.
+  Leave out facets, gradients, shadows, outlines, glass and highlights. A busy mark may fade as a whole.
+- The startup window shows the mark in a tint of the theme's page. The ground is
   there from the first frame, from the colours the last window painted (`main/boot-colors.ts`), or
   Realm's own theme in the Mac's appearance on a first launch, so no
   part of the sidebar or panes is seen arriving; the mark itself waits a moment, so a warm launch shows
   the ground alone. It comes down the frame after the booted window is drawn, growing a little as the
   ground clears into the app, never on a timer of its own, and a boot that hangs still takes it down.
+  An unanswered request tells us nothing about whether the workspace is empty. Keep the person's
+  place while waiting and offer a retry before suggesting anything that could interrupt their work.
   A pane waiting on its first answer (the Documents home, a pull request's tab) shows the grid loader,
   not the mark (the owner, 12-29: "simply just do the regular grid like loading icon"). The browser
-  pane's error page keeps the mark as its own glyph, in the accent, and its shimmer while Reload is
-  in flight: there the mark is the page's content, not a pane loading.
-- The app icon is the three-plane mark on a near-black body (`#15161a`), one look that holds in a
-  light Dock and a dark one. It and its ten Dock alternates (Chalk and Ink, the flat three-plane
-  mark in greys alone: white, light and mid grey on black, and black, dark and mid grey on white; and
-  the shaded mark in eight colourings) are one vector drawing (`resources/icon-src/icons.mjs`),
-  rendered natively at every size. The body
-  and its shadow are macOS's own, measured on the machine rather than recalled from a template
+  pane's error page uses the accent for the mark and fades it during a reload.
+- The default app icon uses blue on near-black (`#15161a`). Each Dock choice pairs one solid mark
+  with one solid ground (`resources/icon-src/icons.mjs`). Each major release adds a colourway. Keep the person's choice
+  when the drawing changes, and show the same choices in setup and Appearance. The body
+  follows macOS's shape, measured on the machine rather than recalled from a template
   (`shape.swift`): an app icon whose body is not the system's shape is shrunk onto a grey plate, which is how the last one
   sat in the Dock. From macOS 26 an app that ships only an `.icns` is plated the same way at 32 pt and
   below however exact its body, which is the big white border Force Quit and Finder's lists showed,
@@ -711,7 +704,8 @@ Rules:
   the artwork changes (the owner, 12-05: no transparent elements for now).
 - An empty session is the one working surface that wears a picture in colour (the owner, 11-10: "a
   bunch of different options… custom images would be really cool"), and it is on by default, setup
-  included: first run never turns it off. Its default is the blue and pink wave from setup's agent
+  included. Offer a plain canvas alongside the pictures in setup and respect a saved choice,
+  including Off. The default is the blue and pink wave from setup's agent
   step, printed through the colour-kept dither, lighter by day and deeper at night (the owner, 12-24:
   "this beautiful blue and pink wave"), because a new session is a place passed through on the way
   to work. Once a chat begins every gallery look is theme tint; there is no choice to keep a look's
@@ -1647,10 +1641,10 @@ state change.
 - A swap that keeps its ground is a cut. A session's picture is its pane's ground, so a pane switched
   to another session does not fade in: an entrance from clear showed the bare window for the first
   frames of every switch, a dark pane before the picture came back. Content entering a pane of
-  another kind still settles in. What stands on the ground may still rise: a session's rows replay
-  their entrance as its pane comes back, and a new session's greeting takes the same rise, so a
-  session opens the same way whether it is new or not (the owner, 12-24). The prompter holds still
-  through both, with the keyboard in it from the first frame.
+  another kind still settles in. A new session's greeting can rise while the prompter holds still.
+  In a conversation, fade new rows in place as they arrive, including tool calls and system lines.
+  History stays still when it comes back into view. A streaming update or a regrouped tool is the
+  same item, so it keeps its place without a second entrance.
 - A page settles in when it opens and again for each of its sections, because a section is another
   place (Settings' Appearance, the Library's Skills, a space's Team, a request picked for review). A
   filter or a sort of the list already shown is the same place, and cuts, and so is a run or a session
@@ -2408,6 +2402,10 @@ state change.
 A board is for deciding what to make: screens, notes and pictures laid out side by side, and the one
 picked handed to the agent to build.
 
+- On a wide board, show Layers alongside the canvas so even an offscreen card can be selected.
+  Give the canvas priority when space is tight and remember an explicit choice. Keep a screen's
+  last painted frame visible until its replacement is drawn. An edit should change only what the
+  person edited, without flashing the ground through the card.
 - The board is an open ground, not a document in a frame (the owner, 12-29, picking look A of two:
   "A makes the most sense to me"). The ground is the pane's canvas with a quiet grid of the ink, the
   cards stand on it as their fills with nothing round them, and the tools float at its foot as one

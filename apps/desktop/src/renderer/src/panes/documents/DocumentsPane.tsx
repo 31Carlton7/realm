@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { PaneLoader } from "../../components/PaneLoader";
 import { Icon } from "@realm/ui";
 import {
   DOCUMENT_MAX_BYTES, chordFromEvent, documentExtension, documentKindFor, documentMaxBytes, documentStem, documentTemplate, freeFileName, isNotebookPath, isPictureFile, megabytes, ownerOfTab, refineDocumentKind,
@@ -659,6 +660,7 @@ export function DocumentsPane({ item }: PaneProps) {
       <div className="documents-body" ref={setBody}>
         {error && <div className="documents-error">{error}</div>}
 
+        {!error && (!ws || (loadingActive && !showingHome)) && <PaneLoader label="Loading documents" />}
         {showingHome && ws && (
           <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
             folder={folder} onFolder={openFolder}
@@ -690,7 +692,7 @@ export function DocumentsPane({ item }: PaneProps) {
               </div>
             )}
             {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : kind === "board" ? (
-              onDisk(buf.path, root) && <BoardView spaceId={item.spaceId} documentsId={documentsId} board={onDisk(buf.path, root)!} path={buf.path} />
+              onDisk(buf.path, root) && <BoardView key={buf.path} spaceId={item.spaceId} documentsId={documentsId} board={onDisk(buf.path, root)!} path={buf.path} />
             ) : shownGuide ? null : latexSides && root ? (
               <div className="documents-editor" data-kind={kind}>
                 <div className="documents-surface">
@@ -1136,7 +1138,7 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
         ) : showStructured && structured === "pdf" ? (
           // Read again on the DISK hash, as the guide's frame is: an agent's rewrite lands on the page
           // the reader was on.
-          <Suspense fallback={<div className="pane-placeholder muted">Loading preview…</div>}>
+          <Suspense fallback={<PaneLoader label="Loading preview" />}>
             <PdfView key={buffer.path} documentsId={documentsId} path={buffer.path} version={buffer.baseHash}
               scrollKey={`doc:${documentsId}:pdf:${buffer.path}`} head={headSlot} filePath={filePath} onPages={(pages) => onPages({ path: buffer.path, pages })} />
           </Suspense>
@@ -1149,19 +1151,19 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
           // Drawn by the pane's guide layer instead (DocumentsPane), so the frame outlives this editor.
           null
         ) : showStructured ? (
-          <Suspense fallback={<div className="pane-placeholder muted">Loading editor…</div>}>
+          <Suspense fallback={<PaneLoader label="Loading editor" />}>
             {/* Keyed by path so switching documents remounts the editor rather than diffing one
                 document's editor state onto another's. */}
             {structured === "grid"
               ? <SheetEditor key={buffer.path} path={buffer.path} text={buffer.text} onChange={onChange}
                   scrollKey={`doc:${documentsId}:grid:${buffer.path}`} />
-              : outside === undefined ? <div className="pane-placeholder muted">Loading editor…</div>
+              : outside === undefined ? <PaneLoader label="Loading editor" />
               : <RichTextEditor key={buffer.path} text={buffer.text} onChange={onChange} readOnly={readOnly}
                   root={root} path={buffer.path} outside={outside}
                   scrollKey={`doc:${documentsId}:rich:${buffer.path}`} />}
           </Suspense>
         ) : kind === "code" || kind === "notebook" || kind === "latex" ? (
-          <Suspense fallback={<div className="pane-placeholder muted">Loading editor…</div>}>
+          <Suspense fallback={<PaneLoader label="Loading editor" />}>
             {/* Keyed by path for the same reason the rich editor is: a new file gets a new editor
                 rather than one document's undo history diffed onto another's. */}
             <CodeEditor key={buffer.path} path={buffer.path} text={buffer.text}

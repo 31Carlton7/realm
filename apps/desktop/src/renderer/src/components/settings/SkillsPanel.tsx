@@ -1,6 +1,7 @@
 import { AGENT_META, SELECTABLE_AGENT_KINDS, skillSupportNote, type Skill, type SkillSource } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PaneLoader } from "../PaneLoader";
 import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
 import { SearchField } from "../SearchField";
@@ -71,7 +72,7 @@ export function SkillsPanel({ spaceId, onOpen }: {
     <div className="form settings-panel">
       <div className="field">
         <span>Skills in this space</span>
-        {!skills ? <p className="env-empty">Loading…</p> : all.length === 0 ? (
+        {!skills ? <PaneLoader label="Loading skills" /> : all.length === 0 ? (
           <p className="env-empty">No skills yet. Drop a folder containing a SKILL.md into <code className="env-path">{root}</code>.</p>
         ) : (
           <>
@@ -191,7 +192,7 @@ function SourcesField({ spaceId, sources }: { spaceId: string; sources: SkillSou
   return (
     <div className="field">
       <span>Where Realm looks for skills</span>
-      {!sources ? <p className="env-empty">Loading…</p> : (
+      {!sources ? <PaneLoader label="Loading skill sources" /> : (
         <ul className="settings-list">
           {sources.map((src) => (
             <li key={src.key} className="settings-row">
