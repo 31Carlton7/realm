@@ -64,6 +64,17 @@ try {
     if (step === "space") {
       await page.send("Input.insertText", { text: "W".repeat(52) });
     }
+    if (step === "appearance") {
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 760, deviceScaleFactor: 1, mobile: false });
+      await page.eval(`document.querySelector('.look-choice input[value="off"]').click()`);
+      await until(() => page.eval(`!!document.querySelector('.look-choice input[value="off"]:checked') && !document.querySelector('.ob-backdrop .hero-backdrop') && !document.documentElement.dataset.wash`), 5000, "no wallpaper");
+      if (process.platform === "darwin") {
+        await page.eval(`document.querySelector('.app-icon-grid input[value="aurora"]').click()`);
+        await until(() => page.eval(`window.realm.appIcon.get().then(id => id === 'aurora')`), 5000, "Aurora on the Dock");
+      }
+      await checkLayout("plain", step);
+      console.log(await app.screenshot(path.join(out, "onboarding-plain-appearance.png")));
+    }
     if (step === "import") await setUpMyself(page);
     await advanceSetup(page, step);
   }

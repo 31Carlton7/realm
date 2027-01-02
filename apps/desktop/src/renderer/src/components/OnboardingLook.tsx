@@ -4,6 +4,7 @@ import { useApp } from "../state/store";
 import { useResolvedMode, type ThemePref } from "../theme/useTheme";
 import { GALLERY } from "../panes/session/backdrop-gallery";
 import { SessionBackdrop } from "../panes/session/HeroBackdrop";
+import { AppIconPicker, canChooseAppIcon, useAppIcon } from "./settings/AppIconPicker";
 import { LookThumb } from "./settings/BackgroundPicker";
 import { RadioMark } from "./Radio";
 import { ms } from "./edge-blur";
@@ -69,6 +70,7 @@ export function SetupBackdrop() {
  * at once to the settings it names and repaints the window behind the panel.
  */
 export function MakeItYours() {
+  const appIcon = useAppIcon();
   const theme = useApp((s) => s.themePref);
   const setTheme = useApp((s) => s.setThemePref);
   const background = useApp((s) => s.background);
@@ -110,6 +112,11 @@ export function MakeItYours() {
       ))}
     </fieldset>
     <fieldset className="look-choices" aria-label="Background">
+      <label className="look-choice">
+        <input type="radio" name="setup-background" value="off" checked={background === "off"} aria-label="No background"
+          onChange={(e) => repaint(e.currentTarget.parentElement!, () => setBackground("off"))} />
+        <span className="look-thumb look-off">None</span>
+      </label>
       {looks.map((g) => (
         <label key={g.id} className="look-choice" title={g.name}>
           <input type="radio" name="setup-background" value={g.id} checked={background === g.id} aria-label={g.name}
@@ -118,5 +125,9 @@ export function MakeItYours() {
         </label>
       ))}
     </fieldset>
+    {canChooseAppIcon() && <div className="setup-icons">
+      <span>Dock icon</span>
+      <AppIconPicker {...appIcon} />
+    </div>}
   </>;
 }

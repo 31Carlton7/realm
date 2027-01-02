@@ -974,10 +974,23 @@ describe("first-run onboarding", () => {
       expect(setupStep()).toHaveTextContent("Make it yours");
     });
 
+    it("can turn the background off immediately and show the current Dock selection", async () => {
+      vi.stubGlobal("realm", { appIcon: { get: async () => "aurora", set: vi.fn() } });
+      try {
+        const { api, store } = await toLooks();
+        const icons = within(screen.getByRole("group", { name: "App icon" }));
+        await waitFor(() => expect(icons.getByRole("radio", { name: "Aurora" })).toBeChecked());
+        fireEvent.click(screen.getByRole("radio", { name: "No background" }));
+        await waitFor(() => expect(store.getState().background).toBe("off"));
+        expect(api.calls).toContain("setSetting:ui.background=off");
+        expect(screen.getByRole("radio", { name: "No background" })).toBeChecked();
+      } finally { vi.unstubAllGlobals(); }
+    });
+
     it("keeps a saved background in its row even when it is not one of the five", async () => {
       await toLooks({ settings: { "ui.background": "van-gogh" } });
       const row = within(screen.getByRole("group", { name: "Background" })).getAllByRole("radio");
-      expect(row.map((r) => r.getAttribute("aria-label"))).toEqual(["Wave", "Sky and Cliffs", "Cypresses", "Stacks of Wheat", "Aurora", "Synth Coast"]);
+      expect(row.map((r) => r.getAttribute("aria-label"))).toEqual(["No background", "Wave", "Sky and Cliffs", "Cypresses", "Stacks of Wheat", "Aurora", "Synth Coast"]);
       expect(screen.getByRole("radio", { name: "Cypresses" })).toBeChecked();
       fireEvent.click(screen.getByRole("radio", { name: "Aurora" }));
       await waitFor(() => expect(screen.getByRole("radio", { name: "Aurora" })).toBeChecked());
