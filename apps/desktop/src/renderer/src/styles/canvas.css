@@ -112,9 +112,17 @@
 /* A screen's last picture, drawn off screen at its size: it fills the card exactly as the page does,
    and stays under a waking page until the page has drawn, which is kept from view until then. */
 .board-screen-picture { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
-.board-screen[data-waking] .board-screen-frame { opacity: 0; }
+.board-screen-frame[data-pending] { position: absolute; inset: 0; opacity: 0; }
 
 /* A screen asleep, and a kind this version does not draw: the title and one line. */
 .board-placeholder { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); padding: var(--sp-4); text-align: center; }
 .board-placeholder-title { font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink); }
 .board-placeholder-line { font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+.board-layers { flex: 0 1 220px; max-width: 40%; min-width: 0; overflow-y: auto; padding: var(--sp-2); border-left: var(--hairline-w) solid var(--line); background: var(--canvas); }
+.board-layers-head { padding: var(--sp-2); font-size: var(--t-small); font-weight: var(--t-weight-semibold); }
+.board-layer-row { display: block; width: 100%; padding: var(--sp-2); text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: 0; background: none; color: var(--ink); font-size: var(--t-small); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.board-layer-row:hover { background: var(--hover); }
+.board-layer-row[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); }
+.board-layer-row:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }

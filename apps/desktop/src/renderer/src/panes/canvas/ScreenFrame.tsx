@@ -37,16 +37,16 @@ const asking = new Map<string, Promise<string | null>>();
 
 /**
  * The card's picture as a `data:` URL, drawn off screen from the page as served (`canvas.cardPicture`),
- * or null until it has come. A picture of another version is never shown for this one.
+ * or null until it has come. Keep the last picture of this file until its replacement arrives.
  */
 export function useScreenPicture(s: Screen, size: { w: number; h: number }, version: string): string | null {
   const card = `${s.spaceId}\n${s.board}\n${s.file}`;
   const key = `${card}\n${size.w}x${size.h}\n${version}`;
   const current = () => { const k = kept.get(card); return k && k.version === key ? k.url : null; };
-  const [url, setUrl] = useState(current);
+  const [picture, setPicture] = useState(() => ({ card, url: current() }));
   useEffect(() => {
-    setUrl(current());
-    if (current()) return;
+    const cached = current();
+    if (cached) { setPicture({ card, url: cached }); return; }
     let live = true;
     let asked = asking.get(key);
     if (!asked) {
@@ -55,11 +55,11 @@ export function useScreenPicture(s: Screen, size: { w: number; h: number }, vers
         .finally(() => asking.delete(key));
       asking.set(key, asked);
     }
-    void asked.then((made) => { if (live && made) setUrl(made); });
+    void asked.then((made) => { if (live && made) setPicture({ card, url: made }); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds every input the picture depends on
   }, [key]);
-  return url;
+  return picture.card === card ? picture.url : null;
 }
 
 /**
@@ -74,7 +74,7 @@ export function useScreenPicture(s: Screen, size: { w: number; h: number }, vers
  * `version` is the card file's hash: the page is asked for once it is known, and again when it changes.
  * `using` puts the frame in the keyboard's order while the board is inside the page; its clicks stay
  * Realm's first script's, which reports what they land on, unless ⌥ is held. `onDrawn` hears
- * true once the page has loaded and a frame has been painted after it, and false when it loads again.
+ * true once the page has loaded and a frame has been painted after it, keeping the last painted page visible through reloads.
  */
 export function ScreenFrame({ spaceId, board, file, title, version, using, onMessage, onDrawn }: Screen & {
   version: string | undefined; using: boolean;
@@ -83,6 +83,7 @@ export function ScreenFrame({ spaceId, board, file, title, version, using, onMes
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [painted, setPainted] = useState<string | null>(null);
   const heard = useRef(onMessage);
   heard.current = onMessage;
   const drawn = useRef(onDrawn);
@@ -100,8 +101,6 @@ export function ScreenFrame({ spaceId, board, file, title, version, using, onMes
     return () => {
       gone = true;
       if (mounted) void rpc().call("apps.release", { url: mounted }).catch(() => {});
-      setUrl(null);
-      drawn.current?.(false);
     };
   }, [spaceId, board, file, version]);
 
@@ -116,15 +115,20 @@ export function ScreenFrame({ spaceId, board, file, title, version, using, onMes
     return () => window.removeEventListener("message", receive);
   }, []);
 
+  if (!url) return null;
   const loaded = () => {
-    // Loaded is not yet drawn: the page shows from the frame painted after the one its load landed in.
-    const at = url;
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (frame.current?.src === at) drawn.current?.(true); }));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (frame.current?.src !== url) return;
+      setPainted(url);
+      drawn.current?.(true);
+    }));
   };
 
-  if (!url) return null;
-  return (
-    <iframe ref={frame} key={url} className="board-screen-frame" data-no-agent="screen on a board" src={url} sandbox={AGENT_VIEW_SANDBOX} allow={AGENT_VIEW_ALLOW}
-      referrerPolicy="no-referrer" title={title} tabIndex={using ? 0 : -1} onLoad={loaded} />
-  );
+  // Keep both in the same keyed list so promotion never moves the iframe in the DOM.
+  const pages = painted && painted !== url ? [painted, url] : [url];
+  return pages.map((src) => (
+    <iframe ref={src === url ? frame : null} key={src} className="board-screen-frame" data-no-agent="screen on a board"
+      inert={url !== painted} data-pending={src !== painted ? "" : undefined} src={src} sandbox={AGENT_VIEW_SANDBOX} allow={AGENT_VIEW_ALLOW}
+      referrerPolicy="no-referrer" title={title} tabIndex={using && src === painted ? 0 : -1} onLoad={src === url ? loaded : undefined} />
+  ));
 }
