@@ -44,6 +44,9 @@ try {
       await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       for (const mode of ["light", "dark"]) {
         await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: mode }] });
+        const started = Date.now();
+        await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 5000, `${step} ${size} ${mode} theme`);
+        console.log(`${step} ${size} ${mode} applied after ${Date.now() - started}ms`);
         await sleep(250);
         const geometry = await page.eval(`(() => {
           const art = document.querySelector(".ob-main .onboarding-art img");
