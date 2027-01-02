@@ -8,6 +8,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { HUGEICONS_PRO_SOLID, HUGEICONS_PRO_SOLID_V4, hasHugeiconsPro, hugeiconsAlias } from "../../packages/ui/src/hugeicons-pack";
 import { scaleTextSizes } from "./src/renderer/src/theme/text-scale";
+import { APP_ICON_IDS } from "./src/main/app-icon";
 import { allReleaseNotes, releaseNotes } from "./src/main/whats-new-notes";
 
 /** KaTeX ships each of its 20 faces three times — woff2, woff and truetype — and Vite emits every
@@ -88,6 +89,9 @@ export default defineConfig({
   main: {
     define: {
       __REALM_SIGNED_BUILD__: JSON.stringify(Boolean(process.env.CSC_LINK || process.env.CSC_NAME)),
+      __REALM_DOCK_ICONS__: JSON.stringify(Object.fromEntries(APP_ICON_IDS.map((id) => [
+        id, readFileSync(join(here, "src/renderer/src/assets/app-icons", `${id}.png`), "base64"),
+      ]))),
       __REALM_WHATS_NEW__: JSON.stringify(whatsNew),
     },
     // quiet-windows is its own entry as well, for a live check that boots Electron without Realm's

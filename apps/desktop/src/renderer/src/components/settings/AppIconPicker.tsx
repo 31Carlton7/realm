@@ -10,10 +10,10 @@ import smoke from "../../assets/app-icons/smoke.png?inline";
 import sticker from "../../assets/app-icons/sticker.png?inline";
 import ocean from "../../assets/app-icons/ocean.png?inline";
 import ember from "../../assets/app-icons/ember.png?inline";
+import aurora from "../../assets/app-icons/aurora.png?inline";
 import mint from "../../assets/app-icons/mint.png?inline";
 
-/** Every icon Realm ships: the bundle's own first, then the same flat mark in greys, then the shaded
- *  colourings. Ids are main's (`APP_ICON_IDS`, main/app-icon.ts), which refuses any other —
+/** Every icon Realm ships: the bundle's own first, then the same flat mark in greys, then the colour variants. Ids are main's (`APP_ICON_IDS`, main/app-icon.ts), which refuses any other —
  *  `app-icon.test.ts` holds the two lists and the asset files together. */
 export const APP_ICONS = [
   { id: "default", label: "Realm", src: planes },
@@ -27,12 +27,13 @@ export const APP_ICONS = [
   { id: "ocean", label: "Ocean", src: ocean },
   { id: "ember", label: "Ember", src: ember },
   { id: "mint", label: "Mint", src: mint },
+  { id: "aurora", label: "Aurora", src: aurora },
 ] as const;
 
 /** The pictures are INLINED (`?inline`, data: URLs) rather than emitted as files, because a file is
  *  something the page would have to fetch to hand main its bytes — and the renderer's CSP allows no
  *  fetch outside 127.0.0.1, so in the built app, which loads from file://, the pick silently did
- *  nothing (app-icon-live.mjs caught it). Eleven pictures of 7–31 KB cost the bundle ~280 KB of base64. */
+ *  nothing (app-icon-live.mjs caught it). */
 export function dataUrlBytes(url: string): Uint8Array {
   const b64 = url.slice(url.indexOf(",") + 1);
   const bin = atob(b64);
@@ -69,7 +70,7 @@ export function useAppIcon() {
 }
 
 /**
- * Settings ▸ App ▸ App icon. A tile per icon; picking one puts it on the Dock at once and keeps it for
+ * Settings ▸ Appearance ▸ App icon. A tile per icon; picking one puts it on the Dock at once and keeps it for
  * the next launch. The picture main is handed is the one the tile draws, so what you click is
  * exactly what the Dock shows.
  */

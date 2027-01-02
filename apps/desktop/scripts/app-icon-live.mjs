@@ -233,9 +233,9 @@ async function main() {
   const offered = await evalIn(c, `[...document.querySelectorAll('.app-icon-grid input')].map((i) => i.value)`);
   console.log(`  offered ${offered.join(" ")}`);
 
-  for (const id of ["chalk", "ink"]) check(`Settings offers ${id}`, offered.includes(id), offered);
-  const mono = ["chalk", "ink"].filter((id) => offered.includes(id));
-  for (const id of mono) {
+  for (const id of ["chalk", "ink", "aurora"]) check(`Settings offers ${id}`, offered.includes(id), offered);
+  const alternates = ["chalk", "ink", "aurora"].filter((id) => offered.includes(id));
+  for (const id of alternates) {
     await pick(c, id);
     await until(() => read("app-icon.json") && JSON.parse(read("app-icon.json").toString()).id === id, 5000, `${id} kept`).catch(() => {});
     const kept = read("app-icon.png"), keptId = JSON.parse(read("app-icon.json")?.toString() ?? "{}").id;
@@ -251,7 +251,7 @@ async function main() {
     await paletteRun(c, `Theme: ${mode === "dark" ? "Dark" : "Light"}`);
     if (palette) await paletteRun(c, `Palette: ${palette}`);
     await sleep(400);
-    for (const id of ["default", ...mono]) {
+    for (const id of ["default", ...alternates]) {
       await pick(c, id);
       await until(async () => (await checked(c)) === id, 5000, `${id} selected`);
       // scrollIntoView leaves the settings column where it was, so its scroller is moved by hand.
@@ -287,12 +287,14 @@ async function main() {
   // Relaunch on the same userData: the choice must come back.
   c.close(); reapProcesses();
   await until(async () => (await portFree(CDP_PORT)) && (await portFree(SERVER_PORT)), 15000, "ports free");
+  fs.writeFileSync(path.join(userData(), "app-icon.png"), fs.readFileSync(path.join(repoRoot, "apps/desktop/src/renderer/src/assets/app-icons/ink.png")));
   c = await launch();
   await until(() => evalIn(c, `!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30000, "the window after a relaunch");
   await openAppTab(c);
   await until(async () => (await checked(c)) === "ocean", 5000, "relaunch restores the pick").catch(() => {});
   check("the choice survives a relaunch", (await checked(c)) === "ocean", await checked(c));
 
+  check("launch replaces old artwork for the saved colour", read("app-icon.png")?.equals(asset));
   await pick(c, "default");
   await until(() => read("app-icon.json") === null, 5000, "forget").catch(() => {});
   check("choosing the default forgets the saved icon", read("app-icon.json") === null && read("app-icon.png") === null);

@@ -35,7 +35,10 @@ describe("app icon", () => {
     // A fresh store over the same disk is the next launch.
     const next = new AppIconStore("/ud", fs);
     expect(next.current()).toBe("ocean");
-    expect(next.saved()).toEqual(Buffer.from(PNG));
+    const current = Buffer.from([...PNG, 4]);
+    expect(next.saved({ ocean: current.toString("base64") })).toEqual(current);
+    expect(fs.read(join("/ud", "app-icon.png"))).toEqual(current);
+    expect(next.current()).toBe("ocean");
   });
 
   it("remembers the default by forgetting, so the next launch leaves the bundle icon alone", () => {
@@ -45,7 +48,7 @@ describe("app icon", () => {
     // The running Dock tile still changes now — it only reverts to the bundle's on relaunch.
     expect(dock.setIcon).toHaveBeenLastCalledWith(PNG);
     expect(store.current()).toBe("default");
-    expect(store.saved()).toBeNull();
+    expect(store.saved({})).toBeNull();
     expect(fs.files.size).toBe(0);
   });
 
@@ -64,7 +67,7 @@ describe("app icon", () => {
     fs.files.set("/ud/app-icon.json", Buffer.from("{not json"));
     expect(new AppIconStore("/ud", fs).current()).toBe("default");
     fs.files.set("/ud/app-icon.json", Buffer.from(JSON.stringify({ id: "neon" })));
-    expect(new AppIconStore("/ud", fs).saved()).toBeNull();
+    expect(new AppIconStore("/ud", fs).saved({})).toBeNull();
   });
 
   it("works with no Dock at all (not a Mac) — the choice is still kept", () => {
