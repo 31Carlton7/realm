@@ -218,6 +218,9 @@ describe("DocumentsPane — pdf (Plan 22)", () => {
   it("shows a PDF in Realm's own viewer: no text is read, no frame, no Source toggle", async () => {
     const { api } = renderPane({}, ["slides/l4.pdf"], "slides/l4.pdf");
     await screen.findByRole("region", { name: "PDF l4.pdf" });
+    const loader = screen.getByRole("status", { name: "Loading preview" });
+    expect(loader.querySelector(".spinner")).toBeTruthy();
+    expect(loader.textContent).toBe("");
     expect(document.querySelector("iframe")).toBeNull();
     await waitFor(() => expect(api.calls).toContain("previewInfo"));
     expect(api.calls.some((c) => c.startsWith("readDocument:"))).toBe(false);

@@ -487,6 +487,7 @@ span.documents-name:hover { background: none; }
    page in view. A page passing a fixed edge is simply cut there, as it is in Preview. */
 .pdf-body { position: relative; display: flex; min-height: 0; min-width: 0; background: var(--canvas); }
 .pdf-view { flex: 1 1 auto; min-width: 0; position: relative; overflow: auto; background: var(--canvas); outline: none; }
+.pdf-view > .pane-loader { position: absolute; inset: 0; }
 .pdf-view:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
 /* Isolated: the text and link layers' z-indexes stack inside the column, never over the PDF bar. */
 .pdf-pages { position: relative; isolation: isolate; }

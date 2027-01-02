@@ -1,5 +1,7 @@
 import { Icon } from "@realm/ui";
 import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { PaneLoader } from "../../components/PaneLoader";
+import { Spinner } from "../../components/Spinner";
 import { LIBRARY_FILE_KINDS, LIBRARY_PAGE_SIZE, LIBRARY_QUERY_MAX, LIBRARY_SORTS, libraryFilterKey, type LibraryAddResult, type LibraryBrowseEntry, type LibraryBrowseResult, type LibraryFilter, type LibrarySort, type Teammate } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { folderOffer, folderOfferText, nameList, offerCount } from "../../state/library-add";
@@ -112,6 +114,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
     : EMPTY.counts;
   const [loading, setLoading] = useState(true);
   const waiting = loading || (browse !== null && browse.params !== params);
+  const waitingWithFiles = waiting && entries.length > 0;
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [offer, setOffer] = useState<LibraryAddResult["folders"]>([]);
@@ -401,6 +404,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
           </div>
         )}
         <div className="lib-scroll" aria-busy={waiting}>
+          {waiting && !entries.length && <PaneLoader label="Loading files" />}
           {!waiting && !entries.length && (
             (counts.recents ?? 0) === 0 && !search.trim() ? (
               <EmptyState icon="artifact" title="No files yet">
@@ -424,7 +428,11 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
               </div>
             </section>
           ))}
-          {(next || waiting) && <div ref={sentinel} className="library-more">{waiting ? "Loading…" : ""}</div>}
+          {(next || waitingWithFiles) && (
+            <div ref={sentinel} className="library-more">
+              {waitingWithFiles && <span role="status" aria-label="Loading files"><Spinner /></span>}
+            </div>
+          )}
         </div>
       </main>
     </div>

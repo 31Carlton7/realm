@@ -1,6 +1,7 @@
 import { Icon } from "@realm/ui";
 import { EmptyState } from "../../components/EmptyState";
 import { useEffect, useMemo, useState } from "react";
+import { PaneLoader } from "../../components/PaneLoader";
 import type { SavedTurn } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { opening, promptTitle } from "../session/scroll-track";
@@ -39,7 +40,7 @@ export function LibrarySaved({ spaceId }: { spaceId: string }) {
   }, [profileId, rev, listSavedTurns, run]);
   const spaceName = useMemo(() => new Map(spaces.map((x) => [x.id, x.name])), [spaces]);
 
-  if (!list) return <EmptyState role="status">Loading…</EmptyState>;
+  if (!list) return <PaneLoader label="Loading saved turns" />;
   if (list.entries.length === 0) {
     return (
       <EmptyState icon="saved" title="Nothing saved yet">

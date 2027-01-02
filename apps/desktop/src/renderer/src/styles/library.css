@@ -716,6 +716,7 @@
 }
 .library-items { --library-wide-columns: 40px minmax(0, 1fr) 168px 136px 72px; }
 .library-items .lib-h.cols, .library-items .li.wide { grid-template-columns: var(--library-wide-columns); }
+.library-items .lib-scroll > .pane-loader { position: absolute; inset: 0; }
 .library-items .lib-scroll { flex: 1 0 auto; min-height: 0; position: relative; padding: 0 24px 24px 26px; }
 .library-items .lib-h { display: flex; align-items: flex-end; gap: 6px; height: 32px; padding: 0 12px 6px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink-2); }
 .library-items .lib-h .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
