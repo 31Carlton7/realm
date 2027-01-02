@@ -1,5 +1,15 @@
 # Changelog
 
+## v4.0.1 - 2027-01-02
+
+Boards stay visible during edits, and setup gives you more ways to make Realm yours.
+
+- Boards keep the last preview visible until the updated screen is ready. Layers opens automatically when there’s room. Select a layer to find its card.
+- Choose a Dock icon and a background during setup or in Settings → Appearance. Pick None for a plain background. Aurora joins the icon collection for Realm 4.
+- Realm’s flat logo now appears on the app icon and every Dock variant. Your existing color choice carries over.
+- Library and Documents show the grid indicator while views load. New messages, tool calls and status updates fade in as they arrive. Reduce Motion keeps them still.
+- If your workspace stalls while opening, Realm offers Retry so you can reload the window without interrupting your agents.
+
 ## v4.0.0 - 2026-12-31
 
 Work with your agent on a board, talk through a task by voice, or run and edit a notebook where you read it.
