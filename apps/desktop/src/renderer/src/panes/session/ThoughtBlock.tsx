@@ -35,6 +35,7 @@ export const ThoughtBlock = memo(function ThoughtBlock({ text, steps, sessionSta
   /** Nothing the agent said or did came after this block in its turn (`ToolGroup`'s). */
   endsTurn?: boolean; enter?: boolean;
 }) {
+  const [startedAlone] = useState(steps.length === 0);
   const one = steps.length > 0 && steps.length < GROUP_MIN ? steps[0]!.block : null;
   // A lone call does not open itself while it works, as it never did on its own line: its body is a
   // command's output, and it would close again the moment the next call made it a run.
@@ -92,7 +93,7 @@ export const ThoughtBlock = memo(function ThoughtBlock({ text, steps, sessionSta
             <Markdown text={thoughtTitle(text)} />
           </div>
           {steps.length > 0 && (
-            <div className="thought-sub">
+            <div className="thought-sub" data-enter={(startedAlone && steps[0]?.enter) || undefined}>
               {one ? <CallLine block={one} working={working} /> : <span className="thought-sub-run">{working && summary.liveStep ? summary.liveStep : groupLabel(summary, run.blocks.length, viewed)}</span>}
               {summary.unasked > 0 && <span className="tool-meta" data-tone="quiet">{one ? "Ran without asking" : `${summary.unasked} ran without asking`}</span>}
               {summary.failed > 0 && <span className="tool-failed"><Icon name="alertCircle" size={12} />{one ? "Failed" : `${summary.failed} failed`}</span>}

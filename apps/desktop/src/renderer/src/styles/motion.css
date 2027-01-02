@@ -44,33 +44,17 @@
 .sheet-backdrop { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
 @keyframes rl-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* Transcript items (§6): 180ms, translateY 6px + fade, NEW items only. Transcript.tsx marks a block
-   with data-enter the first time it is seen after mount and never takes the mark away — so a
-   re-render, a scroll, or coming back to the session cannot replay (or abort) an entrance, and a
-   restored history animates nothing at all. */
-.transcript-col > [data-enter], .tool-group-steps > [data-enter], .tool-group-steps > .tool-step > [data-enter] { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
+/* Live rows fade in place so they never travel against the transcript's scroll.
+   The prompt landing and permission card have their own more specific rules. */
+.transcript-col > [data-enter],
+.tool-ledger > [data-enter],
+.subagent-tool-ledger > [data-enter],
+.tool-group-steps > [data-enter],
+.tool-group-steps > .tool-step > [data-enter],
+.thought-sub[data-enter] { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+
 @keyframes rl-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-
-/* …except for the lines that are the SYSTEM talking: the run receipt, the two seams, an error, the
-   closing summary, the live label while a turn is out. The rule above is tuned for a message the
-   reader is waiting on — a 6px rise on a strong ease-out, which is most of the way through in its
-   first three frames. That curve is honest about arrival for something with weight to land; under a
-   quiet grey line it reads as the text being stamped onto the column, a hard cut with a twitch
-   under it, which is exactly the complaint. These fade instead: no travel at all, over the slow rung
-   and on the one even curve in the table, so a notice nobody asked for appears rather than snaps.
-   Travel is the part to give up rather than the part to slow down — a 240ms rise on a line the eye
-   is not following is a distraction held twice as long, and these lines arrive mid-scroll while the
-   transcript is pinning itself to the bottom, where any movement of their own fights that. */
-.transcript-col > .msg-run[data-enter],
-.transcript-col > .msg-handoff[data-enter],
-.transcript-col > .msg-error[data-enter] { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
-
-/* A new session opens the way an existing one does. An existing session's rows rise on rl-msg-in as
-   it opens, and again as its slot comes out of `hidden`, while its prompter and picture hold still; an
-   empty session has no rows, so its greeting's words take the same rise and the prompter holds still
-   the same way. The words rather than the greeting's box, because HeroBackdrop reads that box to calm
-   the picture under it, and a box that starts 6px low would calm the wrong place. Nothing here blocks
-   the prompter: it has the keyboard from the first frame. */
+/* Only the greeting's words rise. HeroBackdrop measures the box at its final position. */
 .session-pane[data-composer="hero"] .hero-greeting > span { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
 
 /* Streamed prose, arriving (`arrival-fade.ts`): each run of new text fades in where it lands rather

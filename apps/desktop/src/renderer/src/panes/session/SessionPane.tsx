@@ -938,7 +938,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       <FindBar itemId={item.id} sessionId={id} spaceId={session.spaceId} paneRef={paneRef} />
       {session.dispatchedBy?.kind === "side_chat" && session.dispatchedBy.sessionId && <SideChatHead sessionId={id} sourceId={session.dispatchedBy.sessionId} />}
       <ToolThumbOpen.Provider value={openThumb}>
-      <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
+      <Transcript space={cardSpace} transcript={shownTranscript} historyPending={unread} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
